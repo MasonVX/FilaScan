@@ -58,7 +58,8 @@ jobs:
           test -f "../.github/releases/$GITHUB_REF_NAME.md"
 
       - name: Restore ESP toolchain cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: esp-toolchain-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.rustup/toolchains/esp190
@@ -67,21 +68,8 @@ jobs:
             ~/.cargo/bin/espflash
           key: filascan-${{ runner.os }}-esp190-1.90.0.0-espup-0.17.1-espflash-4.5.0
 
-      - name: Restore Cargo source cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-          key: filascan-${{ runner.os }}-cargo-${{ hashFiles('core/Cargo.lock', 'shared/Cargo.lock', 'formats/Cargo.lock') }}
-          restore-keys: |
-            filascan-${{ runner.os }}-cargo-
-
       - name: Add Cargo tools to PATH
         run: echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
-
-      - name: Test tag format decoders
-        run: cargo test --manifest-path formats/Cargo.toml --locked
 
       - name: Install ESP tools
         shell: bash
@@ -95,6 +83,8 @@ jobs:
 
       - name: Install ESP Rust toolchain
         shell: bash
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           export_file="$HOME/export-$ESP_TOOLCHAIN_NAME.sh"
           toolchain_dir="$HOME/.rustup/toolchains/$ESP_TOOLCHAIN_NAME"
@@ -114,6 +104,31 @@ jobs:
           xtensa_bin="$(dirname "$(command -v xtensa-esp32s3-elf-gcc)")"
           printf '%s\n' "$xtensa_bin" >> "$GITHUB_PATH"
           rustup run "$ESP_TOOLCHAIN_NAME" rustc --version
+
+      # Fill the default-branch cache as soon as the toolchain is ready so
+      # later tag builds can restore it even if the firmware build fails.
+      - name: Save ESP toolchain cache
+        if: github.ref == 'refs/heads/main' && steps.esp-toolchain-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.rustup/toolchains/esp190
+            ~/export-esp190.sh
+            ~/.cargo/bin/espup
+            ~/.cargo/bin/espflash
+          key: ${{ steps.esp-toolchain-cache.outputs.cache-primary-key }}
+
+      - name: Cache Cargo sources and compiled dependencies
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: |
+            core -> target
+            formats -> target
+          cache-bin: 'false'
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - name: Test tag format decoders
+        run: cargo test --manifest-path formats/Cargo.toml --locked
 
       - name: Build and package release firmware
         run: ./scripts/build-firmware.sh dist
