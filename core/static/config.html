@@ -102,6 +102,10 @@
           <span data-i18n="enableFilaman">Enable FilaMan location selection after scanning</span>
         </label>
 
+        <label for="filaman-spool-page-size" data-i18n="filaManSpoolPageSize">Spools per request</label>
+        <input id="filaman-spool-page-size" type="number" min="1" max="50" step="1" value="10" required aria-describedby="filaman-spool-page-size-help">
+        <p id="filaman-spool-page-size-help" class="field-help" data-i18n="filaManSpoolPageSizeHelp">Smaller pages reduce response size during inventory sync and spool lookup. Default: 10.</p>
+
         <div class="button-row">
           <button id="filaman-save" type="button" data-i18n="saveFilaman">Save FilaMan settings</button>
           <button id="filaman-test" class="secondary" type="button" data-i18n="testConnection">Test connection</button>
@@ -140,6 +144,7 @@
           deviceCode: 'Device registration code', deviceCodeHelp: 'Create a device in FilaMan, enter its 6-character one-time code here, then authorize the registered device on the FilaScan import plugin page.', registerDevice: 'Register device',
           registered: 'Registered', logoutDevice: 'Log out', logoutHelp: 'Logging out removes the stored token from FilaScan. Delete or revoke the device separately in FilaMan.', deviceLabel: 'Device',
           enableFilaman: 'Enable FilaMan location selection after scanning', saveFilaman: 'Save FilaMan settings', testConnection: 'Test connection',
+          filaManSpoolPageSize: 'Spools per request', filaManSpoolPageSizeHelp: 'Smaller pages reduce response size during inventory sync and spool lookup. Default: 10.',
           firmwareUpdate: 'Firmware update', firmwareDescription: 'Check for and install FilaScan releases published through GitHub.',
           checkUpdates: 'Check for updates', installUpdate: 'Install update', updateNotChecked: 'No update check has been run.', currentVersion: 'Current version',
         },
@@ -156,6 +161,7 @@
           deviceCode: 'Geräte-Registrierungscode', deviceCodeHelp: 'Lege in FilaMan ein Gerät an, trage hier dessen sechsstelligen Einmalcode ein und autorisiere das registrierte Gerät anschließend auf der Seite des FilaScan-Import-Plugins.', registerDevice: 'Gerät registrieren',
           registered: 'Registriert', logoutDevice: 'Abmelden', logoutHelp: 'Beim Abmelden wird der gespeicherte Token aus FilaScan entfernt. Lösche oder widerrufe das Gerät separat in FilaMan.', deviceLabel: 'Gerät',
           enableFilaman: 'FilaMan-Standortauswahl nach dem Scannen aktivieren', saveFilaman: 'FilaMan-Einstellungen speichern', testConnection: 'Verbindung testen',
+          filaManSpoolPageSize: 'Spulen pro Abruf', filaManSpoolPageSizeHelp: 'Kleinere Seiten verkürzen die Antworten beim Bestandsabgleich und bei der Spulensuche. Standard: 10.',
           firmwareUpdate: 'Firmware-Update', firmwareDescription: 'Prüfe und installiere FilaScan-Veröffentlichungen, die über GitHub bereitgestellt werden.',
           checkUpdates: 'Nach Updates suchen', installUpdate: 'Update installieren', updateNotChecked: 'Es wurde noch nicht nach Updates gesucht.', currentVersion: 'Aktuelle Version',
         },
@@ -197,6 +203,7 @@
       const filamanLogoutButton = document.querySelector('#filaman-logout');
       const filamanCaInput = document.querySelector('#filaman-ca');
       const filamanEnabledInput = document.querySelector('#filaman-enabled');
+      const filamanSpoolPageSizeInput = document.querySelector('#filaman-spool-page-size');
       const filamanStatus = document.querySelector('#filaman-status');
       const filamanTestButton = document.querySelector('#filaman-test');
       const otaVersion = document.querySelector('#ota-version');
@@ -410,6 +417,7 @@
           filamanUrlInput.value = filaman.base_url || '';
           filamanCaInput.value = filaman.ca_certificate_pem || '';
           filamanEnabledInput.checked = filaman.enabled === true;
+          filamanSpoolPageSizeInput.value = filaman.spool_page_size ?? filamanSpoolPageSizeInput.defaultValue;
           renderFilaManStatus(filaman);
           renderOtaStatus(ota);
           keyStatus.textContent = tr('Setup key accepted.', 'Einrichtungsschlüssel akzeptiert.');
@@ -502,16 +510,26 @@
         }
       });
 
+      function filaManConnectionSettings() {
+        if (!filamanSpoolPageSizeInput.checkValidity()) {
+          throw new Error(tr('Enter a whole number from 1 to 50 for spools per request.', 'Gib für Spulen pro Abruf eine ganze Zahl von 1 bis 50 ein.'));
+        }
+        return {
+          enabled: filamanEnabledInput.checked,
+          base_url: filamanUrlInput.value.trim(),
+          ca_certificate_pem: filamanCaInput.value.trim(),
+          spool_page_size: filamanSpoolPageSizeInput.valueAsNumber,
+        };
+      }
+
       filamanRegisterButton.addEventListener('click', async () => {
         filamanStatus.textContent = tr('Registering device with FilaMan…', 'Gerät wird bei FilaMan registriert…');
         filamanRegisterButton.disabled = true;
         filamanRegistrationPending = true;
         try {
           const response = await send('/api/filaman-register', {
-            enabled: filamanEnabledInput.checked,
-            base_url: filamanUrlInput.value.trim(),
+            ...filaManConnectionSettings(),
             device_code: filamanDeviceCodeInput.value.trim(),
-            ca_certificate_pem: filamanCaInput.value.trim(),
           });
           const result = JSON.parse(decrypt(encryptionKey, await response.text()));
           if (result.error_text) throw new Error(result.error_text);
@@ -540,11 +558,7 @@
       document.querySelector('#filaman-save').addEventListener('click', async () => {
         filamanStatus.textContent = tr('Saving FilaMan settings…', 'FilaMan-Einstellungen werden gespeichert…');
         try {
-          const response = await send('/api/filaman-config', {
-            enabled: filamanEnabledInput.checked,
-            base_url: filamanUrlInput.value.trim(),
-            ca_certificate_pem: filamanCaInput.value.trim(),
-          });
+          const response = await send('/api/filaman-config', filaManConnectionSettings());
           const result = JSON.parse(decrypt(encryptionKey, await response.text()));
           if (result.error_text) throw new Error(result.error_text);
           filamanStatus.textContent = tr('FilaMan settings saved.', 'FilaMan-Einstellungen gespeichert.');
@@ -557,11 +571,7 @@
       document.querySelector('#filaman-test').addEventListener('click', async () => {
         filamanStatus.textContent = tr('Saving settings and testing FilaMan connection…', 'Einstellungen werden gespeichert und die FilaMan-Verbindung wird getestet…');
         try {
-          const saveResponse = await send('/api/filaman-config', {
-            enabled: filamanEnabledInput.checked,
-            base_url: filamanUrlInput.value.trim(),
-            ca_certificate_pem: filamanCaInput.value.trim(),
-          });
+          const saveResponse = await send('/api/filaman-config', filaManConnectionSettings());
           const saveResult = JSON.parse(decrypt(encryptionKey, await saveResponse.text()));
           if (saveResult.error_text) throw new Error(saveResult.error_text);
           const response = await send('/api/filaman-test', {});

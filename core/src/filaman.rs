@@ -42,6 +42,12 @@ const CONNECTION_RETRY_INTERVAL: Duration = Duration::from_secs(5);
 const HEARTBEAT_INTERVAL: Duration = Duration::from_secs(60);
 const HEARTBEAT_TIMEOUT: Duration = Duration::from_secs(20);
 const INVENTORY_REFRESH_HEARTBEATS: u16 = 15;
+const MAX_INVENTORY_SPOOLS: u16 = 5000;
+const MAX_SPOOL_PAGE_SIZE: u16 = 50;
+
+const fn default_spool_page_size() -> u16 {
+    10
+}
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct FilaManSettings {
@@ -49,6 +55,8 @@ pub struct FilaManSettings {
     pub base_url: String,
     pub device_token: String,
     pub ca_certificate_pem: String,
+    #[serde(default = "default_spool_page_size")]
+    pub spool_page_size: u16,
 }
 
 impl Default for FilaManSettings {
@@ -58,6 +66,7 @@ impl Default for FilaManSettings {
             base_url: String::new(),
             device_token: String::new(),
             ca_certificate_pem: String::new(),
+            spool_page_size: default_spool_page_size(),
         }
     }
 }
@@ -459,6 +468,9 @@ impl FilaManService {
                 if settings.enabled { "enabled" } else { "disabled" }
             ));
         }
+        if settings.spool_page_size != self.settings.borrow().spool_page_size {
+            self.inventory_refresh_ticks.set(INVENTORY_REFRESH_HEARTBEATS);
+        }
         *self.settings.borrow_mut() = settings;
         *self.state.borrow_mut() = if self.settings.borrow().enabled { "Ready" } else { "Disabled" }.to_string();
 
@@ -476,13 +488,20 @@ impl FilaManService {
             .map_err(|_| "Could not start FilaMan settings save task".to_string())
     }
 
-    pub fn update_connection_settings(self: &Rc<Self>, enabled: bool, base_url: String, ca_certificate_pem: String) -> Result<(), String> {
-        let device_token = self.settings.borrow().device_token.clone();
+    pub fn update_connection_settings(
+        self: &Rc<Self>,
+        enabled: bool,
+        base_url: String,
+        ca_certificate_pem: String,
+        spool_page_size: Option<u16>,
+    ) -> Result<(), String> {
+        let current = self.settings();
         self.set_settings(FilaManSettings {
             enabled,
             base_url,
-            device_token,
+            device_token: current.device_token,
             ca_certificate_pem,
+            spool_page_size: spool_page_size.unwrap_or(current.spool_page_size),
         })
     }
 
@@ -490,9 +509,8 @@ impl FilaManService {
         let current = self.settings.borrow().clone();
         self.set_settings(FilaManSettings {
             enabled: false,
-            base_url: current.base_url,
             device_token: String::new(),
-            ca_certificate_pem: current.ca_certificate_pem,
+            ..current
         })?;
         *self.device_name.borrow_mut() = None;
         *self.state.borrow_mut() = "Device registration removed from FilaScan".to_string();
@@ -563,6 +581,7 @@ impl FilaManService {
         device_code: String,
         ca_certificate_pem: String,
         enabled: bool,
+        spool_page_size: Option<u16>,
     ) -> Result<(), String> {
         if !self.sdcard_available {
             return Err("FilaMan device registration requires an SD card to store the issued token".to_string());
@@ -575,6 +594,7 @@ impl FilaManService {
             base_url,
             device_token: String::new(),
             ca_certificate_pem,
+            spool_page_size: spool_page_size.unwrap_or(self.settings.borrow().spool_page_size),
         };
         validate_registration_settings(&registration_settings)?;
         let endpoint = parse_base_url(&registration_settings.base_url)?;
@@ -600,9 +620,8 @@ impl FilaManService {
                     Ok(device_token) => {
                         let settings = FilaManSettings {
                             enabled,
-                            base_url: registration_settings.base_url,
                             device_token,
-                            ca_certificate_pem: registration_settings.ca_certificate_pem,
+                            ..registration_settings
                         };
                         *service.settings.borrow_mut() = settings;
                         *service.device_name.borrow_mut() = None;
@@ -857,12 +876,9 @@ impl FilaManService {
 
     async fn find_spool(&self, spool: &FilamentSpool) -> Result<Option<ExistingSpool>, String> {
         let canonical_id = canonical_external_id(spool);
-        for page in 1..=100 {
-            let response = self.api_get(&format!("/spools?page={page}&page_size=50&include_archived=false")).await?;
-            let items = response
-                .get("items")
-                .and_then(Value::as_array)
-                .ok_or_else(|| "FilaMan spool list response is invalid".to_string())?;
+        let page_size = self.settings.borrow().spool_page_size;
+        for page in 1..=MAX_INVENTORY_SPOOLS.div_ceil(page_size) {
+            let (items, finished) = self.load_spool_page(page, page_size).await?;
             for item in items {
                 let external_id = item.get("external_id").and_then(Value::as_str);
                 if external_id
@@ -879,12 +895,11 @@ impl FilaManService {
                     }));
                 }
             }
-            let total = response.get("total").and_then(Value::as_u64).unwrap_or(items.len() as u64);
-            if page as u64 * 50 >= total {
+            if finished {
                 return Ok(None);
             }
         }
-        Err("FilaMan spool list exceeds 5000 entries".to_string())
+        Err(format!("FilaMan spool list exceeds {MAX_INVENTORY_SPOOLS} entries"))
     }
 
     async fn load_location_name(&self, location_id: u64) -> Result<String, String> {
@@ -933,12 +948,9 @@ impl FilaManService {
 
     async fn load_inventory_spools(&self) -> Result<Vec<CachedSpool>, String> {
         let mut spools = Vec::new();
-        for page in 1..=100 {
-            let response = self.api_get(&format!("/spools?page={page}&page_size=50&include_archived=false")).await?;
-            let items = response
-                .get("items")
-                .and_then(Value::as_array)
-                .ok_or_else(|| "FilaMan spool list response is invalid".to_string())?;
+        let page_size = self.settings.borrow().spool_page_size;
+        for page in 1..=MAX_INVENTORY_SPOOLS.div_ceil(page_size) {
+            let (items, finished) = self.load_spool_page(page, page_size).await?;
             for item in items {
                 let Some(external_id) = item.get("external_id").and_then(Value::as_str).and_then(canonicalize_remote_external_id) else {
                     continue;
@@ -952,12 +964,25 @@ impl FilaManService {
                     location_id: item.get("location_id").and_then(Value::as_u64),
                 });
             }
-            let total = response.get("total").and_then(Value::as_u64).unwrap_or(items.len() as u64);
-            if page as u64 * 50 >= total {
+            if finished {
                 return Ok(spools);
             }
         }
-        Err("FilaMan spool list exceeds 5000 entries".to_string())
+        Err(format!("FilaMan spool list exceeds {MAX_INVENTORY_SPOOLS} entries"))
+    }
+
+    async fn load_spool_page(&self, page: u16, page_size: u16) -> Result<(Vec<Value>, bool), String> {
+        let mut response = self.api_get(&format!("/spools?page={page}&page_size={page_size}&include_archived=false")).await?;
+        let total = response.get("total").and_then(Value::as_u64);
+        let items = response
+            .get_mut("items")
+            .and_then(Value::as_array_mut)
+            .ok_or_else(|| "FilaMan spool list response is invalid".to_string())?;
+        let offset = (page - 1) * page_size;
+        let end = (offset + page_size).min(MAX_INVENTORY_SPOOLS);
+        let finished = u64::from(end) >= total.unwrap_or(items.len() as u64);
+        items.truncate(usize::from(end - offset));
+        Ok((core::mem::take(items), finished))
     }
 
     async fn import_spool_inner(&self, spool: &FilamentSpool, location_id: u64) -> Result<ImportResponse, String> {
@@ -1239,6 +1264,7 @@ enum ApiAuthentication<'a> {
 }
 
 fn validate_settings(settings: &FilaManSettings) -> Result<(), String> {
+    validate_spool_page_size(settings.spool_page_size)?;
     if !settings.enabled && settings.base_url.is_empty() && settings.device_token.is_empty() && settings.ca_certificate_pem.is_empty() {
         return Ok(());
     }
@@ -1261,9 +1287,17 @@ fn validate_settings(settings: &FilaManSettings) -> Result<(), String> {
 }
 
 fn validate_registration_settings(settings: &FilaManSettings) -> Result<(), String> {
+    validate_spool_page_size(settings.spool_page_size)?;
     let endpoint = parse_base_url(&settings.base_url)?;
     if endpoint.secure && !settings.ca_certificate_pem.contains("-----BEGIN CERTIFICATE-----") {
         return Err("FilaMan CA certificate in PEM format is required for HTTPS device registration".to_string());
+    }
+    Ok(())
+}
+
+fn validate_spool_page_size(page_size: u16) -> Result<(), String> {
+    if !(1..=MAX_SPOOL_PAGE_SIZE).contains(&page_size) {
+        return Err(format!("FilaMan spools per request must be between 1 and {MAX_SPOOL_PAGE_SIZE}"));
     }
     Ok(())
 }

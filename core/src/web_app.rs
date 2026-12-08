@@ -158,6 +158,7 @@ impl AppWithStateBuilder for WifiAppBuilder {
                         enabled: settings.enabled,
                         base_url: settings.base_url,
                         ca_certificate_pem: settings.ca_certificate_pem,
+                        spool_page_size: settings.spool_page_size,
                         state: status.state,
                         busy: status.busy,
                         registered: status.registered,
@@ -185,6 +186,7 @@ impl AppWithStateBuilder for WifiAppBuilder {
                                     config.enabled,
                                     config.base_url,
                                     config.ca_certificate_pem,
+                                    config.spool_page_size,
                                 )
                             });
                         CatalogActionResponse { error_text: result.err() }.encrypt(&key.borrow())
@@ -209,6 +211,7 @@ impl AppWithStateBuilder for WifiAppBuilder {
                                     request.device_code,
                                     request.ca_certificate_pem,
                                     request.enabled,
+                                    request.spool_page_size,
                                 )
                             });
                         CatalogActionResponse { error_text: result.err() }.encrypt(&key.borrow())
@@ -274,6 +277,7 @@ struct FilaManConfigResponse {
     enabled: bool,
     base_url: String,
     ca_certificate_pem: String,
+    spool_page_size: u16,
     state: String,
     busy: bool,
     registered: bool,
@@ -290,6 +294,7 @@ struct FilaManConfigUpdate {
     enabled: bool,
     base_url: String,
     ca_certificate_pem: String,
+    spool_page_size: Option<u16>,
 }
 
 #[derive(Deserialize)]
@@ -298,4 +303,5 @@ struct FilaManRegistrationDto {
     base_url: String,
     device_code: String,
     ca_certificate_pem: String,
+    spool_page_size: Option<u16>,
 }

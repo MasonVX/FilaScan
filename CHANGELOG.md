@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.9 - 2026-12-08
+
+- Request 10 FilaMan spools per page by default to reduce the size of inventory
+  and spool lookup responses.
+- Allow 1–50 spools per request in the protected FilaMan web settings. Changing
+  the value schedules a refresh at the next successful heartbeat.
+
 ## 0.2.8 - 2026-12-08
 
 - Log HTTP framing, received bytes and how reading ended when a FilaMan API

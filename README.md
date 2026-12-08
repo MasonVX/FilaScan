@@ -216,6 +216,12 @@ locations and canonical external IDs are kept in RAM. A deterministic JSON
 snapshot is written to the SD card only when its serialized contents change;
 unchanged refreshes cause no SD write. The first refresh runs after FilaMan is
 reachable, then at a reduced interval and after queued changes are synchronized.
+In the protected web configuration, **Spools per request** controls both
+inventory refresh and online spool lookup. It defaults to 10 on new and
+existing installations and accepts 1–50. Smaller pages reduce the size of
+each response while keeping the same inventory coverage of up to 5,000 active
+spools. After changing the setting, FilaScan refreshes the inventory at the
+next successful heartbeat.
 
 When Wi-Fi or FilaMan is unavailable, the cached inventory is used to identify
 known spools and display their last synchronized location. Choosing a storage
