@@ -41,6 +41,8 @@ jobs:
     name: ESP32-S3 release image
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    outputs:
+      artifact-id: ${{ steps.firmware-artifact.outputs.artifact-id }}
 
     steps:
       - name: Check out source
@@ -133,15 +135,11 @@ jobs:
       - name: Build and package release firmware
         run: ./scripts/build-firmware.sh dist
 
-      - name: Prepare installer and OTA Pages artifact
-        run: |
-          python3 -m unittest discover -s scripts -p test_web_installer.py
-          python3 scripts/prepare-web-installer.py dist dist/ota-pages
-
       - name: Upload firmware artifact
+        id: firmware-artifact
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: FilaScan-esp32s3-${{ github.sha }}
+          name: FilaScan-esp32s3-${{ github.sha }}-${{ github.run_attempt }}
           path: dist/
           if-no-files-found: error
           retention-days: 14
@@ -163,7 +161,7 @@ jobs:
       - name: Download firmware artifact
         uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
-          name: FilaScan-esp32s3-${{ github.sha }}
+          artifact-ids: ${{ needs.build.outputs.artifact-id }}
           path: dist
 
       - name: Create GitHub release
@@ -185,35 +183,13 @@ jobs:
 
   pages:
     name: Publish installer and OTA channel
-    concurrency:
-      group: filascan-pages
-      cancel-in-progress: false
     if: startsWith(github.ref, 'refs/tags/filascan-v')
-    needs: build
-    runs-on: ubuntu-24.04
+    needs: release
     permissions:
+      actions: read
       contents: read
       pages: write
       id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-
-    steps:
-      - name: Configure GitHub Pages
-        uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b # v5
-
-      - name: Download firmware artifact
-        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
-        with:
-          name: FilaScan-esp32s3-${{ github.sha }}
-          path: dist
-
-      - name: Upload OTA channel
-        uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b # v4
-        with:
-          path: dist/ota-pages
-
-      - name: Deploy OTA channel
-        id: deployment
-        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4
+    uses: ./.github/workflows/website.yml
+    with:
+      release-tag: ${{ github.ref_name }}

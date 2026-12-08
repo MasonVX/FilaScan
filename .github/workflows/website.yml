@@ -9,6 +9,12 @@ on:
       - scripts/test_web_installer.py
       - .github/workflows/website.yml
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      release-tag:
+        description: Firmware release to publish to the OTA channel
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -21,32 +27,65 @@ jobs:
       group: filascan-pages
       cancel-in-progress: false
     permissions:
+      actions: read
       contents: read
       pages: write
       id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
+    env:
+      PAGES_ARTIFACT_NAME: github-pages-${{ github.run_id }}-${{ github.run_attempt }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Test settings-preserving packaging
         run: python3 -m unittest discover -s scripts -p test_web_installer.py
-      - name: Download existing stable firmware
+      - name: Download and verify published firmware
         env:
           GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.release-tag }}
+        shell: bash
         run: |
-          gh release download --repo "$GITHUB_REPOSITORY" --dir release-assets \
+          release_args=()
+          if [[ -n "$RELEASE_TAG" ]]; then
+            release_args+=("$RELEASE_TAG")
+          fi
+          gh release download "${release_args[@]}" --repo "$GITHUB_REPOSITORY" --dir release-assets \
             --pattern '*.bin' --pattern ota.toml --pattern SHA256SUMS
           cd release-assets
           sha256sum --check SHA256SUMS
-      - name: Package installer and unchanged OTA channel
+      - name: Package installer and OTA channel
         run: python3 scripts/prepare-web-installer.py release-assets public
       - uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b # v5
       - uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b # v4
+        id: pages-artifact
         with:
+          name: ${{ env.PAGES_ARTIFACT_NAME }}
           path: public
+      - name: Wait for Pages artifact to be visible
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PAGES_ARTIFACT_ID: ${{ steps.pages-artifact.outputs.artifact_id }}
+        shell: bash
+        run: |
+          for attempt in {1..10}; do
+            if artifact_id=$(gh api --method GET \
+                "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" \
+                -f name="$PAGES_ARTIFACT_NAME" --jq '.artifacts[] | select(.expired == false) | .id') \
+                && [[ -n "$artifact_id" && "$artifact_id" == "$PAGES_ARTIFACT_ID" ]]; then
+              echo "Pages artifact $artifact_id is ready."
+              exit 0
+            fi
+            if (( attempt < 10 )); then
+              sleep 3
+            fi
+          done
+          echo "Pages artifact $PAGES_ARTIFACT_NAME is not visible via the GitHub API." >&2
+          exit 1
       - name: Deploy website
         id: deployment
         uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4
+        with:
+          artifact_name: ${{ env.PAGES_ARTIFACT_NAME }}

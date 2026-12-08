@@ -468,20 +468,25 @@ The workflow in
 firmware on pushes to `main`, pull requests and manual runs. It uploads the
 merged USB binary, an OTA application image, SHA-256 checksums, the OTA manifest
 and build metadata as a GitHub Actions artifact. The build job has read-only
-repository permissions and does not use repository secrets.
+repository permissions. Successful builds on `main` populate the Rust
+dependency cache, and the ESP toolchain is cached as soon as it is installed.
+Release builds can restore both caches from `main`.
 
 Tags matching `filascan-v*` run the same reproducible build and create a GitHub
 release containing both firmware images, checksums, the OTA manifest and build
-metadata. The same tag deploys the web installer, OTA image and manifest to GitHub Pages. Only
-the release job receives permission to create releases; the Pages job receives
-only `pages: write` and OIDC token permissions. The FilaScan version in
+metadata. The release then calls the website workflow to deploy the web
+installer, OTA image and manifest to GitHub Pages from those release files.
+Only the release job receives permission to create releases, and only the Pages
+job receives Pages write and OIDC token permissions. The FilaScan version in
 `core/Cargo.toml` must match the numeric part of the tag. GitHub Pages must use
 **GitHub Actions** as its source in the repository settings before the first OTA
 publication.
 
-[`website.yml`](.github/workflows/website.yml) publishes website-only changes
-using the latest stable release's verified binaries, without rebuilding firmware.
-Both publication workflows share a Pages concurrency group.
+For website-only changes or a manual redeployment,
+[`website.yml`](.github/workflows/website.yml) uses the latest stable release's
+verified binaries. Firmware is compiled once per build. Each Pages upload has
+a name unique to its deployment attempt, so a retry can locate the correct
+package even when an earlier attempt's upload is still present.
 
 ## Repository structure
 
