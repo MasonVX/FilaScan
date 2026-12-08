@@ -1,10 +1,9 @@
 # Changelog
 
-## 0.2.8-diagnostics.1 - 2026-12-08
+## 0.2.8 - 2026-12-08
 
 - Log HTTP framing, received bytes and how reading ended when a FilaMan API
   response fails. Keep the 50-spool pages so the failure can be reproduced.
-- Publish as a GitHub pre-release for USB testing outside the stable OTA channel.
 
 ## 0.2.7 - 2026-09-13
 

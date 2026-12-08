@@ -49,16 +49,13 @@ jobs:
           persist-credentials: false
 
       - name: Validate release tag
-        id: version
+        if: startsWith(github.ref, 'refs/tags/filascan-v')
         working-directory: core
         shell: bash
         run: |
           version="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
-          echo "firmware=$version" >> "$GITHUB_OUTPUT"
-          if [[ "$GITHUB_REF" == refs/tags/filascan-v* ]]; then
-            test "$GITHUB_REF_NAME" = "filascan-v$version"
-            test -f "../.github/releases/$GITHUB_REF_NAME.md"
-          fi
+          test "$GITHUB_REF_NAME" = "filascan-v$version"
+          test -f "../.github/releases/$GITHUB_REF_NAME.md"
 
       - name: Restore ESP toolchain cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -121,12 +118,10 @@ jobs:
       - name: Build and package release firmware
         run: ./scripts/build-firmware.sh dist
 
-      - name: Test settings-preserving installer packaging
-        run: python3 -m unittest discover -s scripts -p test_web_installer.py
-
       - name: Prepare installer and OTA Pages artifact
-        if: "!contains(steps.version.outputs.firmware, '-diagnostics.')"
-        run: python3 scripts/prepare-web-installer.py dist dist/ota-pages
+        run: |
+          python3 -m unittest discover -s scripts -p test_web_installer.py
+          python3 scripts/prepare-web-installer.py dist dist/ota-pages
 
       - name: Upload firmware artifact
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
@@ -162,10 +157,6 @@ jobs:
         shell: bash
         run: |
           version="${GITHUB_REF_NAME#filascan-v}"
-          release_options=()
-          if [[ "$version" == *-diagnostics.* ]]; then
-            release_options+=(--prerelease --latest=false)
-          fi
           gh release create "$GITHUB_REF_NAME" \
             dist/FilaScan-esp32s3.bin \
             "dist/FilaScan-$version-ota.bin" \
@@ -174,7 +165,6 @@ jobs:
             dist/ota.toml \
             --repo "$GITHUB_REPOSITORY" \
             --verify-tag \
-            "${release_options[@]}" \
             --title "FilaScan $version" \
             --notes-file ".github/releases/$GITHUB_REF_NAME.md"
 
@@ -183,7 +173,7 @@ jobs:
     concurrency:
       group: filascan-pages
       cancel-in-progress: false
-    if: startsWith(github.ref, 'refs/tags/filascan-v') && !contains(github.ref_name, '-diagnostics.')
+    if: startsWith(github.ref, 'refs/tags/filascan-v')
     needs: build
     runs-on: ubuntu-24.04
     permissions:

@@ -12,8 +12,8 @@ version="$(sed -n 's/^version = "\(.*\)"/\1/p' "$repo_dir/core/Cargo.toml" | hea
 expected_version="${1:-$version}"
 tag="filascan-v$expected_version"
 
-if [[ ! "$expected_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-diagnostics\.[1-9][0-9]*)?$ ]]; then
-  echo "Use MAJOR.MINOR.PATCH or MAJOR.MINOR.PATCH-diagnostics.N: $expected_version" >&2
+if [[ ! "$expected_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+  echo "Release version must use MAJOR.MINOR.PATCH: $expected_version" >&2
   exit 1
 fi
 if [[ "$version" != "$expected_version" ]]; then
@@ -26,7 +26,7 @@ if [[ "$lock_version" != "$version" ]]; then
   echo "core/Cargo.lock contains FilaScan $lock_version, expected $version." >&2
   exit 1
 fi
-if ! awk -v prefix="## $version - " 'index($0, prefix) == 1 && substr($0, length(prefix) + 1) ~ /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/ { found = 1 } END { exit !found }' "$repo_dir/CHANGELOG.md"; then
+if ! grep -Eq "^## $version - [0-9]{4}-[0-9]{2}-[0-9]{2}$" "$repo_dir/CHANGELOG.md"; then
   echo "CHANGELOG.md needs a dated heading for version $version." >&2
   exit 1
 fi
