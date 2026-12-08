@@ -1113,9 +1113,7 @@ impl FilaManService {
                 .initiate_response()
                 .await
                 .map_err(|error| format!("HTTPS response failed: {error:?}"))?;
-            let status = connection.headers().map_err(|error| format!("invalid HTTPS response: {error:?}"))?.code;
-            let response = read_response(&mut connection).await?;
-            decode_response(status, &response)
+            self.read_api_response(&mut connection, "HTTPS", method, path).await
         } else {
             let mut tcp_buffers = Box::new(TcpBuffers::<1, 2048, 8192>::new());
             let tcp = Tcp::new(stack, &mut *tcp_buffers);
@@ -1135,10 +1133,66 @@ impl FilaManService {
                 .initiate_response()
                 .await
                 .map_err(|error| format!("HTTP response failed: {error:?}"))?;
-            let status = connection.headers().map_err(|error| format!("invalid HTTP response: {error:?}"))?.code;
-            let response = read_response(&mut connection).await?;
-            decode_response(status, &response)
+            self.read_api_response(&mut connection, "HTTP", method, path).await
         }
+    }
+
+    async fn read_api_response<T: edge_nal::TcpConnect>(
+        &self,
+        connection: &mut Connection<'_, T, 32>,
+        protocol: &str,
+        method: Method,
+        path: &str,
+    ) -> Result<Value, String> {
+        let (headers, body) = connection.split();
+        let status = headers.code;
+        let content_length = headers.headers.get("Content-Length").and_then(|value| value.parse::<u64>().ok());
+        let transfer_encoding = match headers.headers.transfer_encoding() {
+            Some(value) if value.eq_ignore_ascii_case("chunked") => "chunked",
+            Some(_) => "other",
+            None => "absent",
+        };
+        let log_failure = |received: usize, end: &str| {
+            let content_length = content_length.map_or_else(|| "absent or invalid".to_string(), |length| length.to_string());
+            self.log_warn(&format!(
+                "FilaMan {protocol} {method:?} /api/v1{path}: status={status}, Content-Length={content_length}, Transfer-Encoding={transfer_encoding}, received={received} bytes, read_end={end}",
+            ));
+        };
+
+        let mut response = Vec::new();
+        let mut chunk = [0_u8; 2048];
+        let read_end = loop {
+            let length = match body.read(&mut chunk).await {
+                Ok(length) => length,
+                Err(error) => {
+                    log_failure(response.len(), "read error");
+                    return Err(format!("FilaMan response read failed: {error:?}"));
+                }
+            };
+            if length == 0 {
+                break if !body.is_complete() {
+                    "early EOF"
+                } else if transfer_encoding == "absent" && content_length == Some(response.len() as u64) {
+                    "Content-Length reached"
+                } else {
+                    "body reader EOF"
+                };
+            }
+            if response.len() + length > MAX_RESPONSE_BYTES {
+                log_failure(response.len() + length, "256 KiB limit exceeded");
+                return Err("FilaMan response exceeds 256 KiB".to_string());
+            }
+            response.extend_from_slice(&chunk[..length]);
+        };
+
+        if !(200..300).contains(&status) {
+            log_failure(response.len(), read_end);
+            return Err(format!("FilaMan returned HTTP {status}"));
+        }
+        serde_json::from_slice(&response).map_err(|error| {
+            log_failure(response.len(), read_end);
+            format!("invalid FilaMan JSON response: {error}")
+        })
     }
 
     fn log_info(&self, message: &str) {
@@ -1272,36 +1326,6 @@ fn parse_base_url(url: &str) -> Result<Endpoint, String> {
         base_path,
         secure,
     })
-}
-
-async fn read_response<T>(connection: &mut Connection<'_, T, 32>) -> Result<Vec<u8>, String>
-where
-    T: edge_nal::TcpConnect,
-{
-    let mut response = Vec::new();
-    let mut chunk = [0_u8; 2048];
-    loop {
-        let length = connection
-            .read(&mut chunk)
-            .await
-            .map_err(|error| format!("FilaMan response read failed: {error:?}"))?;
-        if length == 0 {
-            break;
-        }
-        if response.len() + length > MAX_RESPONSE_BYTES {
-            return Err("FilaMan response exceeds 256 KiB".to_string());
-        }
-        response.extend_from_slice(&chunk[..length]);
-    }
-    Ok(response)
-}
-
-fn decode_response(status: u16, response: &[u8]) -> Result<Value, String> {
-    if !(200..300).contains(&status) {
-        let detail = core::str::from_utf8(response).unwrap_or("non-UTF-8 response");
-        return Err(format!("FilaMan returned HTTP {status}: {}", truncate(detail, 240)));
-    }
-    serde_json::from_slice(response).map_err(|error| format!("invalid FilaMan JSON response: {error}"))
 }
 
 fn rgba_hex(rgba: [u8; 4]) -> String {
@@ -1467,15 +1491,4 @@ fn is_ineligible_location(location: &Value) -> bool {
         .map(|value| value.to_ascii_lowercase().ends_with("_plugin"))
         .unwrap_or(false);
     external_identifier || driver_managed
-}
-
-fn truncate(value: &str, max: usize) -> &str {
-    if value.len() <= max {
-        return value;
-    }
-    let mut end = max;
-    while !value.is_char_boundary(end) {
-        end -= 1;
-    }
-    &value[..end]
 }
