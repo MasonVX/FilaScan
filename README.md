@@ -5,6 +5,7 @@ filament spool reader. Hold a spool against the reader to see its material,
 color, product image and spool parameters, and optionally manage it in FilaMan.
 
 - Read Bambu Lab spool tags and OpenPrintTag tags (OpenPrintTag requires PN5180).
+- Read FilaMan tags and write NTAG213/215/216 stickers for existing FilaMan spools.
 - Display product details, a large color preview and catalog images.
 - Import spools into FilaMan, choose or change their location, and archive them.
 - Queue location choices offline on SD and synchronize when connected again.
@@ -40,8 +41,7 @@ project, not affiliated with Bambu Lab or the SpoolEase maintainers.
 
 FilaScan reads Bambu Lab factory MIFARE Classic 1K tags. With a PN5180 it also
 reads OpenPrintTag NFC-V tags containing an NDEF record with the
-`application/vnd.openprinttag` MIME type. Tags are read-only and are never
-modified. The PN532 does not support the ISO/IEC 15693 protocol required by
+`application/vnd.openprinttag` MIME type. FilaScan only reads these factory tags. The PN532 does not support the ISO/IEC 15693 protocol required by
 OpenPrintTag.
 
 OpenPrintTag data is decoded independently from the Bambu format and converted
@@ -158,9 +158,26 @@ fixed and is not exposed as a configuration setting.
 
 FilaScan can add a recognized Bambu or OpenPrintTag spool to a separate
 [FilaMan](https://github.com/Fire-Devils/filaman-system) instance. Bambu uses
-`bambulab:<TRAY_UUID>` as its unique FilaMan identity; OpenPrintTag uses
-`openprinttag:<instance-uuid>`. The physical NFC Tag UID is not included in any
-FilaMan request.
+`bambulab:<TRAY_UUID>` as its external ID; OpenPrintTag uses
+`openprinttag:<instance-uuid>`. These external IDs still identify existing imports.
+Once a spool is resolved, FilaScan uses its FilaMan spool ID for inventory
+actions. Original-tag imports omit the physical chip UID.
+
+#### Writing an NFC sticker
+
+In the spool's location menu, select **Write NFC**, or open **Write NFC sticker**
+from the idle screen and select an existing spool. Place a blank NTAG213,
+NTAG215 or NTAG216 sticker on the reader and confirm the displayed spool and
+tag. FilaScan writes and verifies the spool reference, then sends the sticker UID
+to the FilaScan Import plugin for that existing spool. This requires FilaScan
+Import 0.3.0 or newer, an authorized device and an online connection for the
+first assignment. A UID owned by another entry or a full pair of RFID slots
+is reported as a conflict. If the tag was verified but the connection failed,
+FilaScan keeps the assignment pending and retries it separately.
+
+To move an identified spool, scan a FilaMan location tag already assigned to
+a regular storage location. After the move request, scan the spool again to
+assign another location. See the [implementation and test plan](docs/filaman-nfc.md).
 
 After a scan, FilaScan first checks whether that source identity is already registered.
 For an existing spool, its current location appears as a button in the spool
@@ -212,7 +229,7 @@ a heartbeat.
 
 FilaScan also maintains an offline inventory from the existing paginated
 `GET /api/v1/spools` and `GET /api/v1/locations` routes. The active spool IDs,
-locations and canonical external IDs are kept in RAM. A deterministic JSON
+locations, canonical external IDs and native RFID assignments are kept in RAM. A deterministic JSON
 snapshot is written to the SD card only when its serialized contents change;
 unchanged refreshes cause no SD write. The first refresh runs after FilaMan is
 reachable, then at a reduced interval and after queued changes are synchronized.
@@ -226,7 +243,8 @@ next successful heartbeat.
 When Wi-Fi or FilaMan is unavailable, the cached inventory is used to identify
 known spools and display their last synchronized location. Choosing a storage
 location creates or replaces one pending operation for that spool on the SD
-card. The physical NFC Tag UID is excluded from this persisted operation. Once
+card. Existing-spool moves are queued by the FilaMan spool ID. Pending sticker
+assignments are stored separately within the queue and include the sticker UID. Once
 the heartbeat recovers, pending operations are applied sequentially through the
 existing FilaScan plugin import and location endpoints. Successful operations
 are removed in one queue update and the inventory snapshot is refreshed. A
@@ -507,7 +525,7 @@ package even when an earlier attempt's upload is still present.
 | `shared/src/pn5180.rs` | PN5180 SPI, BUSY, ISO-A/MIFARE Classic and NFC-V driver |
 | `shared/src/pn5180_reader.rs` | PN5180 protocol scan loop and payload reads |
 | `shared/src/nfc.rs` | Shared Bambu key derivation and payload block definition |
-| `formats/` | Hardware-independent, no-std OpenPrintTag NDEF/CBOR decoder and tests |
+| `formats/` | Hardware-independent OpenPrintTag decoder and FilaMan Type 2 NDEF codec |
 | `scripts/` | macOS bootstrap, firmware build and flashing |
 
 ## AI-assisted development

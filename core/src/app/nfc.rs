@@ -1,0 +1,475 @@
+use alloc::string::ToString;
+
+use formats::filaman::{ReadResult, decode_user_memory, encode_spool};
+
+use super::*;
+
+pub(super) struct WriteSession {
+    scope: FilaManScope,
+    spool_id: u64,
+    candidate: Option<Sticker>,
+    writing_uid: Option<[u8; 7]>,
+}
+
+#[derive(Clone)]
+struct Sticker {
+    uid: [u8; 7],
+    original: Vec<u8>,
+    replacement: Vec<u8>,
+    already_written: bool,
+}
+
+pub(super) fn connect_ui(controller: &Rc<RefCell<ReaderController>>, window: &AppWindow) {
+    let state = window.global::<ReaderState>();
+    let weak = Rc::downgrade(controller);
+    state.on_begin_tag_write(move || {
+        if let Some(controller) = weak.upgrade() {
+            let mut controller = controller.borrow_mut();
+            if let Some((id, scope)) = controller.registered_spool_id.zip(controller.inventory_scope.clone()) {
+                let name = controller.ui.unwrap().global::<ReaderState>().get_material_name();
+                controller.begin_tag_write(id, scope, name);
+            }
+        }
+    });
+    let weak = Rc::downgrade(controller);
+    state.on_confirm_tag_write(move || {
+        if let Some(controller) = weak.upgrade() {
+            controller.borrow_mut().confirm_tag_write();
+        }
+    });
+    let weak = Rc::downgrade(controller);
+    state.on_cancel_tag_write(move || {
+        if let Some(controller) = weak.upgrade() {
+            let mut controller = controller.borrow_mut();
+            let window = controller.ui.unwrap();
+            let state = window.global::<ReaderState>();
+            if !state.get_tag_busy() {
+                controller.nfc_session = None;
+                state.set_tag_dialog(false);
+                state.set_spool_picker(false);
+                controller.spool_choice_scope = None;
+            }
+        }
+    });
+    let weak = Rc::downgrade(controller);
+    state.on_choose_tag_spool(move || {
+        if let Some(controller) = weak.upgrade() {
+            let mut controller = controller.borrow_mut();
+            let window = controller.ui.unwrap();
+            let reader_state = window.global::<ReaderState>();
+            if !reader_state.get_tag_busy() {
+                reader_state.set_tag_dialog(false);
+                controller.nfc_session = None;
+                controller.load_spool_choices(1);
+            }
+        }
+    });
+    let weak = Rc::downgrade(controller);
+    state.on_spool_choice_step(move |direction| {
+        if let Some(controller) = weak.upgrade() {
+            let mut controller = controller.borrow_mut();
+            let page = if direction < 0 { controller.spool_choice_page.saturating_sub(1).max(1) }
+                else { controller.spool_choice_page.saturating_add(1) };
+            controller.load_spool_choices(page);
+        }
+    });
+    let weak = Rc::downgrade(controller);
+    state.on_tag_spool_selected(move |id, name| {
+        if let Some(controller) = weak.upgrade() {
+            let mut controller = controller.borrow_mut();
+            if let Some(scope) = controller.spool_choice_scope.clone().filter(|_| id > 0) {
+                controller.begin_tag_write(id as u64, scope, name);
+            }
+        }
+    });
+}
+
+impl ReaderController {
+    fn load_spool_choices(&mut self, page: u16) {
+        let window = self.ui.unwrap();
+        let state = window.global::<ReaderState>();
+        if state.get_tag_busy() || state.get_tag_dialog() || state.get_filaman_busy() {
+            return;
+        }
+        let Some(scope) = self.filaman.scope().filter(|_| self.filaman.import_enabled() && !self.filaman.is_offline()) else {
+            self.show_status(self.t("Connect to FilaMan to select a spool", "Zum Auswählen mit FilaMan verbinden"));
+            return;
+        };
+        self.spool_choice_scope = None;
+        state.set_spool_picker(true);
+        state.set_tag_busy(true);
+        state.set_tag_prompt(self.t("Loading spools…", "Spulen werden geladen…").into());
+        state.set_spool_choices(ModelRc::new(VecModel::from(Vec::<SpoolChoice>::new())));
+        state.set_spool_choice_previous(false);
+        state.set_spool_choice_next(false);
+        let service = self.filaman.clone();
+        let weak = self.self_ref.clone();
+        let spawner = self.framework.borrow().spawner;
+        if spawner.spawn_heap(async move {
+            let result = service.list_spool_choices(&scope, page).await;
+            if let Some(controller) = weak.upgrade() {
+                let mut controller = controller.borrow_mut();
+                let window = controller.ui.unwrap();
+                let state = window.global::<ReaderState>();
+                state.set_tag_busy(false);
+                if !state.get_spool_picker() {
+                    return;
+                }
+                match result {
+                    Ok(choices) if controller.filaman.scope().as_ref() == Some(&scope) => {
+                        controller.spool_choice_page = page;
+                        controller.spool_choice_scope = Some(scope);
+                        let items: Vec<SpoolChoice> = choices.spools.into_iter().filter_map(|(id, name)| {
+                            let label = match name {
+                                Some(name) => format!("#{id} · {name}"),
+                                None => format!("{} #{id}", controller.t("Spool", "Spule")),
+                            };
+                            Some(SpoolChoice { id: i32::try_from(id).ok()?, name: label.into() })
+                        }).collect();
+                        state.set_tag_prompt(if items.is_empty() {
+                            controller.t("No active spools on this page", "Keine aktiven Spulen auf dieser Seite")
+                        } else {
+                            controller.t("Choose an existing FilaMan spool", "Vorhandene FilaMan-Spule auswählen")
+                        }.into());
+                        state.set_spool_choices(ModelRc::new(VecModel::from(items)));
+                        state.set_spool_choice_previous(page > 1);
+                        state.set_spool_choice_next(choices.has_next);
+                    }
+                    Err(error) => {
+                        controller.log_warn(&format!("FilaMan spool selection failed: {error}"));
+                        state.set_tag_prompt(controller.t("Could not load spools", "Spulen konnten nicht geladen werden").into());
+                    }
+                    Ok(_) => state.set_spool_picker(false),
+                }
+            }
+        }).is_err() {
+            state.set_tag_busy(false);
+            state.set_tag_prompt(self.t("Could not start the FilaMan request", "FilaMan-Abfrage konnte nicht gestartet werden").into());
+        }
+    }
+
+    fn begin_tag_write(&mut self, spool_id: u64, scope: FilaManScope, name: SharedString) {
+        let window = self.ui.unwrap();
+        let state = window.global::<ReaderState>();
+        if state.get_filaman_busy() || state.get_tag_busy() || self.filaman.is_offline()
+            || !self.filaman.import_enabled() || self.filaman.scope().as_ref() != Some(&scope)
+        {
+            return;
+        }
+        self.close_location_selection();
+        self.armed_for_location = false;
+        self.nfc_session = Some(WriteSession { scope, spool_id, candidate: None, writing_uid: None });
+        state.set_spool_picker(false);
+        state.set_tag_dialog(true);
+        state.set_tag_target(if name.is_empty() {
+            format!("FilaMan #{}", spool_id).into()
+        } else if name.starts_with('#') {
+            format!("FilaMan {name}").into()
+        } else {
+            format!("FilaMan #{} · {name}", spool_id).into()
+        });
+        state.set_tag_can_confirm(false);
+        state.set_tag_prompt(self.t("Place an NTAG213, 215 or 216 sticker on the reader", "NTAG213-, 215- oder 216-Sticker auflegen").into());
+        self.framework.borrow().undim_display();
+    }
+
+    pub(super) fn handle_nfc_event(&mut self, event: &ReaderEvent) -> bool {
+        let window = self.ui.unwrap();
+        let state = window.global::<ReaderState>();
+        match event {
+            ReaderEvent::Type2TagRead { tag, user_memory, capacity, writable, .. } => {
+                let Ok(uid) = <[u8; 7]>::try_from(tag.uid.as_slice()) else { return true };
+                let record = decode_user_memory(user_memory);
+                if state.get_tag_dialog() {
+                    self.preview_sticker(uid, user_memory, *capacity, *writable, record);
+                } else if !state.get_spool_picker() {
+                    self.open_type2_tag(uid, record);
+                }
+                true
+            }
+            ReaderEvent::Type2WriteComplete { uid, result } => {
+                self.finish_tag_write(uid, result);
+                true
+            }
+            ReaderEvent::TagRemoved if self.nfc_session.is_some() => {
+                if let Some(session) = self.nfc_session.as_mut().filter(|session| session.writing_uid.is_none()) {
+                    session.candidate = None;
+                    state.set_tag_can_confirm(false);
+                    if !state.get_tag_busy() {
+                        state.set_tag_prompt(self.t("Place the sticker on the reader", "Sticker auflegen").into());
+                    }
+                }
+                true
+            }
+            _ if state.get_tag_dialog() || state.get_spool_picker() => true,
+            _ => false,
+        }
+    }
+
+    fn preview_sticker(&mut self, uid: [u8; 7], memory: &[u8], capacity: usize, writable: bool, record: ReadResult) {
+        let window = self.ui.unwrap();
+        let state = window.global::<ReaderState>();
+        let Some(session) = self.nfc_session.as_mut().filter(|session| session.writing_uid.is_none()) else { return };
+        session.candidate = None;
+        state.set_tag_can_confirm(false);
+        if state.get_tag_busy() {
+            return;
+        }
+        let Ok(replacement) = encode_spool(&session.spool_id.to_string(), capacity) else {
+            state.set_tag_prompt(self.t("The record does not fit on this sticker", "Der Datensatz passt nicht auf diesen Sticker").into());
+            return;
+        };
+        // A byte-identical record can recover an interrupted assignment without rewriting it.
+        let already_written = matches!(&record, ReadResult::Found(tag) if tag.location_id.is_none())
+            && memory.strip_prefix(&[0x01, 0x03, 0xa0, 0x0c, 0x34]).unwrap_or(memory)
+                .strip_prefix(replacement.as_slice())
+                .is_some_and(|tail| tail.iter().all(|byte| matches!(*byte, 0x00 | 0xff)));
+        if !already_written && !(writable && matches!(record, ReadResult::Blank)) {
+            state.set_tag_prompt(self.t("Use a blank, writable NTAG sticker", "Leeren, beschreibbaren NTAG-Sticker verwenden").into());
+            return;
+        }
+        session.candidate = Some(Sticker { uid, original: memory.to_vec(), replacement, already_written });
+        let action = if already_written { self.t("Confirm assignment", "Zuordnung bestätigen") }
+            else { self.t("Confirm writing", "Schreiben bestätigen") };
+        state.set_tag_prompt(format!("{action} · {}", hex::encode_upper(uid)).into());
+        state.set_tag_can_confirm(true);
+        self.framework.borrow().undim_display();
+    }
+
+    fn confirm_tag_write(&mut self) {
+        let window = self.ui.unwrap();
+        let state = window.global::<ReaderState>();
+        if state.get_tag_busy() {
+            return;
+        }
+        let Some(session) = self.nfc_session.as_ref() else { return };
+        let Some(sticker) = session.candidate.clone() else { return };
+        let scope = session.scope.clone();
+        let spool_id = session.spool_id;
+        let service = self.filaman.clone();
+        let weak = self.self_ref.clone();
+        let spawner = self.framework.borrow().spawner;
+        state.set_tag_busy(true);
+        state.set_tag_can_confirm(false);
+        state.set_tag_prompt(self.t("Checking NFC assignment in FilaMan…", "NFC-Zuordnung in FilaMan wird geprüft…").into());
+        if spawner.spawn_heap(async move {
+            let result = service.check_tag_binding(&scope, spool_id, sticker.uid).await;
+            if let Some(controller) = weak.upgrade() {
+                controller.borrow_mut().start_verified_write(sticker, result);
+            }
+        }).is_err() {
+            self.show_tag_error(self.t("Could not start the FilaMan request", "FilaMan-Abfrage konnte nicht gestartet werden"));
+        }
+    }
+
+    fn start_verified_write(&mut self, sticker: Sticker, result: Result<(), String>) {
+        if let Err(error) = result {
+            self.log_warn(&format!("FilaMan NFC check failed: {error}"));
+            let text = if error.contains("HTTP 409") {
+                self.t("Tag already assigned or spool RFID slots are full", "Tag zugeordnet oder RFID-Plätze der Spule belegt")
+            } else {
+                self.t("NFC check failed. Check the FilaMan plugin and connection.", "NFC-Prüfung fehlgeschlagen. FilaMan-Plugin und Verbindung prüfen.")
+            };
+            self.show_tag_error(text);
+            return;
+        }
+        let Some(session) = self.nfc_session.as_mut() else { return };
+        if session.candidate.as_ref().is_none_or(|current| current.uid != sticker.uid || current.original != sticker.original)
+            || self.filaman.scope().as_ref() != Some(&session.scope)
+        {
+            self.show_tag_error(self.t("Sticker or FilaMan registration changed. Scan again.", "Sticker oder FilaMan-Registrierung gewechselt. Erneut scannen."));
+            return;
+        }
+        session.writing_uid = Some(sticker.uid);
+        if sticker.already_written {
+            self.finish_tag_write(&sticker.uid, &Ok(()));
+            return;
+        }
+        let result = self._reader.borrow_mut().request_type2_write(sticker.uid.to_vec(), sticker.original, sticker.replacement);
+        if result.is_err() {
+            self.show_tag_error(self.t("Reader busy. Reposition the sticker and try again.", "Leser beschäftigt. Sticker neu auflegen und erneut versuchen."));
+        } else {
+            self.ui.unwrap().global::<ReaderState>().set_tag_prompt(
+                self.t("Writing and verifying. Keep the sticker in place.", "Schreiben und Rücklesen. Sticker liegen lassen.").into(),
+            );
+        }
+    }
+
+    fn finish_tag_write(&mut self, uid: &[u8], result: &Result<(), String>) {
+        let Some(session) = self.nfc_session.as_mut() else { return };
+        let Some(confirmed_uid) = session.writing_uid.filter(|confirmed| confirmed.as_slice() == uid) else { return };
+        if let Err(error) = result {
+            self.log_warn(&format!("NFC write verification failed: {error}"));
+            self.show_tag_error(self.t("Write could not be verified. No assignment was made.", "Schreiben nicht verifiziert. Keine Zuordnung vorgenommen."));
+            return;
+        }
+        let scope = session.scope.clone();
+        let spool_id = session.spool_id;
+        let service = self.filaman.clone();
+        let weak = self.self_ref.clone();
+        let spawner = self.framework.borrow().spawner;
+        self.ui.unwrap().global::<ReaderState>().set_tag_prompt(
+            self.t("Sticker verified. Assigning it to the spool…", "Sticker verifiziert. Zuordnung zur Spule läuft…").into(),
+        );
+        if spawner.spawn_heap(async move {
+            let result = service.bind_written_tag(&scope, spool_id, confirmed_uid).await;
+            if let Some(controller) = weak.upgrade() {
+                let mut controller = controller.borrow_mut();
+                let window = controller.ui.unwrap();
+                let state = window.global::<ReaderState>();
+                state.set_tag_busy(false);
+                controller.nfc_session = None;
+                let message = match result {
+                    Ok(()) => controller.t("Sticker written, verified and assigned", "Sticker geschrieben, verifiziert und zugeordnet"),
+                    Err(error) => {
+                        controller.log_warn(&format!("NFC tag verified; FilaMan assignment pending: {error}"));
+                        controller.t("Sticker verified. Assignment pending.", "Sticker verifiziert. Zuordnung ausstehend.")
+                    }
+                };
+                state.set_tag_prompt(message.into());
+                state.set_status_text(message.into());
+            }
+        }).is_err() {
+            self.show_tag_error(self.t("Sticker verified. Scan again to assign it.", "Sticker verifiziert. Zur Zuordnung erneut scannen."));
+        }
+    }
+
+    fn show_tag_error(&mut self, message: &str) {
+        let window = self.ui.unwrap();
+        let state = window.global::<ReaderState>();
+        state.set_tag_busy(false);
+        state.set_tag_can_confirm(false);
+        state.set_tag_prompt(message.into());
+        if let Some(session) = self.nfc_session.as_mut() {
+            session.candidate = None;
+            session.writing_uid = None;
+        }
+    }
+
+    fn open_type2_tag(&mut self, uid: [u8; 7], record: ReadResult) {
+        let ReadResult::Found(tag) = record else {
+            self.armed_for_location = false;
+            let status = match record {
+                ReadResult::Blank => self.t("Blank NFC sticker", "Leerer NFC-Sticker"),
+                ReadResult::Malformed(_) => self.t("Invalid NFC data", "Ungültige NFC-Daten"),
+                _ => self.t("Unsupported NFC sticker", "Nicht unterstützter NFC-Sticker"),
+            };
+            let window = self.ui.unwrap();
+            window.global::<ReaderState>().set_status_text(status.into());
+            return;
+        };
+        let spool = tag.spool_id.as_deref().and_then(positive_id);
+        let legacy = tag.sm_id.as_deref().and_then(positive_id);
+        let location = tag.location_id.as_deref().and_then(positive_id);
+        if spool.is_some() && legacy.is_some() && spool != legacy {
+            self.armed_for_location = false;
+            self.show_status(self.t("Conflicting spool IDs on this NFC tag", "Widersprüchliche Spulen-IDs auf diesem NFC-Tag"));
+            return;
+        }
+        match (spool.or(legacy), location) {
+            (Some(spool_id), None) => self.open_native_spool(uid, spool_id),
+            (None, Some(location_id)) => self.scan_location_tag(uid, location_id),
+            _ => {
+                self.armed_for_location = false;
+                self.show_status(self.t("Ambiguous FilaMan NFC tag", "Mehrdeutiger FilaMan-NFC-Tag"));
+            }
+        }
+    }
+
+    fn scan_location_tag(&mut self, uid: [u8; 7], location_id: u64) {
+        let window = self.ui.unwrap();
+        let state = window.global::<ReaderState>();
+        if !self.armed_for_location || self.inventory_scope.is_none() || self.inventory_scope != self.filaman.scope() {
+            state.set_status_text(self.t("Scan a registered spool first", "Zuerst eine zugeordnete Spule scannen").into());
+            return;
+        }
+        if state.get_filaman_busy() || state.get_confirming_archive() {
+            return;
+        }
+        if self.pending_locations.iter().any(|location| location.id == location_id && location.tag_uid == Some(uid)) {
+            if let Ok(location_id) = i32::try_from(location_id) {
+                self.armed_for_location = false;
+                self.select_location(location_id);
+            }
+        } else {
+            state.set_status_text(self.t("Location tag is not assigned in this FilaMan inventory", "Lagerort-Tag ist in diesem FilaMan-Bestand nicht zugeordnet").into());
+        }
+    }
+
+    fn open_native_spool(&mut self, uid: [u8; 7], spool_id: u64) {
+        self.reset_filaman_context();
+        self.active_spool = None;
+        let uid_text = hex::encode_upper(uid);
+        let active_id = format!("filaman:{spool_id}:{uid_text}");
+        self.active_tray_uid = active_id.clone();
+        self.show_native_details(spool_id, &uid_text);
+        let window = self.ui.unwrap();
+        let state = window.global::<ReaderState>();
+        let Some(scope) = self.filaman.scope().filter(|_| self.filaman.import_enabled()) else {
+            state.set_status_text(self.t("Connect to FilaMan to verify the spool assignment", "Zum Prüfen der Spulenzuordnung mit FilaMan verbinden").into());
+            return;
+        };
+        self.inventory_scope = Some(scope.clone());
+        let service = self.filaman.clone();
+        let weak = self.self_ref.clone();
+        let spawner = self.framework.borrow().spawner;
+        state.set_filaman_busy(true);
+        state.set_status_text(self.t("Checking NFC assignment in FilaMan…", "NFC-Zuordnung in FilaMan wird geprüft…").into());
+        if spawner.spawn_heap(async move {
+            let result = service.prepare_native_spool(&scope, spool_id, &uid).await;
+            if let Some(controller) = weak.upgrade() {
+                let mut controller = controller.borrow_mut();
+                if controller.active_tray_uid != active_id || controller.filaman.scope().as_ref() != Some(&scope) {
+                    return;
+                }
+                let window = controller.ui.unwrap();
+                let state = window.global::<ReaderState>();
+                state.set_filaman_busy(false);
+                match result {
+                    Ok(spool) => {
+                        if let Some(name) = spool.name {
+                            state.set_material_name(name.into());
+                        }
+                        if let SpoolRegistration::Existing { spool_id, location_id, location_name, locations, offline } = spool.registration {
+                            controller.show_registered_spool(spool_id, scope, location_id, location_name, locations, offline);
+                        }
+                    }
+                    Err(error) => {
+                        controller.log_warn(&format!("Native FilaMan spool lookup failed: {error}"));
+                        state.set_status_text(controller.t("Spool assignment could not be confirmed", "Spulenzuordnung konnte nicht bestätigt werden").into());
+                    }
+                }
+            }
+        }).is_err() {
+            state.set_filaman_busy(false);
+            state.set_status_text(self.t("Could not start the FilaMan request", "FilaMan-Abfrage konnte nicht gestartet werden").into());
+        }
+    }
+
+    fn show_native_details(&self, spool_id: u64, uid: &str) {
+        let window = self.ui.unwrap();
+        let state = window.global::<ReaderState>();
+        state.set_reading(false);
+        state.set_has_spool(true);
+        state.set_material_name(format!("{} #{spool_id}", self.t("Spool", "Spule")).into());
+        state.set_material_detail("FilaMan · NFC".into());
+        state.set_color_name("".into());
+        state.set_color_code("".into());
+        state.set_show_bambu_color_code(false);
+        state.set_primary_color(to_slint_color([51, 59, 69, 255]));
+        state.set_has_secondary_color(false);
+        state.set_spool_image(Image::default());
+        state.set_has_spool_image(false);
+        state.set_spool_image_loading(false);
+        state.set_physical_parameters("".into());
+        state.set_temperature_parameters("".into());
+        state.set_drying_parameters("".into());
+        state.set_production_parameters("".into());
+        state.set_identifier_parameters(format!("NFC UID {uid}").into());
+        self.framework.borrow().undim_display();
+    }
+}
+
+fn positive_id(value: &str) -> Option<u64> {
+    value.parse().ok().filter(|value| *value > 0)
+}

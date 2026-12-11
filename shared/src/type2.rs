@@ -1,0 +1,166 @@
+use alloc::vec::Vec;
+
+pub const USER_START_PAGE: u8 = 4;
+pub const MAX_USER_MEMORY: usize = 888;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NtagModel {
+    Ntag213,
+    Ntag215,
+    Ntag216,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ContentState {
+    Blank,
+    Filaman,
+    Foreign,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Type2Capacity {
+    pub model: NtagModel,
+    pub bytes: usize,
+    pub writable: bool,
+}
+
+/// Accept only NXP GET_VERSION responses for NTAG213/215/216. Other Type 2
+/// tags can still be displayed as unsupported but are never written.
+pub fn identify_ntag(version: &[u8]) -> Option<NtagModel> {
+    if version.len() != 8 || version[..6] != [0x00, 0x04, 0x04, 0x02, 0x01, 0x00] || version[7] != 0x03 {
+        return None;
+    }
+    match version[6] {
+        0x0f => Some(NtagModel::Ntag213),
+        0x11 => Some(NtagModel::Ntag215),
+        0x13 => Some(NtagModel::Ntag216),
+        _ => None,
+    }
+}
+
+impl NtagModel {
+    // NXP NTAG213/215/216 datasheet sections 8.5.3 and 8.5.7.
+    pub fn dynamic_lock_page(self) -> u8 {
+        match self {
+            Self::Ntag213 => 0x28,
+            Self::Ntag215 => 0x82,
+            Self::Ntag216 => 0xe2,
+        }
+    }
+}
+
+pub fn unlocked_for_write(static_locks: &[u8], lock_and_config: &[u8]) -> bool {
+    static_locks == [0, 0]
+        && lock_and_config.get(..4) == Some(&[0x00, 0x00, 0x00, 0xbd])
+        && lock_and_config.get(7) == Some(&0xff) // AUTH0: password protection disabled.
+}
+
+/// Decode the Type 2 Capability Container from page 3 (E1, mapping version,
+/// capacity units, access conditions).
+pub fn decode_capacity(model: NtagModel, page3: &[u8; 4]) -> Option<Type2Capacity> {
+    if page3[0] != 0xe1 || page3[1] >> 4 != 1 || page3[2] == 0 {
+        return None;
+    }
+    let bytes = page3[2] as usize * 8;
+    let model_capacity = match model {
+        NtagModel::Ntag213 => 144,
+        NtagModel::Ntag215 => 504,
+        NtagModel::Ntag216 => 888,
+    };
+    if bytes > model_capacity || bytes > MAX_USER_MEMORY || bytes % 4 != 0 {
+        return None;
+    }
+    // CC byte 3 has read access in the high nibble and write access in the
+    // low nibble. Only unrestricted read/write is supported for writing.
+    Some(Type2Capacity {
+        model,
+        bytes,
+        writable: page3[3] == 0,
+    })
+}
+
+pub fn content_state(memory: &[u8]) -> ContentState {
+    match filascan_formats::filaman::decode_user_memory(memory) {
+        filascan_formats::filaman::ReadResult::Blank => ContentState::Blank,
+        filascan_formats::filaman::ReadResult::Found(_) => ContentState::Filaman,
+        filascan_formats::filaman::ReadResult::Foreign
+        | filascan_formats::filaman::ReadResult::Malformed(_) => ContentState::Foreign,
+    }
+}
+
+pub fn reserved_prefix_len(memory: &[u8]) -> usize {
+    const NTAG213_LOCK_CONTROL_TLV: [u8; 5] = [0x01, 0x03, 0xa0, 0x0c, 0x34];
+    if memory.starts_with(&NTAG213_LOCK_CONTROL_TLV) { NTAG213_LOCK_CONTROL_TLV.len() } else { 0 }
+}
+
+pub fn write_eligible(memory: &[u8]) -> bool {
+    content_state(memory) == ContentState::Blank
+}
+
+/// Build a capacity-sized write image. Only blank tags are writable; the
+/// hardware layer will not overwrite a bound or foreign NDEF record.
+pub fn prepare_write(expected: &[u8], replacement: &[u8], capacity: usize) -> Option<Vec<u8>> {
+    if expected.len() != capacity || replacement.is_empty() {
+        return None;
+    }
+    if !write_eligible(expected) {
+        return None;
+    }
+    let prefix_len = reserved_prefix_len(expected);
+    if replacement.len() > capacity.saturating_sub(prefix_len) {
+        return None;
+    }
+    match filascan_formats::filaman::decode_user_memory(replacement) {
+        filascan_formats::filaman::ReadResult::Found(tag)
+            if tag.location_id.is_none()
+                && tag.sm_id.is_none()
+                && tag.spool_id.as_deref().and_then(|id| id.parse::<u64>().ok()).is_some_and(|id| id > 0) => {}
+        _ => return None,
+    }
+    let mut image = expected.to_vec();
+    image[prefix_len..prefix_len + replacement.len()].copy_from_slice(replacement);
+    Some(image)
+}
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use filascan_formats::filaman::encode_spool;
+
+    #[test]
+    fn rejects_capacity_beyond_the_identified_model() {
+        assert!(decode_capacity(NtagModel::Ntag213, &[0xe1, 0x10, 0x3e, 0]).is_none());
+        assert_eq!(decode_capacity(NtagModel::Ntag215, &[0xe1, 0x10, 0x3e, 0]).unwrap().bytes, 496);
+        assert!(!decode_capacity(NtagModel::Ntag216, &[0xe1, 0x10, 0x6d, 0x0f]).unwrap().writable);
+    }
+
+    #[test]
+    fn rejects_static_locks_dynamic_locks_and_password_protection() {
+        let config = [0, 0, 0, 0xbd, 0, 0, 0, 0xff];
+        assert!(unlocked_for_write(&[0, 0], &config));
+        assert!(!unlocked_for_write(&[0, 1], &config));
+        let mut locked = config;
+        locked[0] = 1;
+        assert!(!unlocked_for_write(&[0, 0], &locked));
+        let mut protected = config;
+        protected[7] = 4;
+        assert!(!unlocked_for_write(&[0, 0], &protected));
+        assert!(!unlocked_for_write(&[0, 0], &config[..7]));
+    }
+
+    #[test]
+    fn writes_only_positive_spool_references_and_preserves_ntag213_control_tlv() {
+        let blank_prefix = [0x01, 0x03, 0xa0, 0x0c, 0x34, 0x03, 0x00, 0xfe];
+        let mut blank = [0xff; 144];
+        blank[..blank_prefix.len()].copy_from_slice(&blank_prefix);
+        let message = encode_spool("123", blank.len()).unwrap();
+        let image = prepare_write(&blank, &message, blank.len()).unwrap();
+        let prefix = reserved_prefix_len(&blank);
+        assert_eq!(&image[..prefix], &blank_prefix[..prefix]);
+        assert_eq!(&image[prefix..prefix + message.len()], message);
+        assert_eq!(&image[prefix + message.len()..], &blank[prefix + message.len()..]);
+        assert!(prepare_write(&image, &message, image.len()).is_none());
+        assert!(prepare_write(&blank, &encode_spool("0", blank.len()).unwrap(), blank.len()).is_none());
+    }
+}

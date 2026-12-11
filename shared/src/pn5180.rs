@@ -1,3 +1,4 @@
+use alloc::vec::Vec;
 use embassy_time::{Duration, Instant, Timer};
 use embedded_hal::digital::{InputPin, OutputPin};
 use embedded_hal_async::spi::SpiDevice;
@@ -38,7 +39,7 @@ pub struct Version {
 
 #[derive(Debug, Clone)]
 pub struct TypeATarget {
-    pub uid: [u8; 4],
+    pub uid: Vec<u8>,
     pub atqa: [u8; 2],
     pub sak: u8,
 }
@@ -223,55 +224,72 @@ where
             return Ok(None);
         }
 
-        self.write_register(IRQ_CLEAR, u32::MAX).await?;
-        self.send_data(&[0x93, 0x20], 0).await?;
-        if self.wait_for_rx(5, 5, Duration::from_millis(25)).await?.is_none() {
-            return Err(Error::InvalidResponse);
+        let mut uid = Vec::with_capacity(10);
+        let mut final_sak = None;
+        for (level, select) in [0x93, 0x95, 0x97].into_iter().enumerate() {
+            self.write_register(IRQ_CLEAR, u32::MAX).await?;
+            self.send_data(&[select, 0x20], 0).await?;
+            if self.wait_for_rx(5, 5, Duration::from_millis(25)).await?.is_none() {
+                return Err(Error::InvalidResponse);
+            }
+            let mut anticollision = [0; 5];
+            self.read_data(&mut anticollision).await?;
+            let bcc = anticollision[0] ^ anticollision[1] ^ anticollision[2] ^ anticollision[3];
+            if bcc != anticollision[4] {
+                return Err(Error::InvalidResponse);
+            }
+
+            self.write_register_or_mask(CRC_RX_CONFIG, 1).await?;
+            self.write_register_or_mask(CRC_TX_CONFIG, 1).await?;
+            self.write_register(IRQ_CLEAR, u32::MAX).await?;
+            self.send_data(
+                &[
+                    select,
+                    0x70,
+                    anticollision[0],
+                    anticollision[1],
+                    anticollision[2],
+                    anticollision[3],
+                    anticollision[4],
+                ],
+                0,
+            )
+            .await?;
+            let Some(sak_length) = self.wait_for_rx(1, 3, Duration::from_millis(25)).await? else {
+                return Err(Error::InvalidResponse);
+            };
+            let mut sak = [0; 3];
+            self.read_data(&mut sak[..sak_length]).await?;
+            if sak[0] & 0x80 != 0 {
+                return Err(Error::InvalidResponse);
+            }
+            let cascade_tag = anticollision[0] == 0x88;
+            let cascades = sak[0] & 0x04 != 0;
+            if cascade_tag != cascades || (cascade_tag && level == 2) {
+                return Err(Error::InvalidResponse);
+            }
+            if cascade_tag {
+                uid.extend_from_slice(&anticollision[1..4]);
+            } else {
+                uid.extend_from_slice(&anticollision[..4]);
+            }
+            final_sak = Some(sak[0]);
+            if !cascades {
+                break;
+            }
+            self.write_register_and_mask(CRC_RX_CONFIG, 0xffff_fffe).await?;
+            self.write_register_and_mask(CRC_TX_CONFIG, 0xffff_fffe).await?;
         }
-
-        let mut anticollision = [0; 5];
-        self.read_data(&mut anticollision).await?;
-        let bcc = anticollision[0] ^ anticollision[1] ^ anticollision[2] ^ anticollision[3];
-        if bcc != anticollision[4] || anticollision[0] == 0x88 {
-            return Err(Error::InvalidResponse);
-        }
-
-        self.write_register_or_mask(CRC_RX_CONFIG, 1).await?;
-        self.write_register_or_mask(CRC_TX_CONFIG, 1).await?;
-        self.write_register(IRQ_CLEAR, u32::MAX).await?;
-        self.send_data(
-            &[
-                0x93,
-                0x70,
-                anticollision[0],
-                anticollision[1],
-                anticollision[2],
-                anticollision[3],
-                anticollision[4],
-            ],
-            0,
-        )
-        .await?;
-        let Some(sak_length) = self.wait_for_rx(1, 3, Duration::from_millis(25)).await? else {
-            return Err(Error::InvalidResponse);
-        };
-
-        let mut sak = [0; 3];
-        self.read_data(&mut sak[..sak_length]).await?;
-        if sak[0] & 0x80 != 0 {
+        let sak = final_sak.ok_or(Error::InvalidResponse)?;
+        if !matches!(uid.len(), 4 | 7 | 10) {
             return Err(Error::InvalidResponse);
         }
         Ok(Some(TypeATarget {
-            uid: [
-                anticollision[0],
-                anticollision[1],
-                anticollision[2],
-                anticollision[3],
-            ],
+            uid,
             // ISO-A sends ATQA least-significant byte first. ReaderEvent uses
             // the conventional human-readable order (for example 0004).
             atqa: [raw_atqa[1], raw_atqa[0]],
-            sak: sak[0],
+            sak,
         }))
     }
 
@@ -297,6 +315,42 @@ where
             return Err(Error::ResponseTimeout);
         }
         self.read_data(data).await
+    }
+
+    pub async fn transceive_type_a(
+        &mut self,
+        command: &[u8],
+        response: &mut [u8],
+        timeout: Duration,
+    ) -> Result<usize, Error> {
+        if command.is_empty() || response.is_empty() {
+            return Err(Error::InvalidResponse);
+        }
+        self.write_register(IRQ_CLEAR, u32::MAX).await?;
+        self.write_register_or_mask(CRC_RX_CONFIG, 1).await?;
+        self.write_register_or_mask(CRC_TX_CONFIG, 1).await?;
+        self.send_data(command, 0).await?;
+        let Some(length) = self.wait_for_rx(1, response.len(), timeout).await? else {
+            return Err(Error::ResponseTimeout);
+        };
+        self.read_data(&mut response[..length]).await?;
+        Ok(length)
+    }
+
+    pub async fn write_type_a_page(&mut self, page: u8, data: &[u8; 4]) -> Result<(), Error> {
+        self.write_register(IRQ_CLEAR, u32::MAX).await?;
+        self.write_register_or_mask(CRC_RX_CONFIG, 1).await?;
+        self.write_register_or_mask(CRC_TX_CONFIG, 1).await?;
+        self.send_data(&[0xa2, page, data[0], data[1], data[2], data[3]], 0).await?;
+        let Some(length) = self.wait_for_rx(1, 1, Duration::from_millis(50)).await? else {
+            return Err(Error::ResponseTimeout);
+        };
+        let mut response = [0; 1];
+        self.read_data(&mut response[..length]).await?;
+        if response[0] & 0x0f != 0x0a {
+            return Err(Error::TagStatus(response[0]));
+        }
+        Ok(())
     }
 
     async fn hardware_reset(&mut self) -> Result<(), Error> {

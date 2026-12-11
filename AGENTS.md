@@ -1,11 +1,11 @@
 # FilaScan repository instructions
 
 FilaScan is ESP32-S3 firmware for a standalone filament RFID/NFC reader. It
-reads supported Bambu Lab and OpenPrintTag spools and immediately displays the
-identified product, material, color, and physical spool parameters.
+reads supported Bambu Lab and OpenPrintTag spools, displays their metadata, and
+can write FilaMan spool references to supported NTAG stickers.
 
 FilaScan is not an authoritative filament inventory, printer controller, AMS
-controller, MQTT client, spool scale, tag writer, or print monitor. It can cache
+controller, MQTT client, spool scale, or print monitor. It can cache
 a read-only FilaMan inventory snapshot and queue location choices on SD while
 offline. The web interface provides Wi-Fi, catalog, FilaMan, and OTA
 configuration plus read-only live diagnostics.
@@ -67,7 +67,10 @@ firmware sources. Monitoring attaches without resetting the board.
 
 - Preserve the WT32-SC01 Plus reader pin assignment and automatic
   PN5180-to-PN532 selection unless a new board target is introduced explicitly.
-- Keep RFID/NFC operation read-only.
+- Keep Bambu and OpenPrintTag original tags read-only. Write FilaMan NDEF only
+  to supported Type 2 stickers after explicit confirmation and verify by rereading.
+- Use the FilaMan spool ID for inventory actions once it is resolved. Preserve
+  existing `external_id` values and verify an NFC sticker against its assigned UID.
 - Preserve partial Bambu payload blocks across retries; marginal RF coupling
   must not force already-read sectors to be fetched again.
 - After a PN532 MIFARE read failure, return to `InListPassiveTarget`; do not add

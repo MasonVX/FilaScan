@@ -1,4 +1,4 @@
-use alloc::{format, rc::Rc, vec::Vec};
+use alloc::{format, rc::Rc, string::{String, ToString}, vec::Vec};
 use core::cell::RefCell;
 
 use embassy_time::{Duration, Instant, Timer};
@@ -7,9 +7,10 @@ use hashbrown::HashMap;
 use log::{error, info, warn};
 
 use crate::{
-    reader::{ReaderEvent, ReaderKind, RfidReader, TagFormat, TagIdentity, TagPayload, TagProtocol},
+    reader::{ReaderEvent, ReaderKind, RfidReader, TagFormat, TagIdentity, TagPayload, TagProtocol, Type2WriteRequest},
     nfc,
     pn5180::{Error as Pn5180Error, Pn5180},
+    type2::{self, ContentState},
 };
 
 type Device = Pn5180<
@@ -36,6 +37,152 @@ struct PayloadError {
     source: Pn5180Error,
 }
 
+struct Type2Scan {
+    capacity: usize,
+    user_memory: Vec<u8>,
+    writable: bool,
+    content_state: ContentState,
+}
+
+async fn read_type2(pn5180: &mut Device) -> Result<Option<Type2Scan>, String> {
+    let mut version = [0; 8];
+    let version_len = match pn5180.transceive_type_a(&[0x60], &mut version, Duration::from_millis(50)).await {
+        Ok(length) => length,
+        Err(Pn5180Error::ResponseTimeout | Pn5180Error::TagStatus(_)) => return Ok(None),
+        Err(error) => return Err(format!("NTAG GET_VERSION failed: {error:?}")),
+    };
+    if version_len != 8 {
+        return Ok(None);
+    }
+    let Some(model) = type2::identify_ntag(&version) else {
+        return Ok(None);
+    };
+
+    let mut pages = [0; 16];
+    let page0_len = pn5180
+        .transceive_type_a(&[0x30, 0x00], &mut pages, Duration::from_millis(50))
+        .await
+        .map_err(|error| format!("NTAG Capability Container read failed: {error:?}"))?;
+    if page0_len != 16 {
+        return Err("NTAG Capability Container response was invalid".into());
+    }
+    let static_locks = [pages[10], pages[11]];
+    let page3: [u8; 4] = pages[12..16].try_into().map_err(|_| "invalid page 3")?;
+    let Some(capacity) = type2::decode_capacity(model, &page3) else {
+        return Err("NTAG Capability Container is invalid or unsupported".into());
+    };
+
+    let mut user_memory = Vec::with_capacity(capacity.bytes);
+    for offset in (0..capacity.bytes / 4).step_by(4) {
+        let page = type2::USER_START_PAGE + offset as u8;
+        let mut response = [0; 16];
+        let response_len = pn5180
+            .transceive_type_a(&[0x30, page], &mut response, Duration::from_millis(50))
+            .await
+            .map_err(|error| format!("NTAG read page {page} failed: {error:?}"))?;
+        if response_len != 16 {
+            return Err(format!("NTAG read page {page} returned an invalid response"));
+        }
+        let count = core::cmp::min(16, capacity.bytes - user_memory.len());
+        user_memory.extend_from_slice(&response[..count]);
+    }
+    let content_state = type2::content_state(&user_memory);
+    let writable = if capacity.writable && type2::write_eligible(&user_memory) {
+        let mut config = [0; 16];
+        pn5180.transceive_type_a(&[0x30, model.dynamic_lock_page()], &mut config, Duration::from_millis(50))
+            .await.is_ok_and(|length| length == config.len() && type2::unlocked_for_write(&static_locks, &config))
+    } else {
+        false
+    };
+    Ok(Some(Type2Scan { capacity: capacity.bytes, user_memory, writable, content_state }))
+}
+
+async fn write_type2_image(
+    pn5180: &mut Device,
+    image: &[u8],
+    prefix_len: usize,
+    replacement_len: usize,
+) -> Result<(), String> {
+    if image.is_empty() || image.len() % 4 != 0 || image.len() > type2::MAX_USER_MEMORY {
+        return Err("Type 2 write image has an invalid size".into());
+    }
+    let commit_offset = (prefix_len / 4) * 4;
+    let commit_page = type2::USER_START_PAGE + (commit_offset / 4) as u8;
+    let mut invalidation: [u8; 4] = if prefix_len == 0 {
+        [0; 4]
+    } else {
+        image[commit_offset..commit_offset + 4].try_into().map_err(|_| "invalid prefix page")?
+    };
+    if prefix_len > 0 {
+        invalidation[prefix_len % 4 + 1] = 0;
+    }
+    pn5180
+        .write_type_a_page(commit_page, &invalidation)
+        .await
+        .map_err(|error| format!("NTAG could not invalidate old NDEF: {error:?}"))?;
+
+    let write_end = (prefix_len + replacement_len).div_ceil(4) * 4;
+    for index in (commit_offset + 4..write_end).step_by(4) {
+        let page = type2::USER_START_PAGE + (index / 4) as u8;
+        let data: &[u8; 4] = image[index..index + 4].try_into().map_err(|_| "invalid page image")?;
+        pn5180
+            .write_type_a_page(page, data)
+            .await
+            .map_err(|error| format!("NTAG write page {page} failed: {error:?}"))?;
+    }
+    let commit_data: &[u8; 4] = image[commit_offset..commit_offset + 4]
+        .try_into()
+        .map_err(|_| "invalid commit page")?;
+    pn5180
+        .write_type_a_page(commit_page, commit_data)
+        .await
+        .map_err(|error| format!("NTAG commit page write failed: {error:?}"))?;
+    Ok(())
+}
+
+async fn run_type2_write(pn5180: &mut Device, request: Type2WriteRequest) -> Result<(), String> {
+    let Some(target) = pn5180
+        .activate_type_a(true)
+        .await
+        .map_err(|error| format!("could not reselect confirmed Type 2 tag: {error:?}"))?
+    else {
+        return Err("confirmed Type 2 tag is no longer present".into());
+    };
+    if target.uid != request.uid {
+        return Err("a different Type 2 tag is selected".into());
+    }
+    let Some(scan) = read_type2(pn5180).await? else {
+        return Err("confirmed tag is no longer a supported NTAG213/215/216".into());
+    };
+    if !scan.writable {
+        return Err("NTAG Capability Container is read-only or protected".into());
+    }
+    if scan.user_memory != request.expected_user_memory {
+        return Err("NTAG contents changed after preview".into());
+    }
+    let prefix_len = type2::reserved_prefix_len(&scan.user_memory);
+    let image = type2::prepare_write(&scan.user_memory, &request.replacement_user_memory, scan.capacity)
+        .ok_or_else(|| "only blank, supported NTAG user areas can be written".to_string())?;
+    write_type2_image(pn5180, &image, prefix_len, request.replacement_user_memory.len()).await?;
+    let Some(target) = pn5180
+        .activate_type_a(true)
+        .await
+        .map_err(|error| format!("could not reselect NTAG for readback: {error:?}"))?
+    else {
+        return Err("NTAG disappeared before readback verification".into());
+    };
+    if target.uid != request.uid {
+        return Err("a different Type 2 tag is selected for readback".into());
+    }
+    let Some(verified) = read_type2(pn5180).await? else {
+        return Err("NTAG disappeared before readback verification".into());
+    };
+    if verified.user_memory != image {
+        return Err("NTAG readback did not match the written image".into());
+    }
+    Ok(())
+}
+
 pub async fn run(reader: Rc<RefCell<RfidReader>>, mut pn5180: Device) {
     if let Err(error) = pn5180.initialize_iso_a().await {
         error!("PN5180 ISO-A initialization failed: {error:?}");
@@ -46,8 +193,9 @@ pub async fn run(reader: Rc<RefCell<RfidReader>>, mut pn5180: Device) {
     info!("PN5180 initialized for ISO-A and MIFARE Classic");
     reader.borrow().notify_available(Some(ReaderKind::Pn5180));
 
-    let mut completed_uid: Option<[u8; 4]> = None;
-    let mut pending_uid: Option<[u8; 4]> = None;
+    let mut completed_uid: Option<Vec<u8>> = None;
+    let mut pending_uid: Option<Vec<u8>> = None;
+    let mut handled_type2_uid: Option<Vec<u8>> = None;
     let mut pending_blocks = HashMap::new();
     let mut pending_attempt = 0_u8;
     let mut stalled_attempts = 0_u8;
@@ -181,6 +329,14 @@ pub async fn run(reader: Rc<RefCell<RfidReader>>, mut pn5180: Device) {
                 if completed_uid.take().is_some() || pending_uid.take().is_some() {
                     reader.borrow().notify_event(ReaderEvent::TagRemoved);
                 }
+                handled_type2_uid = None;
+                let canceled_request = { reader.borrow_mut().cancel_type2_write_request() };
+                if let Some(request) = canceled_request {
+                    reader.borrow().notify_event(ReaderEvent::Type2WriteComplete {
+                        uid: request.uid,
+                        result: Err("tag removed before write".into()),
+                    });
+                }
                 pending_blocks.clear();
                 pending_attempt = 0;
                 stalled_attempts = 0;
@@ -191,6 +347,25 @@ pub async fn run(reader: Rc<RefCell<RfidReader>>, mut pn5180: Device) {
         };
         missing_since = None;
         empty_iso_a_polls = 0;
+
+        let uid = target.uid.clone();
+        let stale_request = { reader.borrow_mut().cancel_type2_write_request_for_other_uid(&uid) };
+        if let Some(request) = stale_request {
+            reader.borrow().notify_event(ReaderEvent::Type2WriteComplete {
+                uid: request.uid,
+                result: Err("a different tag is selected".into()),
+            });
+        }
+
+        if handled_type2_uid.as_ref() == Some(&uid) {
+            let request = { reader.borrow_mut().take_type2_write_request_for(&uid) };
+            if let Some(request) = request {
+                let result = run_type2_write(&mut pn5180, request.clone()).await;
+                reader.borrow().notify_event(ReaderEvent::Type2WriteComplete { uid: request.uid, result });
+            }
+            Timer::after(POLL_INTERVAL).await;
+            continue;
+        }
 
         // A completed placement stays latched while any tag remains in the RF
         // field. Bambu spools carry two tags, and a PN5180 may alternate between
@@ -203,27 +378,52 @@ pub async fn run(reader: Rc<RefCell<RfidReader>>, mut pn5180: Device) {
 
         // Do not switch to the other tag of the same spool halfway through a
         // payload read. Keep retrying the UID that started this placement.
-        if pending_uid.is_some() && pending_uid != Some(target.uid) {
+        if pending_uid.as_ref().is_some_and(|pending| pending != &uid) {
             Timer::after(POLL_INTERVAL).await;
             continue;
         }
 
-        let uid = target.uid.to_vec();
         let tag = TagIdentity {
             uid: uid.clone(),
             protocol: TagProtocol::Iso14443A { atqa: target.atqa, sak: target.sak },
         };
-        if !is_mifare_classic_1k(target.atqa, target.sak) {
+        if !is_mifare_classic_1k(target.atqa, target.sak) || uid.len() != 4 {
+            match read_type2(&mut pn5180).await {
+                Ok(Some(scan)) => {
+                    let state = scan.content_state;
+                    let writable = scan.writable && type2::write_eligible(&scan.user_memory);
+                    reader.borrow().notify_event(ReaderEvent::Type2TagRead {
+                        tag: tag.clone(),
+                        user_memory: scan.user_memory,
+                        capacity: scan.capacity,
+                        writable,
+                        content_state: state,
+                    });
+                    handled_type2_uid = Some(uid.clone());
+                    completed_uid = Some(uid.clone());
+                    let request = { reader.borrow_mut().take_type2_write_request_for(&uid) };
+                    if let Some(request) = request {
+                        let result = run_type2_write(&mut pn5180, request.clone()).await;
+                        reader.borrow().notify_event(ReaderEvent::Type2WriteComplete { uid: request.uid, result });
+                    }
+                    Timer::after(POLL_INTERVAL).await;
+                    continue;
+                }
+                Ok(None) => {}
+                Err(detail) => {
+                    reader.borrow().notify_event(ReaderEvent::ReadFailed { tag_uid: Some(uid.clone()), detail });
+                }
+            }
             reader.borrow().notify_event(ReaderEvent::UnsupportedTag {
                 tag,
-                detail: "expected MIFARE Classic 1K",
+                detail: "expected MIFARE Classic 1K or verified NTAG213/215/216",
             });
-            completed_uid = Some(target.uid);
+            completed_uid = Some(uid);
             continue;
         }
 
-        if pending_uid != Some(target.uid) {
-            pending_uid = Some(target.uid);
+        if pending_uid.as_ref() != Some(&uid) {
+            pending_uid = Some(uid.clone());
             pending_blocks.clear();
             pending_attempt = 0;
             stalled_attempts = 0;
@@ -235,13 +435,24 @@ pub async fn run(reader: Rc<RefCell<RfidReader>>, mut pn5180: Device) {
 
         pending_attempt += 1;
         let blocks_before_attempt = pending_blocks.len();
-        match read_payload(&mut pn5180, &target.uid, &mut pending_blocks).await {
+        let uid_array: [u8; 4] = match uid.as_slice().try_into() {
+            Ok(uid) => uid,
+            Err(_) => {
+                reader.borrow().notify_event(ReaderEvent::UnsupportedTag {
+                    tag,
+                    detail: "MIFARE Classic payload reading requires a 4-byte UID",
+                });
+                completed_uid = Some(uid);
+                continue;
+            }
+        };
+        match read_payload(&mut pn5180, &uid_array, &mut pending_blocks).await {
             Ok(()) => {
                 reader.borrow().notify_event(ReaderEvent::TagRead {
                     tag,
                     payload: TagPayload::BambuClassic { blocks: core::mem::take(&mut pending_blocks) },
                 });
-                completed_uid = Some(target.uid);
+                completed_uid = Some(uid.clone());
                 pending_uid = None;
                 pending_attempt = 0;
                 stalled_attempts = 0;
@@ -263,7 +474,7 @@ pub async fn run(reader: Rc<RefCell<RfidReader>>, mut pn5180: Device) {
                 );
                 if pending_attempt < MAX_PAYLOAD_ATTEMPTS && stalled_attempts < MAX_STALLED_ATTEMPTS {
                     reader.borrow().notify_event(ReaderEvent::Retrying {
-                        tag_uid: uid,
+                        tag_uid: uid.clone(),
                         next_attempt: pending_attempt + 1,
                         detail,
                     });
@@ -276,10 +487,10 @@ pub async fn run(reader: Rc<RefCell<RfidReader>>, mut pn5180: Device) {
                     };
                     error!("{detail}");
                     reader.borrow().notify_event(ReaderEvent::ReadFailed {
-                        tag_uid: Some(uid),
+                        tag_uid: Some(uid.clone()),
                         detail,
                     });
-                    completed_uid = Some(target.uid);
+                    completed_uid = Some(uid.clone());
                     pending_uid = None;
                     pending_blocks.clear();
                     pending_attempt = 0;

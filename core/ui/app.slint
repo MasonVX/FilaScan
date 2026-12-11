@@ -3,6 +3,11 @@ export struct LocationChoice {
     name: string,
 }
 
+export struct SpoolChoice {
+    id: int,
+    name: string,
+}
+
 export global ReaderState {
     in-out property <bool> german: false;
     in-out property <bool> reader-available: false;
@@ -43,6 +48,25 @@ export global ReaderState {
     callback cancel-import();
     callback manage-location();
     callback archive-spool();
+
+    in-out property <bool> can-write-spool: false;
+    in-out property <bool> can-choose-tag-spool: false;
+    in-out property <bool> tag-dialog: false;
+    in-out property <bool> spool-picker: false;
+    in-out property <bool> tag-busy: false;
+    in-out property <bool> tag-can-confirm: false;
+    in-out property <string> tag-target: "";
+    in-out property <string> tag-prompt: "";
+    in-out property <[SpoolChoice]> spool-choices: [];
+    in-out property <bool> spool-choice-previous: false;
+    in-out property <bool> spool-choice-next: false;
+    callback begin-tag-write();
+    callback confirm-tag-write();
+    callback cancel-tag-write();
+    callback choose-tag-spool();
+    callback spool-choice-step(int);
+    callback tag-spool-selected(int, string);
+
 
     in-out property <bool> wifi-setup-active: false;
     in-out property <string> wifi-url: "";

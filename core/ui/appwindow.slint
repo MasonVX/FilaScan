@@ -18,6 +18,40 @@ component OfflineBadge inherits Rectangle {
     }
 }
 
+component ActionButton inherits Rectangle {
+    in property <string> label;
+    in property <bool> enabled: true;
+    in property <color> normal-color: #24506a;
+    callback clicked();
+
+    height: 40px;
+    background: !root.enabled ? #2b3540 : touch.pressed ? #32749a : root.normal-color;
+    border-width: 1px;
+    border-color: root.enabled ? #72d6ff : #52606d;
+    border-radius: 8px;
+
+    Text {
+        x: 8px;
+        width: parent.width - 16px;
+        height: parent.height;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        overflow: elide;
+        color: root.enabled ? white : #8797a8;
+        font-size: 17px;
+        font-weight: 600;
+        text: root.label;
+    }
+
+    touch := TouchArea {
+        clicked => {
+            if root.enabled {
+                root.clicked();
+            }
+        }
+    }
+}
+
 component IdleView inherits Rectangle {
     background: #10151d;
 
@@ -46,6 +80,11 @@ component IdleView inherits Rectangle {
             color: white;
             font-size: 24px;
             text: ReaderState.status-text;
+        }
+
+        if ReaderState.can-choose-tag-spool && !ReaderState.wifi-setup-active: ActionButton {
+            label: ReaderState.german ? "NFC-Sticker schreiben" : "Write NFC sticker";
+            clicked => { ReaderState.choose-tag-spool(); }
         }
 
         if ReaderState.wifi-setup-active: Rectangle {
@@ -220,40 +259,6 @@ component SpoolView inherits Rectangle {
     }
 }
 
-component ActionButton inherits Rectangle {
-    in property <string> label;
-    in property <bool> enabled: true;
-    in property <color> normal-color: #24506a;
-    callback clicked();
-
-    height: 40px;
-    background: !root.enabled ? #2b3540 : touch.pressed ? #32749a : root.normal-color;
-    border-width: 1px;
-    border-color: root.enabled ? #72d6ff : #52606d;
-    border-radius: 8px;
-
-    Text {
-        x: 8px;
-        width: parent.width - 16px;
-        height: parent.height;
-        horizontal-alignment: center;
-        vertical-alignment: center;
-        overflow: elide;
-        color: root.enabled ? white : #8797a8;
-        font-size: 17px;
-        font-weight: 600;
-        text: root.label;
-    }
-
-    touch := TouchArea {
-        clicked => {
-            if root.enabled {
-                root.clicked();
-            }
-        }
-    }
-}
-
 component LocationSelectionView inherits Rectangle {
     background: #10151d;
 
@@ -347,15 +352,23 @@ component LocationSelectionView inherits Rectangle {
             }
         }
 
-        if ReaderState.moving-existing-spool && !ReaderState.offline-pending: ActionButton {
-            label: ReaderState.filaman-busy
-                ? (ReaderState.german ? "Bitte warten…" : "Please wait…")
-                : ReaderState.confirming-archive
-                    ? (ReaderState.german ? "Archivieren bestätigen" : "Confirm archive")
-                    : (ReaderState.german ? "Spule archivieren" : "Archive spool");
-            enabled: !ReaderState.filaman-busy;
-            normal-color: #7a2934;
-            clicked => { ReaderState.archive-spool(); }
+        if ReaderState.moving-existing-spool && !ReaderState.offline-pending: HorizontalLayout {
+            spacing: 6px;
+            if ReaderState.can-write-spool && !ReaderState.filaman-offline && !ReaderState.confirming-archive: ActionButton {
+                label: ReaderState.german ? "NFC schreiben" : "Write NFC";
+                enabled: !ReaderState.filaman-busy;
+                clicked => { ReaderState.begin-tag-write(); }
+            }
+            ActionButton {
+                label: ReaderState.filaman-busy
+                    ? (ReaderState.german ? "Bitte warten…" : "Please wait…")
+                    : ReaderState.confirming-archive
+                        ? (ReaderState.german ? "Archivieren bestätigen" : "Confirm archive")
+                        : (ReaderState.german ? "Spule archivieren" : "Archive spool");
+                enabled: !ReaderState.filaman-busy;
+                normal-color: #7a2934;
+                clicked => { ReaderState.archive-spool(); }
+            }
         }
 
         ActionButton {
@@ -367,6 +380,84 @@ component LocationSelectionView inherits Rectangle {
             enabled: !ReaderState.filaman-busy;
             normal-color: #54343a;
             clicked => { ReaderState.cancel-import(); }
+        }
+    }
+}
+
+component NfcTagView inherits Rectangle {
+    background: #10151d;
+
+    VerticalLayout {
+        padding: 14px;
+        spacing: 8px;
+
+        Text {
+            height: 28px;
+            color: #72d6ff;
+            font-size: 21px;
+            font-weight: 700;
+            horizontal-alignment: center;
+            text: ReaderState.german ? "NFC-Sticker schreiben" : "Write NFC sticker";
+        }
+        if !ReaderState.spool-picker: Text {
+            height: 28px;
+            color: white;
+            font-size: 17px;
+            horizontal-alignment: center;
+            overflow: elide;
+            text: ReaderState.tag-target;
+        }
+        Text {
+            height: ReaderState.spool-picker ? 28px : 72px;
+            color: ReaderState.tag-busy ? #f4c542 : white;
+            font-size: 16px;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            wrap: word-wrap;
+            text: ReaderState.tag-prompt;
+        }
+        if ReaderState.spool-picker: Flickable {
+            height: 158px;
+            viewport-height: spool-list.preferred-height;
+            spool-list := VerticalLayout {
+                width: parent.width;
+                spacing: 5px;
+                for spool in ReaderState.spool-choices: ActionButton {
+                    label: spool.name;
+                    enabled: !ReaderState.tag-busy;
+                    clicked => { ReaderState.tag-spool-selected(spool.id, spool.name); }
+                }
+            }
+        }
+        if ReaderState.tag-can-confirm && !ReaderState.spool-picker: ActionButton {
+            label: ReaderState.german ? "Bestätigen" : "Confirm";
+            enabled: !ReaderState.tag-busy;
+            clicked => { ReaderState.confirm-tag-write(); }
+        }
+
+        HorizontalLayout {
+            spacing: 6px;
+            if ReaderState.spool-picker: ActionButton {
+                label: ReaderState.german ? "Zurück" : "Previous";
+                enabled: ReaderState.spool-choice-previous && !ReaderState.tag-busy;
+                clicked => { ReaderState.spool-choice-step(-1); }
+            }
+            ActionButton {
+                label: ReaderState.german ? "Schließen" : "Close";
+                enabled: !ReaderState.tag-busy;
+                normal-color: #54343a;
+                clicked => { ReaderState.cancel-tag-write(); }
+            }
+            if ReaderState.spool-picker: ActionButton {
+                label: ReaderState.german ? "Weiter" : "Next";
+                enabled: ReaderState.spool-choice-next && !ReaderState.tag-busy;
+                clicked => { ReaderState.spool-choice-step(1); }
+            }
+            if !ReaderState.spool-picker && ReaderState.can-choose-tag-spool: ActionButton {
+                label: ReaderState.german ? "Andere Spule" : "Other spool";
+                enabled: !ReaderState.tag-busy;
+                clicked => { ReaderState.choose-tag-spool(); }
+            }
         }
     }
 }
@@ -501,7 +592,7 @@ export component AppWindow inherits Window {
     gestures := SwipeGestureHandler {
         width: parent.width;
         height: parent.height;
-        handle-swipe-up: !ReaderState.update-page-visible && !ReaderState.choosing-location && !ReaderState.update-installing;
+        handle-swipe-up: !ReaderState.tag-dialog && !ReaderState.spool-picker && !ReaderState.update-page-visible && !ReaderState.choosing-location && !ReaderState.update-installing;
         handle-swipe-down: ReaderState.update-page-visible && !ReaderState.update-installing;
 
         swiped => {
@@ -518,10 +609,11 @@ export component AppWindow inherits Window {
         }
 
         if ReaderState.update-page-visible: UpdateView { }
-        if ReaderState.choosing-location && !ReaderState.update-page-visible: LocationSelectionView { }
-        if ReaderState.has-spool && !ReaderState.choosing-location && !ReaderState.update-page-visible: SpoolView { }
-        if !ReaderState.has-spool && !ReaderState.choosing-location && !ReaderState.update-page-visible: IdleView { }
-        if ReaderState.filaman-offline && !ReaderState.has-spool && !ReaderState.choosing-location && !ReaderState.update-page-visible: OfflineBadge {
+        if ReaderState.tag-dialog || ReaderState.spool-picker: NfcTagView { }
+        if ReaderState.choosing-location && !ReaderState.update-page-visible && !ReaderState.tag-dialog && !ReaderState.spool-picker: LocationSelectionView { }
+        if ReaderState.has-spool && !ReaderState.choosing-location && !ReaderState.update-page-visible && !ReaderState.tag-dialog && !ReaderState.spool-picker: SpoolView { }
+        if !ReaderState.has-spool && !ReaderState.choosing-location && !ReaderState.update-page-visible && !ReaderState.tag-dialog && !ReaderState.spool-picker: IdleView { }
+        if ReaderState.filaman-offline && !ReaderState.has-spool && !ReaderState.choosing-location && !ReaderState.update-page-visible && !ReaderState.tag-dialog && !ReaderState.spool-picker: OfflineBadge {
             x: 10px;
             y: parent.height - self.height - 10px;
         }

@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Resolve FilaMan inventory actions by spool ID while keeping existing Bambu and
+  OpenPrintTag external IDs.
+- Write, verify and assign NTAG213/215/216 NFC stickers to existing FilaMan spools.
+- Move a scanned spool by scanning its destination location tag.
+
 ## 0.2.9 - 2026-12-08
 
 - Request 10 FilaMan spools per page by default to reduce the size of inventory

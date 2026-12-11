@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::spool::FilamentSpool;
 
-use super::{FilaManLocation, SpoolRegistration, canonical_external_id};
+use super::{FilaManLocation, FilaManScope, SpoolRegistration, canonical_external_id};
 
 pub(super) const SCHEMA_VERSION: u8 = 1;
 
@@ -15,11 +15,17 @@ pub(super) struct CachedSpool {
     pub external_id: String,
     pub spool_id: u64,
     pub location_id: Option<u64>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tag_uids: Vec<[u8; 7]>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 struct InventorySnapshot {
     schema: u8,
+    #[serde(default)]
+    scope: Option<FilaManScope>,
     locations: Vec<FilaManLocation>,
     spools: Vec<CachedSpool>,
 }
@@ -27,9 +33,25 @@ struct InventorySnapshot {
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub(super) struct PendingStorage {
     pub sequence: u64,
-    pub spool: FilamentSpool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub spool: Option<FilamentSpool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub existing: Option<PendingMove>,
     pub location_id: u64,
     pub location_name: String,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub(super) struct PendingMove {
+    pub scope: FilaManScope,
+    pub spool_id: u64,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub(super) struct PendingBinding {
+    pub scope: FilaManScope,
+    pub spool_id: u64,
+    pub uid: [u8; 7],
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -37,6 +59,8 @@ struct OfflineQueue {
     schema: u8,
     next_sequence: u64,
     operations: Vec<PendingStorage>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    bindings: Vec<PendingBinding>,
 }
 
 impl Default for OfflineQueue {
@@ -45,6 +69,7 @@ impl Default for OfflineQueue {
             schema: SCHEMA_VERSION,
             next_sequence: 1,
             operations: Vec::new(),
+            bindings: Vec::new(),
         }
     }
 }
@@ -101,12 +126,27 @@ impl OfflineState {
         OfflineStatus {
             cached_spools: inventory.as_ref().map(|snapshot| snapshot.spools.len()).unwrap_or(0),
             cached_locations: inventory.as_ref().map(|snapshot| snapshot.locations.len()).unwrap_or(0),
-            pending_operations: self.queue.borrow().operations.len(),
+            pending_operations: {
+                let queue = self.queue.borrow();
+                queue.operations.len() + queue.bindings.len()
+            },
         }
     }
 
     pub fn has_inventory(&self) -> bool {
         self.inventory.borrow().is_some()
+    }
+
+    pub fn clear_inventory(&self) {
+        *self.inventory.borrow_mut() = None;
+        self.inventory_index.borrow_mut().clear();
+        self.inventory_serialized.borrow_mut().clear();
+    }
+
+    pub fn has_different_inventory(&self, scope: Option<&FilaManScope>) -> bool {
+        self.inventory.borrow().as_ref().is_some_and(|snapshot| {
+            snapshot.scope.as_ref().is_some_and(|saved| Some(saved) != scope)
+        })
     }
 
     pub fn load_inventory(&self, bytes: Vec<u8>) -> Result<OfflineStatus, String> {
@@ -127,7 +167,7 @@ impl OfflineState {
         if queue.schema != SCHEMA_VERSION {
             return Err("unsupported queue schema".into());
         }
-        let count = queue.operations.len();
+        let count = queue.operations.len() + queue.bindings.len();
         *self.queue.borrow_mut() = queue;
         *self.queue_serialized.borrow_mut() = bytes;
         Ok(count)
@@ -147,7 +187,8 @@ impl OfflineState {
             .borrow()
             .operations
             .iter()
-            .find(|operation| canonical_external_id(&operation.spool) == external_id)
+            .find(|operation| operation.existing.is_none()
+                && operation.spool.as_ref().is_some_and(|spool| canonical_external_id(spool) == external_id))
         {
             return SpoolRegistration::Pending {
                 location_id: operation.location_id,
@@ -179,13 +220,14 @@ impl OfflineState {
         }
     }
 
-    pub fn prepare_inventory(&self, mut locations: Vec<FilaManLocation>, mut spools: Vec<CachedSpool>) -> Result<PreparedInventory, String> {
+    pub fn prepare_inventory(&self, scope: FilaManScope, mut locations: Vec<FilaManLocation>, mut spools: Vec<CachedSpool>) -> Result<PreparedInventory, String> {
         locations.sort_by_key(|location| location.id);
         locations.dedup_by_key(|location| location.id);
-        spools.sort_by(|left, right| left.external_id.cmp(&right.external_id));
-        spools.dedup_by(|left, right| left.external_id == right.external_id);
+        spools.sort_by_key(|spool| spool.spool_id);
+        spools.dedup_by_key(|spool| spool.spool_id);
         let snapshot = InventorySnapshot {
             schema: SCHEMA_VERSION,
+            scope: Some(scope),
             locations,
             spools,
         };
@@ -201,7 +243,9 @@ impl OfflineState {
     pub fn commit_inventory(&self, prepared: PreparedInventory) {
         let mut index = HashMap::with_capacity(prepared.snapshot.spools.len());
         for spool in &prepared.snapshot.spools {
-            index.insert(spool.external_id.clone(), spool.clone());
+            if !spool.external_id.is_empty() {
+                index.entry(spool.external_id.clone()).or_insert_with(|| spool.clone());
+            }
         }
         *self.inventory_index.borrow_mut() = index;
         *self.inventory.borrow_mut() = Some(prepared.snapshot);
@@ -212,26 +256,56 @@ impl OfflineState {
         self.queue.borrow().operations.clone()
     }
 
-    pub fn prepare_storage(&self, spool: &FilamentSpool, location_id: u64, location_name: &str) -> Result<PreparedQueue, String> {
-        let external_id = canonical_external_id(spool);
+    pub fn native_spool(&self, scope: &FilaManScope, spool_id: u64, uid: &[u8; 7]) -> Result<(CachedSpool, Vec<FilaManLocation>), String> {
+        let inventory = self.inventory.borrow();
+        let snapshot = inventory.as_ref().filter(|snapshot| snapshot.scope.as_ref() == Some(scope))
+            .ok_or("No cached FilaMan inventory for this registration")?;
+        let mut matches = snapshot.spools.iter().filter(|spool| spool.tag_uids.contains(uid));
+        let spool = matches.next().filter(|spool| spool.spool_id == spool_id && matches.next().is_none())
+            .ok_or("This NFC tag is not assigned to the stated FilaMan spool")?;
+        Ok((spool.clone(), snapshot.locations.clone()))
+    }
+
+    pub fn prepare_storage(&self, spool: Option<&FilamentSpool>, existing: Option<PendingMove>, location_id: u64, location_name: &str) -> Result<PreparedQueue, String> {
+        let external_id = spool.map(canonical_external_id);
         let mut queue = self.queue.borrow().clone();
-        if let Some(existing) = queue
-            .operations
-            .iter_mut()
-            .find(|operation| canonical_external_id(&operation.spool) == external_id)
-        {
-            existing.spool = spool.clone();
-            existing.location_id = location_id;
-            existing.location_name = location_name.into();
+        if let Some(operation) = queue.operations.iter_mut().find(|operation| match (&existing, &operation.existing) {
+            (Some(left), Some(right)) => left == right,
+            (None, None) => external_id == operation.spool.as_ref().map(canonical_external_id),
+            _ => false,
+        }) {
+            operation.spool = spool.cloned();
+            operation.location_id = location_id;
+            operation.location_name = location_name.into();
         } else {
             let sequence = queue.next_sequence;
             queue.next_sequence = queue.next_sequence.saturating_add(1);
             queue.operations.push(PendingStorage {
                 sequence,
-                spool: spool.clone(),
+                spool: spool.cloned(),
+                existing,
                 location_id,
                 location_name: location_name.into(),
             });
+        }
+        self.prepare_queue(queue)
+    }
+
+    pub fn pending_spool_location(&self, scope: &FilaManScope, spool_id: u64) -> Option<(u64, String)> {
+        self.queue.borrow().operations.iter().find(|operation| {
+            operation.existing.as_ref().is_some_and(|existing| existing.spool_id == spool_id && &existing.scope == scope)
+        }).map(|operation| (operation.location_id, operation.location_name.clone()))
+    }
+
+    pub fn bindings(&self) -> Vec<PendingBinding> {
+        self.queue.borrow().bindings.clone()
+    }
+
+    pub fn prepare_binding(&self, binding: &PendingBinding, pending: bool) -> Result<PreparedQueue, String> {
+        let mut queue = self.queue.borrow().clone();
+        queue.bindings.retain(|candidate| candidate != binding);
+        if pending {
+            queue.bindings.push(binding.clone());
         }
         self.prepare_queue(queue)
     }

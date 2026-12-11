@@ -38,6 +38,7 @@ dependencies = [
  "picoserve",
  "serde",
  "serde_json",
+ "sha2",
  "slint",
  "slint-build",
  "static_cell",
@@ -2675,6 +2676,7 @@ name = "filascan-formats"
 version = "0.1.0"
 dependencies = [
  "minicbor",
+ "serde_json",
  "sha1",
 ]
 
@@ -2688,6 +2690,7 @@ dependencies = [
  "embedded-hal-async",
  "embedded-hal-bus",
  "esp-hal",
+ "filascan-formats",
  "hashbrown 0.16.1",
  "hmac",
  "log",

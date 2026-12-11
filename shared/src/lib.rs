@@ -5,6 +5,7 @@
 extern crate alloc;
 
 pub mod reader;
+pub mod type2;
 pub mod nfc;
 pub mod pn5180;
 mod pn5180_reader;

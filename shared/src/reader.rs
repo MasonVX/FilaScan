@@ -48,6 +48,20 @@ pub struct TagIdentity {
     pub protocol: TagProtocol,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Type2WriteRequest {
+    pub uid: Vec<u8>,
+    pub expected_user_memory: Vec<u8>,
+    pub replacement_user_memory: Vec<u8>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Type2WriteRequestError {
+    AlreadyPending,
+    InvalidUid,
+    InvalidImage,
+}
+
 pub enum TagPayload {
     BambuClassic { blocks: HashMap<i32, Vec<u8>> },
     OpenPrintTag { memory: Vec<u8> },
@@ -76,6 +90,17 @@ pub enum ReaderEvent {
         detail: String,
     },
     TagRemoved,
+    Type2TagRead {
+        tag: TagIdentity,
+        user_memory: Vec<u8>,
+        capacity: usize,
+        writable: bool,
+        content_state: crate::type2::ContentState,
+    },
+    Type2WriteComplete {
+        uid: Vec<u8>,
+        result: Result<(), String>,
+    },
 }
 
 pub trait RfidReaderObserver {
@@ -85,11 +110,60 @@ pub trait RfidReaderObserver {
 
 pub struct RfidReader {
     observers: Vec<alloc::rc::Weak<RefCell<dyn RfidReaderObserver>>>,
+    type2_write_request: Option<Type2WriteRequest>,
 }
 
 impl RfidReader {
     pub fn subscribe(&mut self, observer: alloc::rc::Weak<RefCell<dyn RfidReaderObserver>>) {
         self.observers.push(observer);
+    }
+
+    /// Queue a write after preview and server preflight. The hardware task
+    /// requires the same UID and exact user-memory snapshot before writing.
+    pub fn request_type2_write(
+        &mut self,
+        uid: Vec<u8>,
+        expected_user_memory: Vec<u8>,
+        replacement_user_memory: Vec<u8>,
+    ) -> Result<(), Type2WriteRequestError> {
+        if self.type2_write_request.is_some() {
+            return Err(Type2WriteRequestError::AlreadyPending);
+        }
+        if !matches!(uid.len(), 4 | 7 | 10) {
+            return Err(Type2WriteRequestError::InvalidUid);
+        }
+        if expected_user_memory.is_empty()
+            || replacement_user_memory.is_empty()
+            || replacement_user_memory.len() > crate::type2::MAX_USER_MEMORY
+        {
+            return Err(Type2WriteRequestError::InvalidImage);
+        }
+        self.type2_write_request = Some(Type2WriteRequest {
+            uid,
+            expected_user_memory,
+            replacement_user_memory,
+        });
+        Ok(())
+    }
+
+    pub(crate) fn take_type2_write_request_for(&mut self, uid: &[u8]) -> Option<Type2WriteRequest> {
+        if self.type2_write_request.as_ref().is_some_and(|request| request.uid == uid) {
+            self.type2_write_request.take()
+        } else {
+            None
+        }
+    }
+
+    pub(crate) fn cancel_type2_write_request_for_other_uid(&mut self, uid: &[u8]) -> Option<Type2WriteRequest> {
+        if self.type2_write_request.as_ref().is_some_and(|request| request.uid != uid) {
+            self.type2_write_request.take()
+        } else {
+            None
+        }
+    }
+
+    pub(crate) fn cancel_type2_write_request(&mut self) -> Option<Type2WriteRequest> {
+        self.type2_write_request.take()
     }
 
     pub(crate) fn notify_available(&self, reader: Option<ReaderKind>) {
@@ -122,6 +196,7 @@ pub fn init(
 ) -> Rc<RefCell<RfidReader>> {
     let reader = Rc::new(RefCell::new(RfidReader {
         observers: Vec::new(),
+        type2_write_request: None,
     }));
 
     let task = Box::leak(Box::new(TaskStorage::new()))
