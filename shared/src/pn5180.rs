@@ -339,17 +339,12 @@ where
 
     pub async fn write_type_a_page(&mut self, page: u8, data: &[u8; 4]) -> Result<(), Error> {
         self.write_register(IRQ_CLEAR, u32::MAX).await?;
-        self.write_register_or_mask(CRC_RX_CONFIG, 1).await?;
+        self.write_register_and_mask(CRC_RX_CONFIG, 0xffff_fffe).await?;
         self.write_register_or_mask(CRC_TX_CONFIG, 1).await?;
         self.send_data(&[0xa2, page, data[0], data[1], data[2], data[3]], 0).await?;
-        let Some(length) = self.wait_for_rx(1, 1, Duration::from_millis(50)).await? else {
-            return Err(Error::ResponseTimeout);
-        };
-        let mut response = [0; 1];
-        self.read_data(&mut response[..length]).await?;
-        if response[0] & 0x0f != 0x0a {
-            return Err(Error::TagStatus(response[0]));
-        }
+        // The NTAG reply is four bits without a CRC. A byte-oriented RX IRQ
+        // is not a reliable ACK for it. Let programming finish before readback.
+        Timer::after_millis(10).await;
         Ok(())
     }
 

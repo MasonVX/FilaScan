@@ -1,4 +1,4 @@
-use alloc::{format, rc::Rc, string::{String, ToString}, vec::Vec};
+use alloc::{format, rc::Rc, string::String, vec::Vec};
 use core::cell::RefCell;
 
 use embassy_time::{Duration, Timer};
@@ -68,7 +68,7 @@ async fn read_type2<I: pn532::Interface>(
         user_memory.extend_from_slice(&response[1..1 + count]);
     }
     let content_state = type2::content_state(&user_memory);
-    let writable = if capacity.writable && type2::write_eligible(&user_memory) {
+    let writable = if capacity.writable {
         let config = pn532
             .process(&pn532::Request::ntag_read(model.dynamic_lock_page()), 17, Duration::from_millis(300))
             .await;
@@ -96,20 +96,13 @@ async fn write_type2_image<I: pn532::Interface>(
     // Keep the NDEF TLV invalid until the body is present. For NTAG213's
     // standard lock-control TLV, preserve page 4 and invalidate the empty
     // NDEF length in page 5 instead.
-    let commit_offset = (prefix_len / 4) * 4;
+    let (commit_offset, invalidation) = type2::invalidated_header(image, prefix_len)
+        .ok_or("invalid NDEF header page")?;
     let commit_page = type2::USER_START_PAGE + (commit_offset / 4) as u8;
-    let mut invalidate_data: [u8; 4] = if prefix_len == 0 {
-        [0; 4]
-    } else {
-        image[commit_offset..commit_offset + 4].try_into().map_err(|_| "invalid prefix page")?
-    };
-    if prefix_len > 0 {
-        invalidate_data[prefix_len % 4 + 1] = 0;
-    }
     let first_body_offset = commit_offset + 4;
     let invalidated = pn532
         .process(
-            &pn532::Request::ntag_write(commit_page, &invalidate_data),
+            &pn532::Request::ntag_write(commit_page, &invalidation),
             1,
             Duration::from_millis(300),
         )
@@ -164,9 +157,11 @@ async fn run_type2_write<I: pn532::Interface>(
         if scan.user_memory != request.expected_user_memory {
             return Err("NTAG contents changed after preview".into());
         }
-        let prefix_len = type2::reserved_prefix_len(&scan.user_memory);
-        let image = type2::prepare_write(&scan.user_memory, &request.replacement_user_memory, scan.capacity)
-            .ok_or_else(|| "foreign or malformed NTAG contents cannot be overwritten".to_string())?;
+        let image = match &request.recovery_blank {
+            Some(blank) => type2::interrupted_write_image(blank, &scan.user_memory, &request.replacement_user_memory),
+            None => type2::prepare_write(&scan.user_memory, &request.replacement_user_memory, scan.capacity),
+        }.ok_or("NFC contents do not match a valid blank or interrupted write")?;
+        let prefix_len = type2::reserved_prefix_len(&image);
         write_type2_image(pn532, &image, prefix_len, request.replacement_user_memory.len()).await?;
         confirm_pn532_uid(pn532, &request.uid).await?;
         let Some(verified) = read_type2(pn532).await? else {
@@ -330,7 +325,7 @@ pub async fn run(
             match read_type2(&mut pn532).await {
                 Ok(Some(scan)) => {
                     let state = scan.content_state;
-                    let writable = scan.writable && type2::write_eligible(&scan.user_memory);
+                    let writable = scan.writable;
                     reader.borrow().notify_event(ReaderEvent::Type2TagRead {
                         tag: tag.clone(),
                         user_memory: scan.user_memory,

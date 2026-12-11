@@ -8,6 +8,11 @@
   OpenPrintTag external IDs.
 - Write, verify and assign NTAG213/215/216 NFC stickers to existing FilaMan spools.
 - Move a scanned spool by scanning its destination location tag.
+- Require the FilaMan move permission for native location changes.
+- Keep offline operations tied to their FilaMan registration and retain the
+  previous SD queue file while saving a new one.
+- Resume interrupted writes to the confirmed sticker in the open write dialog
+  and distinguish saved assignments from those that need a manual retry.
 
 ## 0.2.9 - 2026-12-08
 

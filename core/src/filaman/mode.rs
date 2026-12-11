@@ -32,14 +32,14 @@ pub(super) fn plugin_unavailable(error: &str) -> bool {
     matches!(error, "FilaMan returned HTTP 404" | "FilaMan returned HTTP 403")
 }
 
-pub(super) fn native_move_body(spool_id: u64, location_id: u64) -> Value {
-    json!({ "spool_id": spool_id, "location_id": location_id })
+pub(super) fn native_move_body(location_id: u64) -> Value {
+    json!({ "location_id": location_id })
 }
 
 pub(super) fn native_move_confirmed(response: &Value, spool_id: u64, location_id: u64) -> bool {
-    response.get("success").and_then(Value::as_bool) == Some(true)
+    response.get("event_type").and_then(Value::as_str) == Some("move_location")
         && response.get("spool_id").and_then(Value::as_u64) == Some(spool_id)
-        && response.get("location_id").and_then(Value::as_u64) == Some(location_id)
+        && response.get("to_location_id").and_then(Value::as_u64) == Some(location_id)
 }
 
 #[cfg(test)]
@@ -73,12 +73,13 @@ mod tests {
 
     #[test]
     fn native_moves_send_only_ids_and_require_a_matching_confirmation() {
-        let request = native_move_body(7, 42);
-        assert_eq!(request, json!({ "spool_id": 7, "location_id": 42 }));
-        let response = json!({ "success": true, "spool_id": 7, "location_id": 42 });
+        let request = native_move_body(42);
+        assert_eq!(request, json!({ "location_id": 42 }));
+        let response = json!({ "event_type": "move_location", "spool_id": 7, "to_location_id": 42 });
         assert!(native_move_confirmed(&response, 7, 42));
         assert!(!native_move_confirmed(&response, 8, 42));
         assert!(!native_move_confirmed(&response, 7, 43));
+        assert!(!native_move_confirmed(&json!({ "event_type": "archived", "spool_id": 7, "to_location_id": 42 }), 7, 42));
         assert!(!native_move_confirmed(&request, 7, 42));
     }
 }

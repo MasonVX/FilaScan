@@ -123,6 +123,41 @@ pub fn prepare_write(expected: &[u8], replacement: &[u8], capacity: usize) -> Op
 }
 
 
+/// Page containing the NDEF TLV length, with that length invalidated.
+pub(crate) fn invalidated_header(image: &[u8], prefix_len: usize) -> Option<(usize, [u8; 4])> {
+    let offset = prefix_len / 4 * 4;
+    let page: [u8; 4] = image.get(offset..offset + 4)?.try_into().ok()?;
+    let replacement = if prefix_len == 0 {
+        [0; 4]
+    } else {
+        let mut page = page;
+        *page.get_mut(prefix_len % 4 + 1)? = 0;
+        page
+    };
+    Some((offset, replacement))
+}
+
+/// Reconstruct the intermediate images this writer itself could have left.
+pub fn interrupted_write_image(blank: &[u8], current: &[u8], replacement: &[u8]) -> Option<Vec<u8>> {
+    let image = prepare_write(blank, replacement, current.len())?;
+    let prefix_len = reserved_prefix_len(blank);
+    let (offset, header) = invalidated_header(&image, prefix_len)?;
+    let end = (prefix_len + replacement.len()).div_ceil(4) * 4;
+    if end > current.len() {
+        return None;
+    }
+    let mut partial = blank.to_vec();
+    partial[offset..offset + 4].copy_from_slice(&header);
+    for page in (offset + 4..end).step_by(4) {
+        if current == partial {
+            return Some(image);
+        }
+        partial[page..page + 4].copy_from_slice(&image[page..page + 4]);
+    }
+    (current == partial).then_some(image)
+}
+
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -147,6 +182,27 @@ mod tests {
         protected[7] = 4;
         assert!(!unlocked_for_write(&[0, 0], &protected));
         assert!(!unlocked_for_write(&[0, 0], &config[..7]));
+    }
+
+    #[test]
+    fn retries_only_the_partial_image_for_the_confirmed_write() {
+        for prefix in [0, 5] {
+            let mut blank = [0; 144];
+            if prefix == 5 {
+                blank[..8].copy_from_slice(&[0x01, 0x03, 0xa0, 0x0c, 0x34, 0x03, 0, 0xfe]);
+            }
+            let message = encode_spool("25", blank.len()).unwrap();
+            let image = prepare_write(&blank, &message, blank.len()).unwrap();
+            let (offset, header) = invalidated_header(&image, prefix).unwrap();
+            let mut partial = blank;
+            partial[offset..offset + 4].copy_from_slice(&header);
+            partial[offset + 4..offset + 8].copy_from_slice(&image[offset + 4..offset + 8]);
+            assert_eq!(interrupted_write_image(&blank, &partial, &message), Some(image.clone()));
+
+            partial[60] = 0x55;
+            assert!(interrupted_write_image(&blank, &partial, &message).is_none());
+            assert!(interrupted_write_image(&blank, &image, &message).is_none());
+        }
     }
 
     #[test]

@@ -39,7 +39,7 @@ use offline::{CachedSpool, OfflineState, PendingBinding, PendingMove, PreparedQu
 // component within the FAT 8.3 limits, including the three-character suffix.
 const SETTINGS_PATH: &str = "/filascan/filaman/settings.jsn";
 const INVENTORY_PATH: &str = "/filascan/filaman/invent.jsn";
-const QUEUE_PATH: &str = "/filascan/filaman/queue.jsn";
+const QUEUE_PATHS: [&str; 2] = ["/filascan/filaman/queue.jsn", "/filascan/filaman/queue2.jsn"];
 const MAX_RESPONSE_BYTES: usize = 256 * 1024;
 const CONNECTION_POLL_INTERVAL: Duration = Duration::from_millis(250);
 const CONNECTION_RETRY_INTERVAL: Duration = Duration::from_secs(5);
@@ -138,6 +138,12 @@ pub enum SpoolRegistration {
 #[derive(Debug)]
 pub struct ArchiveOutcome {
     pub spool_id: u64,
+}
+
+pub enum TagBindingOutcome {
+    Assigned,
+    Queued(String),
+    RetryRequired(String),
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -296,15 +302,20 @@ impl FilaManService {
         }
         self.plugin_features.set(scope.as_ref().and_then(|scope| self.offline.plugin_features(scope)));
 
-        if let Ok(bytes) = file_store.lock().await.read_file_bytes(QUEUE_PATH).await {
-            match self.offline.load_queue(bytes) {
-                Ok(count) => {
-                    if count > 0 {
-                        self.log_info(&format!("FilaMan offline queue loaded from SD card: {count} pending operations"));
-                    }
+        for (slot, path) in QUEUE_PATHS.iter().enumerate() {
+            if let Ok(bytes) = file_store.lock().await.read_file_bytes(path).await {
+                if let Err(error) = self.offline.load_queue(bytes, slot) {
+                    self.log_warn(&format!("Ignoring invalid FilaMan offline queue at {path}: {error}"));
                 }
-                _ => self.log_warn("Ignoring invalid FilaMan offline queue"),
             }
+        }
+        let count = self.offline.status().pending_operations;
+        if count > 0 {
+            self.log_info(&format!("FilaMan offline queue loaded from SD card: {count} pending operations"));
+        }
+        let legacy = self.offline.unscoped_operation_count();
+        if legacy > 0 {
+            self.log_warn(&format!("Holding {legacy} legacy FilaMan queue operation(s) without a registration; scan again to confirm"));
         }
     }
 
@@ -491,20 +502,21 @@ impl FilaManService {
                 remaining.push(operation);
                 continue;
             }
+            let Some(scope) = operation.operation_scope() else {
+                remaining.push(operation);
+                continue;
+            };
+            let Ok(settings) = self.settings_for_scope(scope) else {
+                remaining.push(operation);
+                continue;
+            };
             let result = if let Some(existing) = &operation.existing {
-                match self.settings_for_scope(&existing.scope) {
-                    Ok(settings) => self.move_spool_with_settings(&settings, existing.spool_id, operation.location_id)
-                        .await,
-                    Err(_) => {
-                        remaining.push(operation);
-                        continue;
-                    }
-                }
+                self.move_spool_with_settings(&settings, existing.spool_id, operation.location_id).await
             } else if !self.can_import() {
                 remaining.push(operation);
                 continue;
             } else if let Some(spool) = &operation.spool {
-                self.apply_storage_online(spool, operation.location_id, &operation.location_name).await
+                self.apply_storage_online(&settings, spool, operation.location_id).await
             } else {
                 Err("Saved location operation has no spool".into())
             };
@@ -799,14 +811,14 @@ impl FilaManService {
                 "FilaMan is offline; resolving external ID {} from the cached inventory",
                 spool.external_id
             ));
-            return Ok(self.offline.resolve(spool, true));
+            return Ok(self.offline.resolve(spool, true, self.scope().as_ref()));
         }
         if self.offline.has_inventory() {
             self.log_info(&format!(
                 "FilaMan: resolving external ID {} from the in-memory inventory",
                 spool.external_id
             ));
-            return Ok(self.offline.resolve(spool, false));
+            return Ok(self.offline.resolve(spool, false, self.scope().as_ref()));
         }
         if self.busy.replace(true) {
             return Err("Another FilaMan request is already running".to_string());
@@ -850,7 +862,8 @@ impl FilaManService {
     pub async fn store_spool_at(
         &self,
         spool: Option<&FilamentSpool>,
-        existing: Option<(u64, &FilaManScope)>,
+        existing: Option<u64>,
+        scope: &FilaManScope,
         location_id: u64,
         location_name: &str,
     ) -> Result<StorageOutcome, String> {
@@ -869,18 +882,13 @@ impl FilaManService {
         }
 
         self.await_initial_connection().await;
-        let move_request = if let Some((spool_id, scope)) = existing {
-            let settings = self.settings_for_scope(scope)?;
-            Some((PendingMove { spool_id, scope: scope.clone() }, settings))
-        } else {
-            None
-        };
-        let pending_move = move_request.as_ref().map(|(operation, _)| operation.clone());
+        let settings = self.settings_for_scope(scope)?;
+        let pending_move = existing.map(|spool_id| PendingMove { spool_id, scope: scope.clone() });
         if self.busy.replace(true) {
             return Err("Another FilaMan request is already running".to_string());
         }
         if self.use_offline_inventory() {
-            let result = self.enqueue_storage(spool, pending_move, location_id, location_name).await;
+            let result = self.enqueue_storage(spool, scope, pending_move, location_id, location_name).await;
             self.busy.set(false);
             result?;
             return Ok(StorageOutcome::Queued {
@@ -888,10 +896,9 @@ impl FilaManService {
                 location_name: location_name.to_string(),
             });
         }
-        let result = match (move_request, spool) {
-            (Some((operation, settings)), _) => self.move_spool_with_settings(&settings, operation.spool_id, location_id)
-                .await,
-            (None, Some(spool)) => self.apply_storage_online(spool, location_id, location_name).await,
+        let result = match (existing, spool) {
+            (Some(spool_id), _) => self.move_spool_with_settings(&settings, spool_id, location_id).await,
+            (None, Some(spool)) => self.apply_storage_online(&settings, spool, location_id).await,
             (None, None) => Err("No spool to store".into()),
         };
         let outcome = match result {
@@ -903,7 +910,7 @@ impl FilaManService {
             Err(error) if is_transport_error(&error) => {
                 self.heartbeat_failure_active.set(true);
                 self.log_warn(&format!("FilaMan became unavailable; preserving the requested location offline: {error}"));
-                self.enqueue_storage(spool, pending_move, location_id, location_name).await.map(|()| StorageOutcome::Queued {
+                self.enqueue_storage(spool, scope, pending_move, location_id, location_name).await.map(|()| StorageOutcome::Queued {
                     location_id,
                     location_name: location_name.to_string(),
                 })
@@ -914,26 +921,26 @@ impl FilaManService {
         outcome
     }
 
-    async fn apply_storage_online(&self, spool: &FilamentSpool, location_id: u64, _location_name: &str) -> Result<u64, String> {
-        if let Some(existing) = self.find_spool(spool).await? {
+    async fn apply_storage_online(&self, settings: &FilaManSettings, spool: &FilamentSpool, location_id: u64) -> Result<u64, String> {
+        if let Some(existing) = self.find_spool(settings, spool).await? {
             if existing.location_id != Some(location_id) {
-                self.move_spool_inner(existing.id, location_id).await?;
+                self.move_spool_with_settings(settings, existing.id, location_id).await?;
             }
             return Ok(existing.id);
         }
 
-        let response = self.import_spool_inner(spool, location_id).await?;
+        let response = self.import_spool_inner(settings, spool, location_id).await?;
         if response.status != "created" {
-            self.move_spool_inner(response.spool_id, location_id).await?;
+            self.move_spool_with_settings(settings, response.spool_id, location_id).await?;
         }
         Ok(response.spool_id)
     }
 
-    async fn enqueue_storage(&self, spool: Option<&FilamentSpool>, existing: Option<PendingMove>, location_id: u64, location_name: &str) -> Result<(), String> {
+    async fn enqueue_storage(&self, spool: Option<&FilamentSpool>, scope: &FilaManScope, existing: Option<PendingMove>, location_id: u64, location_name: &str) -> Result<(), String> {
         if !self.sdcard_available {
             return Err("Offline storage requires an SD card".to_string());
         }
-        let prepared = self.offline.prepare_storage(spool, existing, location_id, location_name)?;
+        let prepared = self.offline.prepare_storage(spool, scope, existing, location_id, location_name)?;
         self.persist_queue(prepared).await?;
         Ok(())
     }
@@ -943,13 +950,18 @@ impl FilaManService {
             self.offline.commit_queue(prepared);
             return Ok(false);
         }
+        // Keep the current generation readable while replacing the other file.
+        let path = QUEUE_PATHS[prepared.slot()];
         let file_store = self.framework.borrow().file_store();
-        file_store
-            .lock()
-            .await
-            .create_write_file_bytes(QUEUE_PATH, &prepared.serialized)
+        let mut store = file_store.lock().await;
+        store.create_write_file_bytes(path, &prepared.serialized)
             .await
             .map_err(|error| format!("SD write failed: {error:?}"))?;
+        let written = store.read_file_bytes(path).await
+            .map_err(|error| format!("SD verification failed: {error:?}"))?;
+        if written != prepared.serialized {
+            return Err("SD verification failed: queue content differs".into());
+        }
         self.offline.commit_queue(prepared);
         Ok(true)
     }
@@ -1066,12 +1078,12 @@ impl FilaManService {
         self.request_tag_binding(&PendingBinding { scope: scope.clone(), spool_id, uid }, false).await
     }
 
-    pub async fn bind_written_tag(&self, scope: &FilaManScope, spool_id: u64, uid: [u8; 7]) -> Result<(), String> {
+    pub async fn bind_written_tag(&self, scope: &FilaManScope, spool_id: u64, uid: [u8; 7]) -> TagBindingOutcome {
         let binding = PendingBinding { scope: scope.clone(), spool_id, uid };
         let deadline = Instant::now() + HEARTBEAT_TIMEOUT;
         while self.busy.replace(true) {
             if Instant::now() >= deadline {
-                return Err("FilaMan is busy; scan the written tag again to retry its assignment".into());
+                return TagBindingOutcome::RetryRequired("FilaMan is busy".into());
             }
             Timer::after(CONNECTION_POLL_INTERVAL).await;
         }
@@ -1084,22 +1096,19 @@ impl FilaManService {
             self.inventory_refresh_ticks.set(INVENTORY_REFRESH_HEARTBEATS);
         }
         self.busy.set(false);
-        result.map_err(|error| {
-            if let Err(save_error) = saved {
-                format!("{error}; could not save pending NFC assignment to SD: {save_error}")
-            } else {
-                error
-            }
-        })
+        match (result, saved) {
+            (Ok(()), _) => TagBindingOutcome::Assigned,
+            (Err(error), Ok(())) => TagBindingOutcome::Queued(error),
+            (Err(error), Err(save_error)) => TagBindingOutcome::RetryRequired(format!("{error}; SD queue: {save_error}")),
+        }
     }
 
     async fn save_pending_binding(&self, binding: &PendingBinding, pending: bool) -> Result<(), String> {
-        let prepared = self.offline.prepare_binding(binding, pending)?;
-        if self.sdcard_available {
-            self.persist_queue(prepared).await?;
-        } else {
-            self.offline.commit_queue(prepared);
+        if !self.sdcard_available {
+            return if pending { Err("Offline NFC assignment requires an SD card".into()) } else { Ok(()) };
         }
+        let prepared = self.offline.prepare_binding(binding, pending)?;
+        self.persist_queue(prepared).await?;
         Ok(())
     }
 
@@ -1160,7 +1169,8 @@ impl FilaManService {
     }
 
     async fn prepare_spool_inner(&self, spool: &FilamentSpool) -> Result<SpoolRegistration, String> {
-        if let Some(existing) = self.find_spool(spool).await? {
+        let settings = self.settings();
+        if let Some(existing) = self.find_spool(&settings, spool).await? {
             let location_name = match existing.location_id {
                 Some(location_id) => Some(self.load_location_name(location_id).await?),
                 None => None,
@@ -1180,11 +1190,11 @@ impl FilaManService {
         })
     }
 
-    async fn find_spool(&self, spool: &FilamentSpool) -> Result<Option<ExistingSpool>, String> {
+    async fn find_spool(&self, settings: &FilaManSettings, spool: &FilamentSpool) -> Result<Option<ExistingSpool>, String> {
         let canonical_id = canonical_external_id(spool);
-        let page_size = self.settings.borrow().spool_page_size;
+        let page_size = settings.spool_page_size;
         for page in 1..=MAX_INVENTORY_SPOOLS.div_ceil(page_size) {
-            let (items, finished) = self.load_spool_page(page, page_size).await?;
+            let (items, finished) = self.load_spool_page(settings, page, page_size).await?;
             for item in items {
                 let external_id = item.get("external_id").and_then(Value::as_str);
                 if external_id
@@ -1255,9 +1265,10 @@ impl FilaManService {
 
     async fn load_inventory_spools(&self) -> Result<Vec<CachedSpool>, String> {
         let mut spools = Vec::new();
-        let page_size = self.settings.borrow().spool_page_size;
+        let settings = self.settings();
+        let page_size = settings.spool_page_size;
         for page in 1..=MAX_INVENTORY_SPOOLS.div_ceil(page_size) {
-            let (items, finished) = self.load_spool_page(page, page_size).await?;
+            let (items, finished) = self.load_spool_page(&settings, page, page_size).await?;
             for item in items {
                 if let Some(spool) = cached_spool(&item) {
                     if !spool.external_id.is_empty() || !spool.tag_uids.is_empty() {
@@ -1272,8 +1283,9 @@ impl FilaManService {
         Err(format!("FilaMan spool list exceeds {MAX_INVENTORY_SPOOLS} entries"))
     }
 
-    async fn load_spool_page(&self, page: u16, page_size: u16) -> Result<(Vec<Value>, bool), String> {
-        let mut response = self.api_get(&format!("/spools?page={page}&page_size={page_size}&include_archived=false")).await?;
+    async fn load_spool_page(&self, settings: &FilaManSettings, page: u16, page_size: u16) -> Result<(Vec<Value>, bool), String> {
+        let path = format!("/spools?page={page}&page_size={page_size}&include_archived=false");
+        let mut response = self.api_request_with_settings(settings, Method::Get, &path, None, ApiAuthentication::DeviceToken).await?;
         let total = response.get("total").and_then(Value::as_u64);
         let items = response
             .get_mut("items")
@@ -1286,13 +1298,16 @@ impl FilaManService {
         Ok((core::mem::take(items), finished))
     }
 
-    async fn import_spool_inner(&self, spool: &FilamentSpool, location_id: u64) -> Result<ImportResponse, String> {
+    async fn import_spool_inner(&self, settings: &FilaManSettings, spool: &FilamentSpool, location_id: u64) -> Result<ImportResponse, String> {
+        if FilaManScope::from_settings(settings).filter(|scope| self.scope().as_ref() == Some(scope)).is_none() {
+            return Err("FilaMan registration changed".into());
+        }
         if !self.can_import() {
             return Err("Creating a spool requires FilaScan Import".into());
         }
         let (spool_type, payload) = import_payload(spool, location_id)?;
         let response = self
-            .api_post(&format!("/devices/filascan/import-spool?type={spool_type}"), &payload)
+            .api_post_with_settings(settings, &format!("/devices/filascan/import-spool?type={spool_type}"), &payload)
             .await?;
         let result: ImportResponse = serde_json::from_value(response).map_err(|error| format!("invalid FilaMan plugin import response: {error}"))?;
         if !matches!(result.status.as_str(), "created" | "existing" | "updated") {
@@ -1303,11 +1318,6 @@ impl FilaManService {
             return Err("FilaMan plugin response external_id does not match the requested spool identity".to_string());
         }
         Ok(result)
-    }
-
-    async fn move_spool_inner(&self, spool_id: u64, location_id: u64) -> Result<u64, String> {
-        let settings = self.settings();
-        self.move_spool_with_settings(&settings, spool_id, location_id).await
     }
 
     async fn move_spool_with_settings(&self, settings: &FilaManSettings, spool_id: u64, location_id: u64) -> Result<u64, String> {
@@ -1352,7 +1362,7 @@ impl FilaManService {
             return Err("FilaMan location is not a regular storage location".into());
         }
         let response = self.api_post_with_settings(
-            settings, "/devices/scale/locate", &mode::native_move_body(spool_id, location_id),
+            settings, &format!("/spools/{spool_id}/move"), &mode::native_move_body(location_id),
         ).await?;
         if !mode::native_move_confirmed(&response, spool_id, location_id) {
             return Err("FilaMan native move response does not match the request".into());

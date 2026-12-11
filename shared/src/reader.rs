@@ -53,6 +53,7 @@ pub struct Type2WriteRequest {
     pub uid: Vec<u8>,
     pub expected_user_memory: Vec<u8>,
     pub replacement_user_memory: Vec<u8>,
+    pub recovery_blank: Option<Vec<u8>>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -125,6 +126,7 @@ impl RfidReader {
         uid: Vec<u8>,
         expected_user_memory: Vec<u8>,
         replacement_user_memory: Vec<u8>,
+        recovery_blank: Option<Vec<u8>>,
     ) -> Result<(), Type2WriteRequestError> {
         if self.type2_write_request.is_some() {
             return Err(Type2WriteRequestError::AlreadyPending);
@@ -142,6 +144,7 @@ impl RfidReader {
             uid,
             expected_user_memory,
             replacement_user_memory,
+            recovery_blank,
         });
         Ok(())
     }

@@ -506,8 +506,9 @@ impl ReaderController {
     fn select_location(&mut self, location_id: i32) {
         let window = self.ui.unwrap();
         let state = window.global::<ReaderState>();
+        let Some(scope) = self.inventory_scope.clone() else { return };
         if state.get_filaman_busy() || location_id <= 0 || !self.filaman.integration_enabled()
-            || self.inventory_scope.is_none() || self.inventory_scope != self.filaman.scope() {
+            || self.filaman.scope().as_ref() != Some(&scope) {
             return;
         }
         let Some(location) = self.pending_locations.iter().find(|location| location.id == location_id as u64).cloned() else {
@@ -526,7 +527,7 @@ impl ReaderController {
         let service = self.filaman.clone();
         let weak = self.self_ref.clone();
         let spawner = self.framework.borrow().spawner;
-        let existing = self.registered_spool_id.zip(self.inventory_scope.clone());
+        let existing = self.registered_spool_id;
         let spool = self.pending_spool.clone().or_else(|| self.active_spool.clone());
         if existing.is_none() && spool.is_none() {
             state.set_filaman_busy(false);
@@ -534,20 +535,20 @@ impl ReaderController {
             return;
         }
         let active_id = self.active_tray_uid.clone();
-        let scope = self.filaman.scope();
         let spawn_result = spawner.spawn_heap(async move {
             let result = service
                 .store_spool_at(
                     spool.as_ref(),
-                    existing.as_ref().map(|(id, scope)| (*id, scope)),
+                    existing,
+                    &scope,
                     location.id,
                     &location.name,
                 )
                 .await;
             if let Some(controller) = weak.upgrade() {
                 let mut controller = controller.borrow_mut();
-                if controller.active_tray_uid == active_id && controller.filaman.scope() == scope {
-                    controller.finish_spool_storage(spool, scope, location, result);
+                if controller.active_tray_uid == active_id && controller.filaman.scope().as_ref() == Some(&scope) {
+                    controller.finish_spool_storage(spool, Some(scope), location, result);
                 }
             }
         });

@@ -1,6 +1,9 @@
 use alloc::string::ToString;
 
 use formats::filaman::{ReadResult, decode_user_memory, encode_spool};
+use shared::type2::interrupted_write_image;
+
+use crate::filaman::TagBindingOutcome;
 
 use super::*;
 
@@ -9,6 +12,7 @@ pub(super) struct WriteSession {
     spool_id: u64,
     candidate: Option<Sticker>,
     writing_uid: Option<[u8; 7]>,
+    retry: Option<([u8; 7], Vec<u8>)>,
 }
 
 #[derive(Clone)]
@@ -17,6 +21,7 @@ struct Sticker {
     original: Vec<u8>,
     replacement: Vec<u8>,
     already_written: bool,
+    recovery_blank: Option<Vec<u8>>,
 }
 
 pub(super) fn connect_ui(controller: &Rc<RefCell<ReaderController>>, window: &AppWindow) {
@@ -158,7 +163,7 @@ impl ReaderController {
         }
         self.close_location_selection();
         self.armed_for_location = false;
-        self.nfc_session = Some(WriteSession { scope, spool_id, candidate: None, writing_uid: None });
+        self.nfc_session = Some(WriteSession { scope, spool_id, candidate: None, writing_uid: None, retry: None });
         state.set_spool_picker(false);
         state.set_tag_dialog(true);
         state.set_tag_target(if name.is_empty() {
@@ -224,13 +229,28 @@ impl ReaderController {
             && memory.strip_prefix(&[0x01, 0x03, 0xa0, 0x0c, 0x34]).unwrap_or(memory)
                 .strip_prefix(replacement.as_slice())
                 .is_some_and(|tail| tail.iter().all(|byte| matches!(*byte, 0x00 | 0xff)));
-        if !already_written && !(writable && matches!(record, ReadResult::Blank)) {
+        let recovery_blank = if !already_written && writable && !matches!(record, ReadResult::Blank) {
+            session.retry.as_ref()
+                .filter(|(previous_uid, blank)| {
+                    *previous_uid == uid && interrupted_write_image(blank, memory, &replacement).is_some()
+                })
+                .map(|(_, blank)| blank.clone())
+        } else {
+            None
+        };
+        if !already_written && !(writable && (matches!(record, ReadResult::Blank) || recovery_blank.is_some())) {
             state.set_tag_prompt(self.t("Use a blank, writable NTAG sticker", "Leeren, beschreibbaren NTAG-Sticker verwenden").into());
             return;
         }
-        session.candidate = Some(Sticker { uid, original: memory.to_vec(), replacement, already_written });
-        let action = if already_written { self.t("Confirm assignment", "Zuordnung bestätigen") }
-            else { self.t("Confirm writing", "Schreiben bestätigen") };
+        let recovering = recovery_blank.is_some();
+        session.candidate = Some(Sticker { uid, original: memory.to_vec(), replacement, already_written, recovery_blank });
+        let action = if already_written {
+            self.t("Confirm assignment", "Zuordnung bestätigen")
+        } else if recovering {
+            self.t("Confirm resuming the write", "Fortsetzen des Schreibens bestätigen")
+        } else {
+            self.t("Confirm writing", "Schreiben bestätigen")
+        };
         state.set_tag_prompt(format!("{action} · {}", hex::encode_upper(uid)).into());
         state.set_tag_can_confirm(true);
         self.framework.borrow().undim_display();
@@ -285,10 +305,14 @@ impl ReaderController {
             self.finish_tag_write(&sticker.uid, &Ok(()));
             return;
         }
-        let result = self._reader.borrow_mut().request_type2_write(sticker.uid.to_vec(), sticker.original, sticker.replacement);
+        let blank = sticker.recovery_blank.as_deref().unwrap_or(&sticker.original).to_vec();
+        let result = self._reader.borrow_mut().request_type2_write(
+            sticker.uid.to_vec(), sticker.original, sticker.replacement, sticker.recovery_blank,
+        );
         if result.is_err() {
             self.show_tag_error(self.t("Reader busy. Reposition the sticker and try again.", "Leser beschäftigt. Sticker neu auflegen und erneut versuchen."));
         } else {
+            session.retry = Some((sticker.uid, blank));
             self.ui.unwrap().global::<ReaderState>().set_tag_prompt(
                 self.t("Writing and verifying. Keep the sticker in place.", "Schreiben und Rücklesen. Sticker liegen lassen.").into(),
             );
@@ -300,7 +324,7 @@ impl ReaderController {
         let Some(confirmed_uid) = session.writing_uid.filter(|confirmed| confirmed.as_slice() == uid) else { return };
         if let Err(error) = result {
             self.log_warn(&format!("NFC write verification failed: {error}"));
-            self.show_tag_error(self.t("Write could not be verified. No assignment was made.", "Schreiben nicht verifiziert. Keine Zuordnung vorgenommen."));
+            self.show_tag_error(self.t("Write incomplete. Reposition the same sticker to retry.", "Schreiben unvollständig. Denselben Sticker zum Fortsetzen neu auflegen."));
             return;
         }
         let scope = session.scope.clone();
@@ -317,15 +341,23 @@ impl ReaderController {
                 let mut controller = controller.borrow_mut();
                 let window = controller.ui.unwrap();
                 let state = window.global::<ReaderState>();
-                state.set_tag_busy(false);
-                controller.nfc_session = None;
                 let message = match result {
-                    Ok(()) => controller.t("Sticker written, verified and assigned", "Sticker geschrieben, verifiziert und zugeordnet"),
-                    Err(error) => {
-                        controller.log_warn(&format!("NFC tag verified; FilaMan assignment pending: {error}"));
-                        controller.t("Sticker verified. Assignment pending.", "Sticker verifiziert. Zuordnung ausstehend.")
+                    TagBindingOutcome::Assigned => controller.t("Sticker verified and assigned", "Sticker verifiziert und zugeordnet"),
+                    TagBindingOutcome::Queued(error) => {
+                        controller.log_warn(&format!("Saved pending NFC assignment: {error}"));
+                        controller.t("Sticker verified. Assignment saved for retry.", "Sticker verifiziert. Zuordnung für später gespeichert.")
+                    }
+                    TagBindingOutcome::RetryRequired(error) => {
+                        controller.log_warn(&format!("NFC assignment must be retried manually: {error}"));
+                        let message = controller.t("Assignment not saved. Scan the verified sticker again.",
+                            "Zuordnung nicht gespeichert. Verifizierten Sticker erneut auflegen.");
+                        state.set_status_text(message.into());
+                        controller.show_tag_error(message);
+                        return;
                     }
                 };
+                state.set_tag_busy(false);
+                controller.nfc_session = None;
                 state.set_tag_prompt(message.into());
                 state.set_status_text(message.into());
             }

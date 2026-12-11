@@ -35,6 +35,10 @@ struct InventorySnapshot {
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub(super) struct PendingStorage {
     pub sequence: u64,
+    /// Missing only in queue files written before operations were scoped.
+    /// Legacy entries are retained for review, never replayed into a new account.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scope: Option<FilaManScope>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub spool: Option<FilamentSpool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -47,6 +51,12 @@ pub(super) struct PendingStorage {
 pub(super) struct PendingMove {
     pub scope: FilaManScope,
     pub spool_id: u64,
+}
+
+impl PendingStorage {
+    pub fn operation_scope(&self) -> Option<&FilaManScope> {
+        self.scope.as_ref().or_else(|| self.existing.as_ref().map(|existing| &existing.scope))
+    }
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -63,6 +73,8 @@ struct OfflineQueue {
     operations: Vec<PendingStorage>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     bindings: Vec<PendingBinding>,
+    #[serde(default)]
+    generation: u64,
 }
 
 impl Default for OfflineQueue {
@@ -72,6 +84,7 @@ impl Default for OfflineQueue {
             next_sequence: 1,
             operations: Vec::new(),
             bindings: Vec::new(),
+            generation: 0,
         }
     }
 }
@@ -96,6 +109,12 @@ pub(super) struct PreparedQueue {
     queue: OfflineQueue,
     pub serialized: Vec<u8>,
     pub changed: bool,
+}
+
+impl PreparedQueue {
+    pub fn slot(&self) -> usize {
+        self.queue.generation as usize % 2
+    }
 }
 
 pub(super) struct OfflineStatus {
@@ -164,18 +183,27 @@ impl OfflineState {
         Ok(self.status())
     }
 
-    pub fn load_queue(&self, bytes: Vec<u8>) -> Result<usize, String> {
+    pub fn load_queue(&self, bytes: Vec<u8>, slot: usize) -> Result<(), String> {
         let queue: OfflineQueue = serde_json::from_slice(&bytes).map_err(|error| format!("queue deserialization failed: {error}"))?;
         if queue.schema != SCHEMA_VERSION {
             return Err("unsupported queue schema".into());
         }
-        let count = queue.operations.len() + queue.bindings.len();
-        *self.queue.borrow_mut() = queue;
-        *self.queue_serialized.borrow_mut() = bytes;
-        Ok(count)
+        if queue.generation as usize % 2 != slot {
+            return Err("invalid queue generation for slot".into());
+        }
+        if self.queue_serialized.borrow().is_empty() || queue.generation > self.queue.borrow().generation {
+            *self.queue.borrow_mut() = queue;
+            *self.queue_serialized.borrow_mut() = bytes;
+        }
+        Ok(())
     }
 
-    pub fn resolve(&self, spool: &FilamentSpool, offline: bool) -> SpoolRegistration {
+    pub fn resolve(
+        &self,
+        spool: &FilamentSpool,
+        offline: bool,
+        scope: Option<&FilaManScope>,
+    ) -> SpoolRegistration {
         let external_id = canonical_external_id(spool);
         let locations = self
             .inventory
@@ -190,6 +218,7 @@ impl OfflineState {
             .operations
             .iter()
             .find(|operation| operation.existing.is_none()
+                && scope.is_some_and(|scope| operation.scope.as_ref() == Some(scope))
                 && operation.spool.as_ref().is_some_and(|spool| canonical_external_id(spool) == external_id))
         {
             return SpoolRegistration::Pending {
@@ -278,13 +307,17 @@ impl OfflineState {
     pub fn has_syncable_work(&self, scope: &FilaManScope, plugin: PluginFeatures) -> bool {
         let queue = self.queue.borrow();
         queue.operations.iter().any(|operation| match operation.existing.as_ref() {
-            Some(existing) => &existing.scope == scope,
-            None => plugin.import,
+            Some(existing) => &existing.scope == scope && operation.operation_scope() == Some(scope),
+            None => plugin.import && operation.scope.as_ref() == Some(scope),
         }) || (plugin.tag_binding && queue.bindings.iter().any(|binding| &binding.scope == scope))
     }
 
     pub fn operations(&self) -> Vec<PendingStorage> {
         self.queue.borrow().operations.clone()
+    }
+
+    pub fn unscoped_operation_count(&self) -> usize {
+        self.queue.borrow().operations.iter().filter(|operation| operation.operation_scope().is_none()).count()
     }
 
     pub fn native_spool(&self, scope: &FilaManScope, spool_id: u64, uid: &[u8; 7]) -> Result<(CachedSpool, Vec<FilaManLocation>), String> {
@@ -297,12 +330,20 @@ impl OfflineState {
         Ok((spool.clone(), snapshot.locations.clone()))
     }
 
-    pub fn prepare_storage(&self, spool: Option<&FilamentSpool>, existing: Option<PendingMove>, location_id: u64, location_name: &str) -> Result<PreparedQueue, String> {
+    pub fn prepare_storage(
+        &self,
+        spool: Option<&FilamentSpool>,
+        scope: &FilaManScope,
+        existing: Option<PendingMove>,
+        location_id: u64,
+        location_name: &str,
+    ) -> Result<PreparedQueue, String> {
         let external_id = spool.map(canonical_external_id);
         let mut queue = self.queue.borrow().clone();
         if let Some(operation) = queue.operations.iter_mut().find(|operation| match (&existing, &operation.existing) {
             (Some(left), Some(right)) => left == right,
-            (None, None) => external_id == operation.spool.as_ref().map(canonical_external_id),
+            (None, None) => operation.scope.as_ref() == Some(scope)
+                && external_id == operation.spool.as_ref().map(canonical_external_id),
             _ => false,
         }) {
             operation.spool = spool.cloned();
@@ -313,6 +354,7 @@ impl OfflineState {
             queue.next_sequence = queue.next_sequence.saturating_add(1);
             queue.operations.push(PendingStorage {
                 sequence,
+                scope: Some(scope.clone()),
                 spool: spool.cloned(),
                 existing,
                 location_id,
@@ -347,14 +389,67 @@ impl OfflineState {
         self.prepare_queue(queue)
     }
 
-    fn prepare_queue(&self, queue: OfflineQueue) -> Result<PreparedQueue, String> {
-        let serialized = serde_json::to_vec(&queue).map_err(|error| format!("queue serialization failed: {error}"))?;
+    fn prepare_queue(&self, mut queue: OfflineQueue) -> Result<PreparedQueue, String> {
+        let serialize = |queue: &OfflineQueue| {
+            serde_json::to_vec(queue).map_err(|error| format!("queue serialization failed: {error}"))
+        };
+        let mut serialized = serialize(&queue)?;
         let changed = serialized.as_slice() != self.queue_serialized.borrow().as_slice();
+        if changed {
+            queue.generation = queue.generation.checked_add(1).ok_or("Queue generation exhausted")?;
+            serialized = serialize(&queue)?;
+        }
         Ok(PreparedQueue { queue, serialized, changed })
     }
 
     pub fn commit_queue(&self, prepared: PreparedQueue) {
         *self.queue.borrow_mut() = prepared.queue;
         *self.queue_serialized.borrow_mut() = prepared.serialized;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn queue_recovers_previous_generation_when_new_write_is_truncated() {
+        let binding = PendingBinding { scope: FilaManScope([1; 32]), spool_id: 7, uid: [4; 7] };
+        let state = OfflineState::new();
+        let first = state.prepare_binding(&binding, true).unwrap();
+        let first_bytes = first.serialized.clone();
+        assert_eq!(first.slot(), 1);
+        state.commit_queue(first);
+        let second = state.prepare_binding(&binding, false).unwrap();
+        assert_eq!(second.slot(), 0);
+
+        let recovered = OfflineState::new();
+        assert!(recovered.load_queue(second.serialized[..second.serialized.len() - 3].to_vec(), 0).is_err());
+        recovered.load_queue(first_bytes.clone(), 1).unwrap();
+        assert_eq!(recovered.bindings(), [binding]);
+
+        recovered.load_queue(second.serialized, 0).unwrap();
+        recovered.load_queue(first_bytes, 1).unwrap();
+        assert!(recovered.bindings().is_empty());
+    }
+
+    #[test]
+    fn legacy_queue_retains_unknown_origin_and_replays_only_the_scoped_move() {
+        let state = OfflineState::new();
+        let scope = FilaManScope([1; 32]);
+        let queue = serde_json::json!({
+            "schema": 1,
+            "next_sequence": 3,
+            "operations": [
+                {"sequence": 1, "location_id": 1, "location_name": "Shelf"},
+                {"sequence": 2, "location_id": 2, "location_name": "Shelf",
+                 "existing": {"scope": scope, "spool_id": 7}},
+            ],
+        });
+        state.load_queue(serde_json::to_vec(&queue).unwrap(), 0).unwrap();
+        assert_eq!(state.status().pending_operations, 2);
+        assert_eq!(state.unscoped_operation_count(), 1);
+        assert!(state.has_syncable_work(&scope, PluginFeatures::default()));
+        assert!(!state.has_syncable_work(&FilaManScope([2; 32]), PluginFeatures { import: true, ..Default::default() }));
     }
 }
