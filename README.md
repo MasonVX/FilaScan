@@ -376,9 +376,13 @@ does not require a persistent USB or browser diagnostic connection.
 ### Firmware updates
 
 FilaScan supports user-initiated over-the-air updates through the protected web
-interface. **Check for updates** reads the release manifest; **Install update**
-is enabled only when the published semantic version is newer than the running
-firmware. Installation requires confirmation. Progress and failures are shown
+interface. **Stable** is selected by default. Choose **Beta** in **Firmware update**
+to check for pre-releases. FilaScan saves the channel on the device and uses it
+for update checks from the display as well. **Check for updates** shows the
+published version and **Install update** asks you to confirm that version.
+An installation requires a newer version than the running firmware. After
+switching back to Stable, install the next newer stable release when available.
+Progress and failures are shown
 on the configuration page and written to the live diagnostic log. The device
 restarts after a successful installation.
 
@@ -392,7 +396,8 @@ the previous application partition after a failed first boot.
 
 The update channel is hosted entirely by GitHub at
 `https://masonvx.github.io/FilaScan/`. It hosts the USB web installer alongside
-`ota.toml` and the matching application image; no separate server is required. The
+`ota.toml` for Stable, `ota-beta.toml` when a beta is published, and the matching
+application images. The
 current updater verifies the image size and CRC32 supplied by the HTTPS
 manifest. Keep the merged release image available as a USB recovery path.
 
@@ -497,17 +502,18 @@ Release builds can restore both caches from `main`.
 
 Tags matching `filascan-v*` run the same reproducible build and create a GitHub
 release containing both firmware images, checksums, the OTA manifest and build
-metadata. The release then calls the website workflow to deploy the web
-installer, OTA image and manifest to GitHub Pages from those release files.
+metadata. Tag a stable release from `origin/main`. Tag a beta such as
+`filascan-v0.3.0-beta.1` from `origin/beta`. The website workflow publishes
+both available channels and packages the browser installer from the stable release.
 Only the release job receives permission to create releases, and only the Pages
 job receives Pages write and OIDC token permissions. The FilaScan version in
-`core/Cargo.toml` must match the numeric part of the tag. GitHub Pages must use
+`core/Cargo.toml` must match the version in the tag. GitHub Pages must use
 **GitHub Actions** as its source in the repository settings before the first OTA
 publication.
 
 For website-only changes or a manual redeployment,
-[`website.yml`](.github/workflows/website.yml) uses the latest stable release's
-verified binaries. Firmware is compiled once per build. Each Pages upload has
+[`website.yml`](.github/workflows/website.yml) uses the verified binaries of
+the latest available release in each channel. Firmware is compiled once per build. Each Pages upload has
 a name unique to its deployment attempt, so a retry can locate the correct
 package even when an earlier attempt's upload is still present.
 

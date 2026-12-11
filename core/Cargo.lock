@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "FilaScan"
-version = "0.2.9"
+version = "0.3.0-beta.1"
 dependencies = [
  "edge-captive",
  "edge-dhcp",
@@ -36,6 +36,7 @@ dependencies = [
  "log",
  "mipidsi",
  "picoserve",
+ "semver",
  "serde",
  "serde_json",
  "sha2",

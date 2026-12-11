@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.0-beta.1 - 2026-12-11
 
 - Add a native FilaMan mode for finding and moving existing spools without the import plugin.
 
@@ -13,6 +13,11 @@
   previous SD queue file while saving a new one.
 - Resume interrupted writes to the confirmed sticker in the open write dialog
   and distinguish saved assignments from those that need a manual retry.
+
+## 0.2.10 - 2026-12-11
+
+- Choose the stable or beta firmware channel in the protected web interface.
+- Show the selected channel and firmware version before installation.
 
 ## 0.2.9 - 2026-12-08
 

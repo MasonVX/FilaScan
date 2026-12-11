@@ -42,22 +42,36 @@ jobs:
           persist-credentials: false
       - name: Test settings-preserving packaging
         run: python3 -m unittest discover -s scripts -p test_web_installer.py
-      - name: Download and verify published firmware
+      - name: Package installer and OTA channels
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ inputs.release-tag }}
         shell: bash
         run: |
-          release_args=()
-          if [[ -n "$RELEASE_TAG" ]]; then
-            release_args+=("$RELEASE_TAG")
+          stable_tag="$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)"
+          beta_tag="$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq \
+            '.[] | select(.prerelease and (.draft | not)) | .tag_name | select(test("^filascan-v[0-9]+\\.[0-9]+\\.[0-9]+-beta\\.[1-9][0-9]*$"))' \
+            | sort -V | tail -n 1)"
+
+          # A new release may not yet be listed while this workflow starts.
+          if [[ "$RELEASE_TAG" == *-beta.* ]]; then
+            beta_tag="$(printf '%s\n' "$beta_tag" "$RELEASE_TAG" | sort -V | tail -n 1)"
+          elif [[ -n "$RELEASE_TAG" ]]; then
+            stable_tag="$(printf '%s\n' "$stable_tag" "$RELEASE_TAG" | sort -V | tail -n 1)"
           fi
-          gh release download "${release_args[@]}" --repo "$GITHUB_REPOSITORY" --dir release-assets \
-            --pattern '*.bin' --pattern ota.toml --pattern SHA256SUMS
-          cd release-assets
-          sha256sum --check SHA256SUMS
-      - name: Package installer and OTA channel
-        run: python3 scripts/prepare-web-installer.py release-assets public
+
+          download() {
+            gh release download "$1" --repo "$GITHUB_REPOSITORY" --dir "$2" \
+              --pattern '*.bin' --pattern ota.toml --pattern SHA256SUMS
+            (cd "$2" && sha256sum --check SHA256SUMS)
+          }
+          download "$stable_tag" stable-assets
+          beta_args=()
+          if [[ -n "$beta_tag" ]]; then
+            download "$beta_tag" beta-assets
+            beta_args=(--beta-assets beta-assets)
+          fi
+          python3 scripts/prepare-web-installer.py stable-assets public "${beta_args[@]}"
       - uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b # v5
       - uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b # v4
         id: pages-artifact

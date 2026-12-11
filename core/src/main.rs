@@ -16,6 +16,7 @@ mod openprinttag_catalog;
 mod settings;
 mod spool;
 mod web_app;
+mod ota;
 mod wifi;
 
 extern crate alloc;
@@ -227,6 +228,7 @@ async fn main(spawner: Spawner) {
     }
     let localization_service = localization::LocalizationService::new(framework.clone(), diagnostics.clone(), sdcard_available);
     localization_service.load_from_sd().await;
+    let ota = ota::OtaService::new(framework.clone());
 
     let (rx_buffer, rx_descriptors, tx_buffer, tx_descriptors) = dma_buffers!(64);
     let spi_rx = esp_hal::dma::DmaRxBuf::new(rx_descriptors, rx_buffer).unwrap();
@@ -261,6 +263,7 @@ async fn main(spawner: Spawner) {
         catalog_service.catalog(),
         filaman_service.clone(),
         localization_service.clone(),
+        ota.clone(),
         reader_spi,
         reader_signal,
         pn5180_reset,
@@ -272,6 +275,7 @@ async fn main(spawner: Spawner) {
         catalog: catalog_service.clone(),
         filaman: filaman_service.clone(),
         localization: localization_service.clone(),
+        ota,
         ui: ui.as_weak(),
     };
     let web_builder = framework::framework_web_app::WebAppBuilder::<web_app::FilaScanWebState, WifiAppBuilder> {

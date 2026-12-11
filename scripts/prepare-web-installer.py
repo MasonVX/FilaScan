@@ -55,7 +55,7 @@ def flash_parts(merged, app):
     ]
 
 
-def prepare(assets, output):
+def read_ota(assets, beta=False):
     metadata = (assets / "ota.toml").read_text()
     def field(name):
         match = re.search(r'^' + name + r'\s*=\s*"?([^"\s]+)"?\s*$', metadata, re.M)
@@ -63,7 +63,8 @@ def prepare(assets, output):
             raise ValueError("Missing OTA field: " + name)
         return match.group(1)
     version = field("version")
-    if not re.fullmatch(r"\d+\.\d+\.\d+", version):
+    version_pattern = r"[0-9]+\.[0-9]+\.[0-9]+" + (r"-beta\.[1-9][0-9]*" if beta else "")
+    if not re.fullmatch(version_pattern, version):
         raise ValueError("Invalid release version")
     filename = "FilaScan-" + version + "-ota.bin"
     if field("filename") != filename:
@@ -71,6 +72,22 @@ def prepare(assets, output):
     app = (assets / filename).read_bytes()
     if len(app) != int(field("filesize")) or "%08x" % zlib.crc32(app) != field("crc32"):
         raise ValueError("OTA size or checksum mismatch")
+    return version, filename, app, metadata
+
+
+def write_ota(output, firmware, channel_manifest):
+    version, filename, app, metadata = firmware
+    (output / filename).write_bytes(app)
+    (output / channel_manifest).write_text(metadata)
+    releases = output / "releases"
+    releases.mkdir(exist_ok=True)
+    (releases / (version + ".toml")).write_text(metadata)
+
+
+def prepare(assets, output, beta_assets=None):
+    stable = read_ota(assets)
+    beta = read_ota(beta_assets, beta=True) if beta_assets else None
+    version, _, app, _ = stable
     parts = flash_parts((assets / "FilaScan-esp32s3.bin").read_bytes(), app)
     output.mkdir(parents=True, exist_ok=True)
     shutil.copytree(Path(__file__).resolve().parents[1] / "website", output, dirs_exist_ok=True)
@@ -87,15 +104,20 @@ def prepare(assets, output):
         "builds": [{"chipFamily": "ESP32-S3", "parts": manifest_parts}],
     }
     (output / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
-    # One deployment contains both the installer and the unchanged OTA channel.
-    shutil.copyfile(assets / filename, output / filename)
-    shutil.copyfile(assets / "ota.toml", output / "ota.toml")
-    print("Prepared web installer and OTA channel for FilaScan " + version)
+    write_ota(output, stable, "ota.toml")
+    if beta:
+        write_ota(output, beta, "ota-beta.toml")
+    else:
+        (output / "ota-beta.toml").unlink(missing_ok=True)
+    print("Prepared web installer and stable OTA for FilaScan " + version)
+    if beta:
+        print("Prepared beta OTA for FilaScan " + beta[0])
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("assets", type=Path)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--beta-assets", type=Path)
     args = parser.parse_args()
-    prepare(args.assets, args.output)
+    prepare(args.assets, args.output, args.beta_assets)
