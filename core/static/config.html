@@ -117,6 +117,11 @@
         <h2 data-i18n="firmwareUpdate">Firmware update</h2>
         <p class="section-description" data-i18n="firmwareDescription">Check for and install FilaScan releases published through GitHub.</p>
         <p id="ota-version" class="field-help"></p>
+        <label for="ota-channel" data-i18n="updateChannel">Update channel</label>
+        <select id="ota-channel">
+          <option value="stable" data-i18n="stable">Stable</option>
+          <option value="beta">Beta</option>
+        </select>
         <div class="button-row">
           <button id="ota-check" type="button" data-i18n="checkUpdates">Check for updates</button>
           <button id="ota-install" class="secondary" type="button" data-i18n="installUpdate" disabled>Install update</button>
@@ -146,6 +151,7 @@
           enableFilaman: 'Enable FilaMan location selection after scanning', saveFilaman: 'Save FilaMan settings', testConnection: 'Test connection',
           filaManSpoolPageSize: 'Spools per request', filaManSpoolPageSizeHelp: 'Smaller pages reduce response size during inventory sync and spool lookup. Default: 10.',
           firmwareUpdate: 'Firmware update', firmwareDescription: 'Check for and install FilaScan releases published through GitHub.',
+          updateChannel: 'Update channel', stable: 'Stable',
           checkUpdates: 'Check for updates', installUpdate: 'Install update', updateNotChecked: 'No update check has been run.', currentVersion: 'Current version',
         },
         de: {
@@ -163,6 +169,7 @@
           enableFilaman: 'FilaMan-Standortauswahl nach dem Scannen aktivieren', saveFilaman: 'FilaMan-Einstellungen speichern', testConnection: 'Verbindung testen',
           filaManSpoolPageSize: 'Spulen pro Abruf', filaManSpoolPageSizeHelp: 'Kleinere Seiten verkürzen die Antworten beim Bestandsabgleich und bei der Spulensuche. Standard: 10.',
           firmwareUpdate: 'Firmware-Update', firmwareDescription: 'Prüfe und installiere FilaScan-Veröffentlichungen, die über GitHub bereitgestellt werden.',
+          updateChannel: 'Update-Kanal', stable: 'Stabil',
           checkUpdates: 'Nach Updates suchen', installUpdate: 'Update installieren', updateNotChecked: 'Es wurde noch nicht nach Updates gesucht.', currentVersion: 'Aktuelle Version',
         },
       };
@@ -206,6 +213,9 @@
       const filamanSpoolPageSizeInput = document.querySelector('#filaman-spool-page-size');
       const filamanStatus = document.querySelector('#filaman-status');
       const filamanTestButton = document.querySelector('#filaman-test');
+      const otaChannel = document.querySelector('#ota-channel');
+      let otaConfig;
+      let otaRequestPending = false;
       const otaVersion = document.querySelector('#ota-version');
       const otaStatus = document.querySelector('#ota-status');
       const otaCheckButton = document.querySelector('#ota-check');
@@ -299,35 +309,37 @@
       }
 
       async function readOta() {
-        const response = await fetch('/api/ota-config', { cache: 'no-store' });
+        const response = await fetch('/api/firmware', { cache: 'no-store' });
         if (!response.ok) throw new Error(`Request failed (${response.status})`);
         return JSON.parse(decrypt(encryptionKey, await response.text()));
       }
 
       function renderOtaStatus(config) {
+        otaConfig = config;
         const status = config.status || '';
-        const busy = status === 'Update started' || status.startsWith('In progress:') || status.startsWith('Update completed:');
-        const updateAvailable = status.startsWith('Version ') && status.endsWith(' (new)');
-        otaVersion.textContent = `${translations[currentLanguage].currentVersion}: ${config.curr_ver}`;
-        if (status.startsWith('Version ') && status.endsWith(' (new)')) {
-          otaStatus.textContent = `${tr('Update available', 'Update verfügbar')}: ${status.slice(8, -16)}`;
-        } else if (status.startsWith('Version ')) {
-          otaStatus.textContent = tr('The firmware is up to date.', 'Die Firmware ist aktuell.');
-        } else if (status === 'Update started') {
-          otaStatus.textContent = tr('Firmware update started…', 'Firmware-Update gestartet…');
+        const channel = config.channel === 'beta' ? 'Beta' : translations[currentLanguage].stable;
+        otaChannel.value = config.channel;
+        otaVersion.textContent = `${translations[currentLanguage].currentVersion}: ${config.current_version}`;
+        if (config.target_version) {
+          const label = config.available ? tr('Update available', 'Update verfügbar')
+            : tr('No newer version', 'Keine neuere Version');
+          otaStatus.textContent = `${label} · ${channel} ${config.target_version}`;
         } else if (status.startsWith('Update failed:')) {
-          otaStatus.textContent = `${tr('Firmware update failed', 'Firmware-Update fehlgeschlagen')}: ${status.slice(15).trim()}`;
+          otaStatus.textContent = `${tr('Firmware request failed', 'Firmware-Abfrage fehlgeschlagen')}: ${status.slice(15).trim()}`;
         } else if (status.startsWith('Update completed:')) {
           otaStatus.textContent = tr('Firmware installed. FilaScan is restarting…', 'Firmware installiert. FilaScan wird neu gestartet…');
+        } else if (config.busy) {
+          otaStatus.textContent = tr('Firmware request in progress…', 'Firmware-Abfrage läuft…');
         } else {
-          otaStatus.textContent = status || translations[currentLanguage].updateNotChecked;
+          otaStatus.textContent = translations[currentLanguage].updateNotChecked;
         }
-        otaCheckButton.disabled = busy;
-        otaInstallButton.disabled = busy || !updateAvailable;
+        otaChannel.disabled = config.busy || otaRequestPending;
+        otaCheckButton.disabled = otaChannel.disabled;
+        otaInstallButton.disabled = otaChannel.disabled || !config.available;
       }
 
       async function refreshOtaStatus() {
-        if (!encryptionKey || otaSection.hidden) return;
+        if (!encryptionKey || otaSection.hidden || otaRequestPending) return;
         if (!beginBackgroundRequest()) return;
         try {
           renderOtaStatus(await readOta());
@@ -479,35 +491,38 @@
       setInterval(refreshFilaManStatus, 2000);
       setInterval(refreshOtaStatus, 1000);
 
-      otaCheckButton.addEventListener('click', async () => {
-        otaStatus.textContent = tr('Checking for firmware updates…', 'Firmware-Updates werden gesucht…');
+      async function firmwareAction(action) {
+        if (otaRequestPending || !otaConfig) return;
+        otaRequestPending = true;
+        otaChannel.disabled = true;
         otaCheckButton.disabled = true;
         otaInstallButton.disabled = true;
         try {
-          const response = await send('/api/ota-request', { request: 'CheckVersion' });
+          const response = await send('/api/firmware', action);
           const result = JSON.parse(decrypt(encryptionKey, await response.text()));
           if (result.error_text) throw new Error(result.error_text);
-          setTimeout(refreshOtaStatus, 500);
+          renderOtaStatus(await readOta());
         } catch (error) {
-          otaStatus.textContent = `${tr('Could not check for updates', 'Updates konnten nicht gesucht werden')}: ${error.message}`;
-          otaCheckButton.disabled = false;
+          const config = await readOta().catch(() => otaConfig);
+          renderOtaStatus(config);
+          otaStatus.textContent = error.message;
+        } finally {
+          otaRequestPending = false;
+          otaChannel.disabled = otaConfig.busy;
+          otaCheckButton.disabled = otaConfig.busy;
+          otaInstallButton.disabled = otaConfig.busy || !otaConfig.available;
         }
-      });
+      }
 
-      otaInstallButton.addEventListener('click', async () => {
-        if (!confirm(tr('Install the firmware update and restart FilaScan?', 'Firmware-Update installieren und FilaScan neu starten?'))) return;
-        otaStatus.textContent = tr('Starting firmware update…', 'Firmware-Update wird gestartet…');
-        otaCheckButton.disabled = true;
-        otaInstallButton.disabled = true;
-        try {
-          const response = await send('/api/ota-request', { request: 'Update' });
-          const result = JSON.parse(decrypt(encryptionKey, await response.text()));
-          if (result.error_text) throw new Error(result.error_text);
-          setTimeout(refreshOtaStatus, 500);
-        } catch (error) {
-          otaStatus.textContent = `${tr('Could not start firmware update', 'Firmware-Update konnte nicht gestartet werden')}: ${error.message}`;
-          otaCheckButton.disabled = false;
-        }
+      otaChannel.addEventListener('change', () => firmwareAction({ action: 'select', channel: otaChannel.value }));
+      otaCheckButton.addEventListener('click', () => firmwareAction({ action: 'check' }));
+      otaInstallButton.addEventListener('click', () => {
+        if (!otaConfig?.available) return;
+        const { target_version: version, channel } = otaConfig;
+        const label = channel === 'beta' ? 'Beta' : translations[currentLanguage].stable;
+        if (!confirm(tr(`Install FilaScan ${version} (${label}) and restart?`,
+            `FilaScan ${version} (${label}) installieren und neu starten?`))) return;
+        firmwareAction({ action: 'install', version });
       });
 
       function filaManConnectionSettings() {

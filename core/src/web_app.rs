@@ -22,6 +22,7 @@ use crate::{
     diagnostics::LogBuffer,
     filaman::FilaManService,
     localization::{Language, LocalizationService},
+    ota::{Channel, OtaService},
 };
 
 #[derive(Clone)]
@@ -30,6 +31,7 @@ pub struct FilaScanWebState {
     pub catalog: Rc<CatalogService>,
     pub filaman: Rc<FilaManService>,
     pub localization: Rc<LocalizationService>,
+    pub ota: Rc<OtaService>,
     pub ui: slint::Weak<AppWindow>,
 }
 
@@ -69,6 +71,35 @@ impl AppWithStateBuilder for WifiAppBuilder {
         .route(
             "/api/logs",
             get(|State(state): State<FilaScanWebState>| ready(state.diagnostics.borrow().render())),
+        )
+        .route(
+            "/api/firmware",
+            get(|State(Encryption(key)): State<Encryption>, State(state): State<FilaScanWebState>| {
+                ready(state.ota.status().encrypt(&key.borrow()))
+            })
+            .post(
+                |State(Encryption(key)): State<Encryption>, State(state): State<FilaScanWebState>, body: String| {
+                    ready({
+                        let result = decrypt(&key.borrow(), body.as_bytes())
+                            .and_then(|json| serde_json::from_str::<FirmwareAction>(&json).map_err(|error| error.to_string()))
+                            .and_then(|action| match action {
+                                FirmwareAction::Select { channel } => {
+                                    state.ota.set_channel(channel)?;
+                                    let window = state.ui.unwrap();
+                                    let ui = window.global::<ReaderState>();
+                                    ui.set_update_available(false);
+                                    ui.set_update_confirming(false);
+                                    ui.set_update_error(false);
+                                    ui.set_available_version("".into());
+                                    Ok(())
+                                }
+                                FirmwareAction::Check => state.ota.check(),
+                                FirmwareAction::Install { version } => state.ota.install(&version),
+                            });
+                        CatalogActionResponse { error_text: result.err() }.encrypt(&key.borrow())
+                    })
+                },
+            ),
         )
         .route(
             "/api/language-config",
@@ -246,6 +277,14 @@ impl AppWithStateBuilder for WifiAppBuilder {
             ),
         )
     }
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "action", rename_all = "snake_case")]
+enum FirmwareAction {
+    Select { channel: Channel },
+    Check,
+    Install { version: String },
 }
 
 #[derive(Deserialize, Serialize)]

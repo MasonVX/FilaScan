@@ -38,6 +38,7 @@ pub struct ReaderController {
     catalog: Rc<RefCell<Catalog>>,
     filaman: Rc<FilaManService>,
     localization: Rc<LocalizationService>,
+    ota: Rc<crate::ota::OtaService>,
     self_ref: Weak<RefCell<ReaderController>>,
     active_tray_uid: String,
     active_spool: Option<FilamentSpool>,
@@ -57,6 +58,7 @@ pub fn init_app(
     catalog: Rc<RefCell<Catalog>>,
     filaman: Rc<FilaManService>,
     localization: Rc<LocalizationService>,
+    ota: Rc<crate::ota::OtaService>,
     spi_device: ExclusiveDevice<esp_hal::spi::master::SpiDmaBus<'static, esp_hal::Async>, esp_hal::gpio::Output<'static>, embassy_time::Delay>,
     signal: esp_hal::gpio::Input<'static>,
     reset: esp_hal::gpio::Output<'static>,
@@ -70,6 +72,7 @@ pub fn init_app(
         catalog,
         filaman,
         localization,
+        ota,
         self_ref: Weak::new(),
         active_tray_uid: String::new(),
         active_spool: None,
@@ -196,7 +199,9 @@ impl ReaderController {
         state.set_available_version("".into());
         state.set_update_error_text("".into());
         self.log_info("Checking for a firmware update from the device display");
-        self.framework.borrow().check_firmware_ota();
+        if let Err(error) = self.ota.check() {
+            self.on_ota_failed(&error);
+        }
     }
 
     fn install_firmware_update(&mut self) {
@@ -210,7 +215,9 @@ impl ReaderController {
         state.set_update_confirming(false);
         state.set_update_installing(true);
         self.log_info("Firmware update confirmed from the device display");
-        self.framework.borrow().update_firmware_ota();
+        if let Err(error) = self.ota.install(state.get_available_version().as_str()) {
+            self.on_ota_failed(&error);
+        }
     }
 
     fn close_location_selection(&self) {

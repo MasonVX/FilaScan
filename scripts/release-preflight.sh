@@ -12,8 +12,8 @@ version="$(sed -n 's/^version = "\(.*\)"/\1/p' "$repo_dir/core/Cargo.toml" | hea
 expected_version="${1:-$version}"
 tag="filascan-v$expected_version"
 
-if [[ ! "$expected_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-  echo "Release version must use MAJOR.MINOR.PATCH: $expected_version" >&2
+if [[ ! "$expected_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-beta\.[1-9][0-9]*)?$ ]]; then
+  echo "Release version must use MAJOR.MINOR.PATCH or MAJOR.MINOR.PATCH-beta.N: $expected_version" >&2
   exit 1
 fi
 if [[ "$version" != "$expected_version" ]]; then
@@ -39,23 +39,26 @@ if git -C "$repo_dir" rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
   exit 1
 fi
 
-dirty_release="$(git -C "$repo_dir" status --porcelain --untracked-files=all -- core shared formats CHANGELOG.md ".github/releases/$tag.md" .github/workflows/firmware.yml scripts/build-firmware.sh scripts/package-firmware.sh scripts/release-preflight.sh)"
+dirty_release="$(git -C "$repo_dir" status --porcelain --untracked-files=all -- core shared formats CHANGELOG.md ".github/releases/$tag.md" .github/workflows/firmware.yml .github/workflows/website.yml scripts/build-firmware.sh scripts/package-firmware.sh scripts/prepare-web-installer.py scripts/release-preflight.sh scripts/test_web_installer.py)"
 if [[ -n "$dirty_release" ]]; then
   echo "Release inputs must be committed before tagging:" >&2
   printf '%s\n' "$dirty_release" >&2
   exit 1
 fi
 
-if git -C "$repo_dir" rev-parse -q --verify refs/remotes/origin/main >/dev/null; then
-  head_commit="$(git -C "$repo_dir" rev-parse HEAD)"
-  main_commit="$(git -C "$repo_dir" rev-parse refs/remotes/origin/main)"
-  if [[ "$head_commit" != "$main_commit" ]]; then
-    echo "HEAD must match the locally known origin/main before release tagging." >&2
-    exit 1
-  fi
+release_ref="origin/main"
+if [[ "$version" == *-beta.* ]]; then
+  release_ref="origin/beta"
+fi
+head_commit="$(git -C "$repo_dir" rev-parse HEAD)"
+remote_commit="$(git -C "$repo_dir" rev-parse -q --verify "refs/remotes/$release_ref")"
+if [[ "$head_commit" != "$remote_commit" ]]; then
+  echo "HEAD must match $release_ref before release tagging." >&2
+  exit 1
 fi
 
 cargo test --manifest-path "$repo_dir/formats/Cargo.toml" --locked
+python3 -m unittest discover -s "$repo_dir/scripts" -p test_web_installer.py
 "$repo_dir/scripts/build-firmware.sh"
 
 echo "Release preflight passed for $tag"

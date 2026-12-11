@@ -56,6 +56,7 @@ jobs:
         shell: bash
         run: |
           version="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-beta\.[1-9][0-9]*)?$ ]]
           test "$GITHUB_REF_NAME" = "filascan-v$version"
           test -f "../.github/releases/$GITHUB_REF_NAME.md"
 
@@ -170,6 +171,10 @@ jobs:
         shell: bash
         run: |
           version="${GITHUB_REF_NAME#filascan-v}"
+          release_args=(--latest)
+          if [[ "$version" == *-beta.* ]]; then
+            release_args=(--prerelease --latest=false)
+          fi
           gh release create "$GITHUB_REF_NAME" \
             dist/FilaScan-esp32s3.bin \
             "dist/FilaScan-$version-ota.bin" \
@@ -177,6 +182,7 @@ jobs:
             dist/build-info.txt \
             dist/ota.toml \
             --repo "$GITHUB_REPOSITORY" \
+            "${release_args[@]}" \
             --verify-tag \
             --title "FilaScan $version" \
             --notes-file ".github/releases/$GITHUB_REF_NAME.md"

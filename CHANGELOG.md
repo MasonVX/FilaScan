@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.10 - 2026-12-11
+
+- Choose the stable or beta firmware channel in the protected web interface.
+- Show the selected channel and firmware version before installation.
+
 ## 0.2.9 - 2026-12-08
 
 - Request 10 FilaMan spools per page by default to reduce the size of inventory

@@ -2,7 +2,9 @@ import hashlib
 import importlib.util
 from pathlib import Path
 import struct
+from tempfile import TemporaryDirectory
 import unittest
+import zlib
 
 spec = importlib.util.spec_from_file_location("installer", Path(__file__).with_name("prepare-web-installer.py"))
 installer = importlib.util.module_from_spec(spec)
@@ -47,6 +49,42 @@ class PackagingTests(unittest.TestCase):
         self.image[0x8000 + len(installer.LAYOUT) * 32 + 16] ^= 1
         with self.assertRaisesRegex(ValueError, "checksum"):
             installer.flash_parts(self.image, self.app)
+
+    def make_release(self, directory, version):
+        directory.mkdir()
+        name = f"FilaScan-{version}-ota.bin"
+        (directory / name).write_bytes(self.app)
+        (directory / "FilaScan-esp32s3.bin").write_bytes(self.image)
+        manifest = (f'filename = "{name}"\nversion = "{version}"\n'
+                    f'filesize = {len(self.app)}\ncrc32 = "{zlib.crc32(self.app):08x}"\n')
+        (directory / "ota.toml").write_text(manifest)
+        return manifest
+
+    def test_publishes_separate_channels_and_pins_install_to_the_checked_version(self):
+        with TemporaryDirectory() as work:
+            root = Path(work)
+            stable = self.make_release(root / "stable", "0.2.10")
+            beta = self.make_release(root / "beta", "0.3.0-beta.1")
+            output = root / "public"
+            installer.prepare(root / "stable", output, root / "beta")
+            self.assertEqual((output / "ota.toml").read_text(), stable)
+            self.assertEqual((output / "ota-beta.toml").read_text(), beta)
+            self.assertEqual((output / "releases/0.2.10.toml").read_text(), stable)
+            self.assertEqual((output / "releases/0.3.0-beta.1.toml").read_text(), beta)
+            self.assertIn('"version": "0.2.10"', (output / "manifest.json").read_text())
+
+    def test_stable_only_deploy_and_wrong_channel_rejection(self):
+        with TemporaryDirectory() as work:
+            root = Path(work)
+            self.make_release(root / "stable", "0.2.10")
+            self.make_release(root / "beta", "0.3.0-beta.1")
+            output = root / "public"
+            installer.prepare(root / "stable", output)
+            self.assertFalse((output / "ota-beta.toml").exists())
+            with self.assertRaisesRegex(ValueError, "Invalid release version"):
+                installer.prepare(root / "beta", output)
+            with self.assertRaisesRegex(ValueError, "Invalid release version"):
+                installer.prepare(root / "stable", output, root / "stable")
 
 
 if __name__ == "__main__":
