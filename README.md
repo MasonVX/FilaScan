@@ -163,6 +163,16 @@ FilaScan can add a recognized Bambu or OpenPrintTag spool to a separate
 Once a spool is resolved, FilaScan uses its FilaMan spool ID for inventory
 actions. Original-tag imports omit the physical chip UID.
 
+#### Basic mode
+
+Register FilaScan as a device in FilaMan and enable the integration. Without
+FilaScan Import, the device resolves existing Bambu and OpenPrintTag spools and
+checks assigned FilaMan stickers against the registered chip UID. The location
+button and the location-tag workflow move existing spools through the native
+FilaMan device API. FilaScan Import adds automatic creation of new spools,
+archiving, and NFC sticker writing with conflict checks. The configuration page
+shows **Basic mode** or **FilaScan Import** after checking the connection.
+
 #### Writing an NFC sticker
 
 In the spool's location menu, select **Write NFC**, or open **Write NFC sticker**
@@ -183,10 +193,9 @@ After a scan, FilaScan first checks whether that source identity is already regi
 For an existing spool, its current location appears as a button in the spool
 view. Pressing it opens the location selector; choosing another regular
 location moves the existing spool and records the change through the FilaMan
-plugin. The same dialog can archive an existing spool after an explicit
-confirmation, allowing other integrations to remove it from their active
-inventory while preserving its identity and synchronization history. For a new
-spool, FilaScan opens the same selector before creating it.
+plugin when it supports location management, or the native FilaMan device API
+in basic mode. With the plugin, the dialog can archive an existing spool after
+confirmation and select a storage location before creating a new spool.
 Bambu AMS locations whose identifier starts with `bambulab` are excluded. The
 spool is created only after the user chooses a regular storage location; Cancel
 leaves FilaMan unchanged.
@@ -198,9 +207,8 @@ one authenticated request to the FilaScan integration plugin at
 transactional, idempotent creation or resolution of the manufacturer, colors,
 filament and spool.
 
-The compatible FilaMan integration plugin must be installed and the registered
-FilaScan device must be authorized by that plugin. Create a device in FilaMan,
-then enter its six-character one-time registration code on FilaScan's protected
+Create a device in FilaMan, then enter its six-character one-time registration
+code on FilaScan's protected
 web page. FilaScan exchanges the code through
 `POST /api/v1/devices/register`, validates the returned
 `dev.<device-id>.<secret>` token and stores it on the SD card. The one-time code
@@ -210,15 +218,12 @@ only the registration state and non-secret device identity. **Log out** removes
 the credential from FilaScan but does not delete or revoke the device in
 FilaMan.
 
-After registration, select the now-active device on the FilaScan import
-plugin's configuration page in FilaMan. General FilaMan inventory scopes are
-not required. FilaScan shows the numeric device ID from the token. It also
-accepts an optional `device_name` returned by the plugin status endpoint; older
-plugin versions that do not provide it fall back to `Device #<id>`. FilaMan
-integration is disabled by default.
-The connection test calls `GET /api/v1/devices/filascan/status` and verifies
-that the plugin reports `ready` with `location_selection: true` and
-`location_management: true` and `spool_archiving: true`.
+Authorize the registered device on the plugin's FilaMan configuration page to
+enable plugin features. FilaScan shows its name when supplied by the plugin
+and the numeric device ID otherwise. FilaMan integration is disabled by default.
+The connection test checks the native spool and location lists. FilaScan probes
+the plugin separately after a successful heartbeat and enables the capabilities
+the plugin reports.
 
 While a device is registered, FilaScan sends the official FilaMan device
 heartbeat every 60 seconds. The heartbeat reports the local IPv4 address and
@@ -245,11 +250,11 @@ known spools and display their last synchronized location. Choosing a storage
 location creates or replaces one pending operation for that spool on the SD
 card. Existing-spool moves are queued by the FilaMan spool ID. Pending sticker
 assignments are stored separately within the queue and include the sticker UID. Once
-the heartbeat recovers, pending operations are applied sequentially through the
-existing FilaScan plugin import and location endpoints. Successful operations
-are removed in one queue update and the inventory snapshot is refreshed. A
-power interruption before that update can only repeat an idempotent operation;
-it cannot silently lose the requested location.
+the heartbeat recovers, existing-spool moves are synchronized through the
+location API available in the active mode. Queued imports and sticker assignments
+wait for the required plugin capability. Successful operations are removed from
+the queue and the inventory snapshot is refreshed. Before replaying a native
+move, FilaScan checks the current location and skips a move that already arrived.
 
 The configuration page reports whether FilaMan is online, the number of cached
 spools and locations, and the number of pending operations. Offline storage

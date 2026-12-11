@@ -49,6 +49,7 @@ export global ReaderState {
     callback manage-location();
     callback archive-spool();
 
+    in-out property <bool> can-archive-spool: false;
     in-out property <bool> can-write-spool: false;
     in-out property <bool> can-choose-tag-spool: false;
     in-out property <bool> tag-dialog: false;

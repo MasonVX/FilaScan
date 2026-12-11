@@ -71,7 +71,7 @@
 
       <section id="filaman" hidden>
         <h2 data-i18n="filamanIntegration">FilaMan integration</h2>
-        <p class="section-description" data-i18n="filamanDescription">Choose a regular FilaMan storage location before adding a new spool, or press an existing spool's location button to move it. Bambu AMS locations are excluded. The Tray UID is used as external_id; the NFC Tag UID is never transmitted.</p>
+        <p class="section-description" data-i18n="filamanDescription">Basic mode shows and moves existing spools. FilaScan Import adds spool import, archiving, and NFC sticker assignment.</p>
 
         <label for="filaman-url" data-i18n="filamanUrl">FilaMan URL</label>
         <input id="filaman-url" type="url" autocomplete="off" spellcheck="false" placeholder="http://192.168.5.20:8000">
@@ -84,7 +84,7 @@
         <div id="filaman-registration-form">
           <label for="filaman-device-code" data-i18n="deviceCode">Device registration code</label>
           <input id="filaman-device-code" type="text" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" maxlength="6" placeholder="ABC123">
-          <p class="field-help" data-i18n="deviceCodeHelp">Create a device in FilaMan, enter its 6-character one-time code here, then authorize the registered device on the FilaScan import plugin page.</p>
+          <p class="field-help" data-i18n="deviceCodeHelp">Create a device in FilaMan and enter its 6-character one-time code. For plugin features, authorize the device on the FilaScan Import page.</p>
           <button id="filaman-register" type="button" data-i18n="registerDevice">Register device</button>
         </div>
 
@@ -99,7 +99,7 @@
 
         <label class="checkbox-row" for="filaman-enabled">
           <input id="filaman-enabled" type="checkbox">
-          <span data-i18n="enableFilaman">Enable FilaMan location selection after scanning</span>
+          <span data-i18n="enableFilaman">Enable FilaMan integration</span>
         </label>
 
         <label for="filaman-spool-page-size" data-i18n="filaManSpoolPageSize">Spools per request</label>
@@ -138,12 +138,12 @@
           catalogDescription: 'The catalog is downloaded directly from BambuStudio and cached on the SD card.', catalogUrl: 'Catalog JSON URL',
           autoUpdate: 'Update automatically every 24 hours', saveCatalog: 'Save catalog settings', updateNow: 'Update now',
           filamanIntegration: 'FilaMan integration',
-          filamanDescription: "Choose a regular FilaMan storage location before adding a new spool, or press an existing spool's location button to move it. Bambu AMS locations are excluded. The Tray UID is used as external_id; the NFC Tag UID is never transmitted.",
+          filamanDescription: "Basic mode shows and moves existing spools. FilaScan Import adds spool import, archiving, and NFC sticker assignment.",
           filamanUrl: 'FilaMan URL', httpHelp: 'HTTP is supported for trusted local networks but sends the device token and spool data without transport encryption.',
           caCertificate: 'TLS CA certificate (PEM, HTTPS only)', caHelp: 'Optional for HTTP. For HTTPS, use the CA certificate that issued the certificate for your FilaMan hostname.',
-          deviceCode: 'Device registration code', deviceCodeHelp: 'Create a device in FilaMan, enter its 6-character one-time code here, then authorize the registered device on the FilaScan import plugin page.', registerDevice: 'Register device',
+          deviceCode: 'Device registration code', deviceCodeHelp: 'Create a device in FilaMan and enter its 6-character one-time code. For plugin features, authorize the device on the FilaScan Import page.', registerDevice: 'Register device',
           registered: 'Registered', logoutDevice: 'Log out', logoutHelp: 'Logging out removes the stored token from FilaScan. Delete or revoke the device separately in FilaMan.', deviceLabel: 'Device',
-          enableFilaman: 'Enable FilaMan location selection after scanning', saveFilaman: 'Save FilaMan settings', testConnection: 'Test connection',
+          enableFilaman: 'Enable FilaMan integration', saveFilaman: 'Save FilaMan settings', testConnection: 'Test connection',
           filaManSpoolPageSize: 'Spools per request', filaManSpoolPageSizeHelp: 'Smaller pages reduce response size during inventory sync and spool lookup. Default: 10.',
           firmwareUpdate: 'Firmware update', firmwareDescription: 'Check for and install FilaScan releases published through GitHub.',
           checkUpdates: 'Check for updates', installUpdate: 'Install update', updateNotChecked: 'No update check has been run.', currentVersion: 'Current version',
@@ -155,12 +155,12 @@
           catalogDescription: 'Der Katalog wird direkt aus BambuStudio geladen und auf der SD-Karte zwischengespeichert.', catalogUrl: 'Katalog-JSON-URL',
           autoUpdate: 'Alle 24 Stunden automatisch aktualisieren', saveCatalog: 'Katalogeinstellungen speichern', updateNow: 'Jetzt aktualisieren',
           filamanIntegration: 'FilaMan-Integration',
-          filamanDescription: 'Wähle vor dem Hinzufügen einer neuen Spule einen regulären FilaMan-Lagerort oder verschiebe eine vorhandene Spule über ihren Standort-Button. Bambu-AMS-Standorte werden ausgeschlossen. Die Tray UID wird als external_id verwendet; die NFC Tag UID wird nie übertragen.',
+          filamanDescription: 'Im Basismodus kannst du vorhandene Spulen anzeigen und verschieben. FilaScan Import ergänzt Import, Archivierung und NFC-Sticker-Zuordnung.',
           filamanUrl: 'FilaMan-URL', httpHelp: 'HTTP wird für vertrauenswürdige lokale Netzwerke unterstützt, überträgt Geräte-Token und Spulendaten jedoch unverschlüsselt.',
           caCertificate: 'TLS-CA-Zertifikat (PEM, nur HTTPS)', caHelp: 'Für HTTP optional. Verwende für HTTPS das CA-Zertifikat, das das Zertifikat des FilaMan-Hostnamens ausgestellt hat.',
-          deviceCode: 'Geräte-Registrierungscode', deviceCodeHelp: 'Lege in FilaMan ein Gerät an, trage hier dessen sechsstelligen Einmalcode ein und autorisiere das registrierte Gerät anschließend auf der Seite des FilaScan-Import-Plugins.', registerDevice: 'Gerät registrieren',
+          deviceCode: 'Geräte-Registrierungscode', deviceCodeHelp: 'Lege in FilaMan ein Gerät an und trage dessen sechsstelligen Einmalcode ein. Für Plugin-Funktionen autorisierst du das Gerät auf der FilaScan-Import-Seite.', registerDevice: 'Gerät registrieren',
           registered: 'Registriert', logoutDevice: 'Abmelden', logoutHelp: 'Beim Abmelden wird der gespeicherte Token aus FilaScan entfernt. Lösche oder widerrufe das Gerät separat in FilaMan.', deviceLabel: 'Gerät',
-          enableFilaman: 'FilaMan-Standortauswahl nach dem Scannen aktivieren', saveFilaman: 'FilaMan-Einstellungen speichern', testConnection: 'Verbindung testen',
+          enableFilaman: 'FilaMan-Integration aktivieren', saveFilaman: 'FilaMan-Einstellungen speichern', testConnection: 'Verbindung testen',
           filaManSpoolPageSize: 'Spulen pro Abruf', filaManSpoolPageSizeHelp: 'Kleinere Seiten verkürzen die Antworten beim Bestandsabgleich und bei der Spulensuche. Standard: 10.',
           firmwareUpdate: 'Firmware-Update', firmwareDescription: 'Prüfe und installiere FilaScan-Veröffentlichungen, die über GitHub bereitgestellt werden.',
           checkUpdates: 'Nach Updates suchen', installUpdate: 'Update installieren', updateNotChecked: 'Es wurde noch nicht nach Updates gesucht.', currentVersion: 'Aktuelle Version',
@@ -342,7 +342,13 @@
         const connection = config.offline ? tr('offline', 'offline') : tr('online', 'online');
         const cache = `${config.cached_spools || 0} ${tr('spools', 'Spulen')}, ${config.cached_locations || 0} ${tr('locations cached', 'Standorte im Cache')}`;
         const pending = `${config.pending_operations || 0} ${tr('pending', 'ausstehend')}`;
-        filamanStatus.textContent = `${config.busy ? tr('Working', 'In Arbeit') : config.state} · ${connection} · ${cache} · ${pending} · ${config.enabled ? tr('location selection enabled', 'Standortauswahl aktiviert') : tr('location selection disabled', 'Standortauswahl deaktiviert')}`;
+        const modes = {
+          disabled: tr('Integration disabled', 'Integration deaktiviert'),
+          checking: tr('Checking FilaMan features', 'FilaMan-Funktionen werden geprüft'),
+          native: tr('Basic mode', 'Basismodus'),
+          plugin: 'FilaScan Import'
+        };
+        filamanStatus.textContent = `${config.busy ? tr('Working', 'In Arbeit') : config.state} · ${connection} · ${cache} · ${pending} · ${modes[config.mode] || modes.checking}`;
         filamanRegistrationForm.hidden = config.registered === true;
         filamanRegistrationStatus.hidden = config.registered !== true;
         const fallbackIdentity = config.device_id ? `${translations[currentLanguage].deviceLabel} #${config.device_id}` : translations[currentLanguage].deviceLabel;

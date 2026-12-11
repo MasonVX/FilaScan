@@ -28,7 +28,10 @@ use crate::{
     spool::{FilamentSpool, ProductReference, SpoolSource},
 };
 
+mod mode;
 mod offline;
+
+use mode::PluginFeatures;
 
 use offline::{CachedSpool, OfflineState, PendingBinding, PendingMove, PreparedQueue};
 
@@ -92,6 +95,7 @@ impl FilaManScope {
 #[derive(Clone, Debug, Default)]
 pub struct FilaManStatus {
     pub state: String,
+    pub mode: &'static str,
     pub busy: bool,
     pub registered: bool,
     pub device_id: Option<u64>,
@@ -174,6 +178,7 @@ pub struct FilaManService {
     busy: Cell<bool>,
     heartbeat_succeeded: Cell<bool>,
     heartbeat_failure_active: Cell<bool>,
+    plugin_features: Cell<Option<PluginFeatures>>,
     offline: OfflineState,
     inventory_refresh_ticks: Cell<u16>,
     sdcard_available: bool,
@@ -190,6 +195,7 @@ impl FilaManService {
             busy: Cell::new(false),
             heartbeat_succeeded: Cell::new(false),
             heartbeat_failure_active: Cell::new(false),
+            plugin_features: Cell::new(None),
             offline: OfflineState::new(),
             inventory_refresh_ticks: Cell::new(0),
             sdcard_available,
@@ -210,6 +216,7 @@ impl FilaManService {
         let offline = self.offline.status();
         FilaManStatus {
             state: self.state.borrow().clone(),
+            mode: self.integration_mode(),
             busy: self.busy.get(),
             registered: device_id.is_some(),
             device_id,
@@ -221,13 +228,33 @@ impl FilaManService {
         }
     }
 
-    pub fn import_enabled(&self) -> bool {
+    pub fn integration_enabled(&self) -> bool {
         let settings = self.settings.borrow();
         settings.enabled && !settings.device_token.is_empty()
     }
 
+    pub fn integration_mode(&self) -> &'static str {
+        if !self.integration_enabled() {
+            "disabled"
+        } else {
+            self.plugin_features.get().map_or("checking", PluginFeatures::label)
+        }
+    }
+
+    pub fn can_import(&self) -> bool {
+        self.integration_enabled() && self.plugin_features.get().is_some_and(|plugin| plugin.import)
+    }
+
+    pub fn can_archive(&self) -> bool {
+        self.integration_enabled() && self.plugin_features.get().is_some_and(|plugin| plugin.archive)
+    }
+
+    pub fn can_write_tags(&self) -> bool {
+        self.integration_enabled() && self.plugin_features.get().is_some_and(|plugin| plugin.tag_binding)
+    }
+
     pub fn is_offline(&self) -> bool {
-        self.import_enabled() && self.use_offline_inventory()
+        self.integration_enabled() && self.use_offline_inventory()
     }
 
     fn use_offline_inventory(&self) -> bool {
@@ -263,9 +290,11 @@ impl FilaManService {
             }
         }
 
-        if self.offline.has_different_inventory(self.scope().as_ref()) {
+        let scope = self.scope();
+        if self.offline.has_different_inventory(scope.as_ref()) {
             self.offline.clear_inventory();
         }
+        self.plugin_features.set(scope.as_ref().and_then(|scope| self.offline.plugin_features(scope)));
 
         if let Ok(bytes) = file_store.lock().await.read_file_bytes(QUEUE_PATH).await {
             match self.offline.load_queue(bytes) {
@@ -308,7 +337,7 @@ impl FilaManService {
                     if !service.use_offline_inventory()
                         && !service.busy.get()
                         && Instant::now() >= next_sync
-                        && service.offline.status().pending_operations > 0
+                        && service.has_syncable_offline_work()
                     {
                         service.run_online_maintenance(false).await;
                         next_sync = Instant::now() + CONNECTION_RETRY_INTERVAL;
@@ -336,8 +365,6 @@ impl FilaManService {
             self.api_post("/devices/heartbeat", &json!({ "ip_address": ip_address })),
         )
         .await;
-        self.busy.set(false);
-
         let error = match result {
             Ok(Ok(response)) if response.get("status").and_then(Value::as_str) == Some("ok") => {
                 let recovered = self.heartbeat_failure_active.replace(false);
@@ -347,7 +374,19 @@ impl FilaManService {
                 } else if recovered {
                     self.log_info(&format!("FilaMan heartbeat recovered; reporting local IP {ip_address}"));
                 }
-                self.run_online_maintenance(first_success || recovered).await;
+                let capabilities_changed = if self.integration_enabled() {
+                    match self.probe_plugin(&settings).await {
+                        Ok(changed) => changed,
+                        Err(error) => {
+                            self.log_warn(&format!("FilaMan plugin status could not be refreshed: {error}"));
+                            false
+                        }
+                    }
+                } else {
+                    false
+                };
+                self.busy.set(false);
+                self.run_online_maintenance(first_success || recovered || capabilities_changed).await;
                 return true;
             }
             Ok(Ok(_)) => "FilaMan returned an invalid heartbeat response".to_string(),
@@ -355,6 +394,7 @@ impl FilaManService {
             Err(_) => "request timed out after 20 seconds".to_string(),
         };
 
+        self.busy.set(false);
         if !self.heartbeat_failure_active.replace(true) {
             self.log_warn(&format!("FilaMan heartbeat failed: {error}"));
         }
@@ -372,6 +412,11 @@ impl FilaManService {
         {
             Timer::after(CONNECTION_POLL_INTERVAL).await;
         }
+    }
+
+    fn has_syncable_offline_work(&self) -> bool {
+        self.integration_enabled() && self.scope().zip(self.plugin_features.get())
+            .is_some_and(|(scope, plugin)| self.offline.has_syncable_work(&scope, plugin))
     }
 
     async fn run_online_maintenance(&self, force_inventory_refresh: bool) {
@@ -400,7 +445,7 @@ impl FilaManService {
             if self.scope().as_ref() != Some(&scope) {
                 return Err("FilaMan registration changed during refresh".into());
             }
-            let prepared = self.offline.prepare_inventory(scope, locations, spools)?;
+            let prepared = self.offline.prepare_inventory(scope, self.plugin_features.get(), locations, spools)?;
             let changed = prepared.changed;
             if changed && self.sdcard_available {
                 let file_store = self.framework.borrow().file_store();
@@ -433,7 +478,7 @@ impl FilaManService {
 
     async fn synchronize_offline_queue(&self) -> bool {
         let operations = self.offline.operations();
-        if operations.is_empty() || self.busy.replace(true) {
+        if !self.has_syncable_offline_work() || operations.is_empty() || self.busy.replace(true) {
             return false;
         }
 
@@ -449,12 +494,15 @@ impl FilaManService {
             let result = if let Some(existing) = &operation.existing {
                 match self.settings_for_scope(&existing.scope) {
                     Ok(settings) => self.move_spool_with_settings(&settings, existing.spool_id, operation.location_id)
-                        .await.map(|response| response.spool_id),
+                        .await,
                     Err(_) => {
                         remaining.push(operation);
                         continue;
                     }
                 }
+            } else if !self.can_import() {
+                remaining.push(operation);
+                continue;
             } else if let Some(spool) = &operation.spool {
                 self.apply_storage_online(spool, operation.location_id, &operation.location_name).await
             } else {
@@ -527,6 +575,8 @@ impl FilaManService {
         }
         if FilaManScope::from_settings(&settings) != self.scope() {
             self.offline.clear_inventory();
+            self.plugin_features.set(None);
+            self.device_name.borrow_mut().take();
             self.heartbeat_succeeded.set(false);
             self.inventory_refresh_ticks.set(INVENTORY_REFRESH_HEARTBEATS);
         }
@@ -593,32 +643,13 @@ impl FilaManService {
         let spawner = self.framework.borrow().spawner;
         if spawner
             .spawn_heap(async move {
-                let result = service.api_get("/devices/filascan/status").await;
+                let settings = service.settings();
+                let result = service.test_native_connection(&settings).await;
                 service.busy.set(false);
                 match result {
-                    Ok(response)
-                        if response.get("status").and_then(Value::as_str) == Some("ready")
-                            && response.get("location_selection").and_then(Value::as_bool) == Some(true)
-                            && response.get("location_management").and_then(Value::as_bool) == Some(true)
-                            && response.get("spool_archiving").and_then(Value::as_bool) == Some(true) =>
-                    {
-                        *service.device_name.borrow_mut() = response
-                            .get("device_name")
-                            .and_then(Value::as_str)
-                            .filter(|name| !name.trim().is_empty())
-                            .map(|name| name.trim().to_string());
+                    Ok(()) => {
                         *service.state.borrow_mut() = "Connected".to_string();
-                        service.log_info("FilaMan plugin connection test succeeded");
-                    }
-                    Ok(response) => {
-                        let status = response.get("status").and_then(Value::as_str).unwrap_or("unknown");
-                        let error = if status == "ready" {
-                            "FilaScan import plugin does not support location selection, management, and spool archiving".to_string()
-                        } else {
-                            format!("FilaScan import plugin is not ready (status: {status})")
-                        };
-                        *service.state.borrow_mut() = format!("Connection failed: {error}");
-                        service.log_warn(&format!("FilaMan connection test failed: {error}"));
+                        service.log_info("FilaMan native connection test succeeded");
                     }
                     Err(error) => {
                         *service.state.borrow_mut() = format!("Connection failed: {error}");
@@ -632,6 +663,48 @@ impl FilaManService {
             return Err("Could not start FilaMan connection test".to_string());
         }
         Ok(())
+    }
+
+    async fn test_native_connection(&self, settings: &FilaManSettings) -> Result<(), String> {
+        for path in ["/spools?page=1&page_size=1", "/locations?page=1&page_size=1"] {
+            let response = self.api_request_with_settings(settings, Method::Get, path, None, ApiAuthentication::DeviceToken).await?;
+            if !response.get("items").is_some_and(Value::is_array) {
+                return Err("FilaMan did not return a valid inventory response".into());
+            }
+        }
+        match self.probe_plugin(settings).await {
+            Ok(true) => self.inventory_refresh_ticks.set(INVENTORY_REFRESH_HEARTBEATS),
+            Ok(false) => {}
+            Err(error) => self.log_warn(&format!("FilaMan inventory is reachable; optional plugin check failed: {error}")),
+        }
+        Ok(())
+    }
+
+    async fn probe_plugin(&self, settings: &FilaManSettings) -> Result<bool, String> {
+        let response = with_timeout(HEARTBEAT_TIMEOUT, self.api_request_with_settings(
+            settings, Method::Get, "/devices/filascan/status", None, ApiAuthentication::DeviceToken,
+        )).await.map_err(|_| "FilaMan plugin status request timed out")?;
+        if FilaManScope::from_settings(settings) != self.scope() {
+            return Err("FilaMan registration changed while checking the connection".into());
+        }
+        let (plugin, name) = match response {
+            Ok(response) => (
+                PluginFeatures::from_status(&response),
+                response.get("device_name").and_then(Value::as_str).map(str::trim)
+                    .filter(|name| !name.is_empty()).map(String::from),
+            ),
+            Err(error) if mode::plugin_unavailable(&error) => (PluginFeatures::default(), None),
+            Err(error) => return Err(error),
+        };
+        *self.device_name.borrow_mut() = name;
+        let changed = self.plugin_features.replace(Some(plugin)) != Some(plugin);
+        if changed {
+            self.log_info(match plugin.label() {
+                "plugin" => "FilaMan connection supports FilaScan Import features",
+                _ => "FilaMan base mode active (native inventory and location API)",
+            });
+        }
+        Ok(changed)
     }
 
     pub fn request_registration(
@@ -682,11 +755,14 @@ impl FilaManService {
                             device_token,
                             ..registration_settings
                         };
+                        service.offline.clear_inventory();
+                        service.plugin_features.set(None);
+                        service.heartbeat_succeeded.set(false);
                         *service.settings.borrow_mut() = settings;
                         *service.device_name.borrow_mut() = None;
                         match service.persist_settings().await {
                             Ok(()) => {
-                                *service.state.borrow_mut() = "Device registered; authorize it in the FilaScan import plugin".to_string();
+                                *service.state.borrow_mut() = "Device registered".to_string();
                                 service.log_info("FilaMan device registration succeeded; device token stored on SD card");
                             }
                             Err(error) => {
@@ -711,7 +787,7 @@ impl FilaManService {
     }
 
     pub async fn prepare_spool(&self, spool: &FilamentSpool) -> Result<SpoolRegistration, String> {
-        if !self.import_enabled() {
+        if !self.integration_enabled() {
             return Err("FilaMan location-assisted import is disabled".to_string());
         }
         if let Err(error) = validate_spool(spool) {
@@ -778,10 +854,13 @@ impl FilaManService {
         location_id: u64,
         location_name: &str,
     ) -> Result<StorageOutcome, String> {
-        if !self.import_enabled() {
+        if !self.integration_enabled() {
             return Err("FilaMan location-assisted import is disabled".to_string());
         }
         if existing.is_none() {
+            if !self.can_import() {
+                return Err("Creating a spool requires FilaScan Import".into());
+            }
             let spool = spool.ok_or("No spool to import")?;
             validate_spool(spool).map_err(String::from)?;
         }
@@ -811,7 +890,7 @@ impl FilaManService {
         }
         let result = match (move_request, spool) {
             (Some((operation, settings)), _) => self.move_spool_with_settings(&settings, operation.spool_id, location_id)
-                .await.map(|response| response.spool_id),
+                .await,
             (None, Some(spool)) => self.apply_storage_online(spool, location_id, location_name).await,
             (None, None) => Err("No spool to store".into()),
         };
@@ -876,8 +955,8 @@ impl FilaManService {
     }
 
     pub async fn archive_spool(&self, spool_id: u64, scope: &FilaManScope) -> Result<ArchiveOutcome, String> {
-        if !self.import_enabled() {
-            return Err("FilaMan location-assisted import is disabled".to_string());
+        if !self.can_archive() {
+            return Err("Archiving a spool requires FilaScan Import".into());
         }
         if spool_id == 0 {
             return Err("FilaMan spool is invalid".to_string());
@@ -950,20 +1029,25 @@ impl FilaManService {
     }
 
     async fn lookup_native_spool(&self, scope: &FilaManScope, settings: &FilaManSettings, spool_id: u64, uid: &[u8; 7]) -> Result<(CachedSpool, Vec<FilaManLocation>), String> {
-        let response = self.api_post_with_settings(
-            settings,
-            "/devices/filascan/rfid-tags/resolve",
-            &json!({ "spool_id": spool_id, "chip_uid": hex::encode_upper(uid) }),
-        ).await?;
-        if response.get("status").and_then(Value::as_str) != Some("found")
-            || response.get("spool_id").and_then(Value::as_u64) != Some(spool_id)
-            || response.get("chip_uid").and_then(Value::as_str).and_then(parse_type2_uid).as_ref() != Some(uid)
-        {
-            return Err("This NFC tag is not assigned to the stated FilaMan spool".into());
+        if self.can_write_tags() {
+            let response = self.api_post_with_settings(
+                settings,
+                "/devices/filascan/rfid-tags/resolve",
+                &json!({ "spool_id": spool_id, "chip_uid": hex::encode_upper(uid) }),
+            ).await?;
+            if response.get("status").and_then(Value::as_str) != Some("found")
+                || response.get("spool_id").and_then(Value::as_u64) != Some(spool_id)
+                || response.get("chip_uid").and_then(Value::as_str).and_then(parse_type2_uid).as_ref() != Some(uid)
+            {
+                return Err("This NFC tag is not assigned to the stated FilaMan spool".into());
+            }
         }
         let path = format!("/spools/{spool_id}");
         let response = self.api_request_with_settings(settings, Method::Get, &path, None, ApiAuthentication::DeviceToken).await?;
-        let spool = cached_spool(&response).filter(|spool| spool.spool_id == spool_id && spool.tag_uids.contains(uid))
+        let spool = cached_spool(&response).filter(|spool| {
+            spool.spool_id == spool_id && spool.tag_uids.contains(uid)
+                && response.get("archived_at").is_none_or(Value::is_null)
+        })
             .ok_or("This NFC tag is not assigned to the stated FilaMan spool")?;
         self.settings_for_scope(scope)?;
         let locations = self.load_locations().await?;
@@ -1021,7 +1105,7 @@ impl FilaManService {
 
     async fn synchronize_tag_bindings(&self) -> bool {
         let bindings = self.offline.bindings();
-        if bindings.is_empty() || self.busy.replace(true) {
+        if bindings.is_empty() || !self.can_write_tags() || self.busy.replace(true) {
             return false;
         }
         let scope = self.scope();
@@ -1044,6 +1128,9 @@ impl FilaManService {
     }
 
     async fn request_tag_binding(&self, binding: &PendingBinding, bind: bool) -> Result<(), String> {
+        if !self.can_write_tags() {
+            return Err("Writing and assigning stickers requires a compatible FilaScan Import plugin".into());
+        }
         let settings = self.settings_for_scope(&binding.scope)?;
         let uid = hex::encode_upper(binding.uid);
         let path = if bind { "/devices/filascan/rfid-tags/bind" } else { "/devices/filascan/rfid-tags/check" };
@@ -1200,6 +1287,9 @@ impl FilaManService {
     }
 
     async fn import_spool_inner(&self, spool: &FilamentSpool, location_id: u64) -> Result<ImportResponse, String> {
+        if !self.can_import() {
+            return Err("Creating a spool requires FilaScan Import".into());
+        }
         let (spool_type, payload) = import_payload(spool, location_id)?;
         let response = self
             .api_post(&format!("/devices/filascan/import-spool?type={spool_type}"), &payload)
@@ -1215,23 +1305,59 @@ impl FilaManService {
         Ok(result)
     }
 
-    async fn move_spool_inner(&self, spool_id: u64, location_id: u64) -> Result<MoveResponse, String> {
+    async fn move_spool_inner(&self, spool_id: u64, location_id: u64) -> Result<u64, String> {
         let settings = self.settings();
         self.move_spool_with_settings(&settings, spool_id, location_id).await
     }
 
-    async fn move_spool_with_settings(&self, settings: &FilaManSettings, spool_id: u64, location_id: u64) -> Result<MoveResponse, String> {
-        let response = self
-            .api_post_with_settings(settings,
+    async fn move_spool_with_settings(&self, settings: &FilaManSettings, spool_id: u64, location_id: u64) -> Result<u64, String> {
+        let scope = FilaManScope::from_settings(settings).filter(|scope| self.scope().as_ref() == Some(scope))
+            .ok_or("FilaMan registration changed")?;
+        let plugin = self.plugin_features.get().ok_or("FilaMan capabilities have not been checked yet")?;
+        if plugin.move_location {
+            let response = self.api_post_with_settings(
+                settings,
                 &format!("/devices/filascan/spools/{spool_id}/location"),
                 &json!({ "location_id": location_id }),
-            )
-            .await?;
-        let result: MoveResponse = serde_json::from_value(response).map_err(|error| format!("invalid FilaMan plugin move response: {error}"))?;
-        if result.status != "moved" || result.spool_id != spool_id || result.location_id != location_id {
-            return Err("FilaMan plugin move response does not match the request".to_string());
+            ).await?;
+            let result: MoveResponse = serde_json::from_value(response)
+                .map_err(|error| format!("invalid FilaMan plugin move response: {error}"))?;
+            if result.status != "moved" || result.spool_id != spool_id || result.location_id != location_id {
+                return Err("FilaMan plugin move response does not match the request".into());
+            }
+        } else {
+            self.move_spool_natively(settings, spool_id, location_id).await?;
         }
-        Ok(result)
+        self.offline.update_location(&scope, spool_id, location_id);
+        Ok(spool_id)
+    }
+
+    async fn move_spool_natively(&self, settings: &FilaManSettings, spool_id: u64, location_id: u64) -> Result<(), String> {
+        // Recheck the target after an interrupted request and before replaying a cached move.
+        let spool = self.api_request_with_settings(
+            settings, Method::Get, &format!("/spools/{spool_id}"), None, ApiAuthentication::DeviceToken,
+        ).await?;
+        if spool.get("id").and_then(Value::as_u64) != Some(spool_id)
+            || spool.get("archived_at").is_some_and(|value| !value.is_null())
+        {
+            return Err("FilaMan returned no active spool for this move".into());
+        }
+        if spool.get("location_id").and_then(Value::as_u64) == Some(location_id) {
+            return Ok(());
+        }
+        let location = self.api_request_with_settings(
+            settings, Method::Get, &format!("/locations/{location_id}"), None, ApiAuthentication::DeviceToken,
+        ).await?;
+        if location.get("id").and_then(Value::as_u64) != Some(location_id) || is_ineligible_location(&location) {
+            return Err("FilaMan location is not a regular storage location".into());
+        }
+        let response = self.api_post_with_settings(
+            settings, "/devices/scale/locate", &mode::native_move_body(spool_id, location_id),
+        ).await?;
+        if !mode::native_move_confirmed(&response, spool_id, location_id) {
+            return Err("FilaMan native move response does not match the request".into());
+        }
+        Ok(())
     }
 
     async fn archive_spool_inner(&self, settings: &FilaManSettings, spool_id: u64) -> Result<ArchiveResponse, String> {

@@ -113,16 +113,17 @@ pub fn init_app(
                 if let Some(window) = weak_ui.upgrade() {
                     let state = window.global::<ReaderState>();
                     state.set_filaman_offline(service.is_offline());
-                    state.set_can_choose_tag_spool(service.import_enabled() && !service.is_offline() && state.get_reader_available());
+                    state.set_can_choose_tag_spool(service.can_write_tags() && !service.is_offline() && state.get_reader_available());
+                    state.set_can_archive_spool(service.can_archive());
                     if let Some(controller) = weak_controller.upgrade() {
                         let mut controller = controller.borrow_mut();
                         let scope_is_current = controller.inventory_scope.is_some()
-                            && controller.inventory_scope == service.scope() && service.import_enabled();
+                            && controller.inventory_scope == service.scope() && service.integration_enabled();
                         if controller.inventory_scope.is_some() && !scope_is_current {
                             controller.reset_filaman_context();
                         }
                         state.set_can_write_spool(scope_is_current && controller.registered_spool_id.is_some()
-                            && !controller.offline_pending && !service.is_offline());
+                            && !controller.offline_pending && !service.is_offline() && service.can_write_tags());
                     }
                 }
             },
@@ -290,7 +291,7 @@ impl ReaderController {
 
     fn start_filaman_preparation(&mut self, spool: FilamentSpool) {
         self.reset_filaman_context();
-        let Some(scope) = self.filaman.scope().filter(|_| self.filaman.import_enabled()) else {
+        let Some(scope) = self.filaman.scope().filter(|_| self.filaman.integration_enabled()) else {
             return;
         };
 
@@ -345,6 +346,14 @@ impl ReaderController {
                 offline,
                 inventory_known,
             }) => {
+                if !self.filaman.can_import() {
+                    state.set_status_text(if offline && !inventory_known {
+                        self.t("Offline inventory is not available yet", "Offline-Inventar ist noch nicht verfügbar")
+                    } else {
+                        self.t("Spool not in FilaMan. Import requires the plugin.", "Spule fehlt in FilaMan. Import benötigt das Plugin.")
+                    }.into());
+                    return;
+                }
                 self.offline_pending = false;
                 state.set_offline_pending(false);
                 self.pending_spool = Some(spool);
@@ -401,7 +410,7 @@ impl ReaderController {
                 state.set_current_location_label(
                     format!("{}: {}", self.t("Pending synchronization", "Synchronisierung ausstehend"), location_name).into(),
                 );
-                state.set_has_location_action(true);
+                state.set_has_location_action(self.filaman.can_import());
                 self.close_location_selection();
                 state.set_status_text(
                     self.t(
@@ -451,7 +460,7 @@ impl ReaderController {
         let state = window.global::<ReaderState>();
         state.set_offline_pending(self.offline_pending);
         state.set_has_location_action(true);
-        state.set_can_write_spool(!offline && !self.offline_pending);
+        state.set_can_write_spool(self.filaman.can_write_tags() && !offline && !self.offline_pending);
         let location_label = if self.offline_pending {
             self.t("Pending synchronization", "Synchronisierung ausstehend")
         } else {
@@ -460,7 +469,13 @@ impl ReaderController {
         state.set_current_location_label(format!("{location_label}: {}",
             location_name.as_deref().unwrap_or(self.t("Not assigned", "Nicht zugewiesen"))).into());
         self.close_location_selection();
-        let label = if offline { self.t("Offline inventory", "Offline-Inventar") } else { "FilaMan" };
+        let label = if offline {
+            self.t("Offline inventory", "Offline-Inventar")
+        } else if self.filaman.integration_mode() == "native" {
+            self.t("FilaMan basic", "FilaMan Basis")
+        } else {
+            "FilaMan"
+        };
         state.set_status_text(format!("{label} · {} #{spool_id}", self.t("Spool", "Spule")).into());
     }
 
@@ -491,7 +506,7 @@ impl ReaderController {
     fn select_location(&mut self, location_id: i32) {
         let window = self.ui.unwrap();
         let state = window.global::<ReaderState>();
-        if state.get_filaman_busy() || location_id <= 0 || !self.filaman.import_enabled()
+        if state.get_filaman_busy() || location_id <= 0 || !self.filaman.integration_enabled()
             || self.inventory_scope.is_none() || self.inventory_scope != self.filaman.scope() {
             return;
         }
@@ -565,7 +580,7 @@ impl ReaderController {
                 self.armed_for_location |= self.registered_spool_id.is_none();
                 self.registered_spool_id = Some(spool_id);
                 self.inventory_scope = scope;
-                state.set_can_write_spool(!self.filaman.is_offline());
+                state.set_can_write_spool(self.filaman.can_write_tags() && !self.filaman.is_offline());
                 self.current_location_id = Some(location_id);
                 self.update_location_choices();
                 state.set_current_location_label(
@@ -624,7 +639,7 @@ impl ReaderController {
     fn archive_spool(&mut self) {
         let window = self.ui.unwrap();
         let state = window.global::<ReaderState>();
-        if state.get_filaman_busy() {
+        if state.get_filaman_busy() || !self.filaman.can_archive() {
             return;
         }
         let Some((spool_id, scope)) = self.registered_spool_id.zip(self.inventory_scope.clone()) else {

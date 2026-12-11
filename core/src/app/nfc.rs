@@ -91,7 +91,7 @@ impl ReaderController {
         if state.get_tag_busy() || state.get_tag_dialog() || state.get_filaman_busy() {
             return;
         }
-        let Some(scope) = self.filaman.scope().filter(|_| self.filaman.import_enabled() && !self.filaman.is_offline()) else {
+        let Some(scope) = self.filaman.scope().filter(|_| self.filaman.can_write_tags() && !self.filaman.is_offline()) else {
             self.show_status(self.t("Connect to FilaMan to select a spool", "Zum Auswählen mit FilaMan verbinden"));
             return;
         };
@@ -152,7 +152,7 @@ impl ReaderController {
         let window = self.ui.unwrap();
         let state = window.global::<ReaderState>();
         if state.get_filaman_busy() || state.get_tag_busy() || self.filaman.is_offline()
-            || !self.filaman.import_enabled() || self.filaman.scope().as_ref() != Some(&scope)
+            || !self.filaman.can_write_tags() || self.filaman.scope().as_ref() != Some(&scope)
         {
             return;
         }
@@ -275,7 +275,7 @@ impl ReaderController {
         }
         let Some(session) = self.nfc_session.as_mut() else { return };
         if session.candidate.as_ref().is_none_or(|current| current.uid != sticker.uid || current.original != sticker.original)
-            || self.filaman.scope().as_ref() != Some(&session.scope)
+            || self.filaman.scope().as_ref() != Some(&session.scope) || !self.filaman.can_write_tags()
         {
             self.show_tag_error(self.t("Sticker or FilaMan registration changed. Scan again.", "Sticker oder FilaMan-Registrierung gewechselt. Erneut scannen."));
             return;
@@ -405,7 +405,7 @@ impl ReaderController {
         self.show_native_details(spool_id, &uid_text);
         let window = self.ui.unwrap();
         let state = window.global::<ReaderState>();
-        let Some(scope) = self.filaman.scope().filter(|_| self.filaman.import_enabled()) else {
+        let Some(scope) = self.filaman.scope().filter(|_| self.filaman.integration_enabled()) else {
             state.set_status_text(self.t("Connect to FilaMan to verify the spool assignment", "Zum Prüfen der Spulenzuordnung mit FilaMan verbinden").into());
             return;
         };

@@ -1,0 +1,84 @@
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
+pub(super) struct PluginFeatures {
+    pub import: bool,
+    pub move_location: bool,
+    pub archive: bool,
+    pub tag_binding: bool,
+}
+
+impl PluginFeatures {
+    pub fn from_status(response: &Value) -> Self {
+        if response.get("status").and_then(Value::as_str) != Some("ready") {
+            return Self::default();
+        }
+        let advertised = |feature| response.get(feature).and_then(Value::as_bool) == Some(true);
+        Self {
+            import: advertised("location_selection"),
+            move_location: advertised("location_management"),
+            archive: advertised("spool_archiving"),
+            tag_binding: advertised("native_rfid_tag_binding"),
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        if self == Self::default() { "native" } else { "plugin" }
+    }
+}
+
+pub(super) fn plugin_unavailable(error: &str) -> bool {
+    matches!(error, "FilaMan returned HTTP 404" | "FilaMan returned HTTP 403")
+}
+
+pub(super) fn native_move_body(spool_id: u64, location_id: u64) -> Value {
+    json!({ "spool_id": spool_id, "location_id": location_id })
+}
+
+pub(super) fn native_move_confirmed(response: &Value, spool_id: u64, location_id: u64) -> bool {
+    response.get("success").and_then(Value::as_bool) == Some(true)
+        && response.get("spool_id").and_then(Value::as_u64) == Some(spool_id)
+        && response.get("location_id").and_then(Value::as_u64) == Some(location_id)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn distinguishes_native_legacy_plugin_and_nfc_plugin() {
+        assert_eq!(PluginFeatures::default().label(), "native");
+        let mut status = json!({
+            "status": "ready", "location_selection": true,
+            "location_management": true, "spool_archiving": true,
+        });
+        let legacy = PluginFeatures::from_status(&status);
+        assert!(legacy.import && legacy.move_location && legacy.archive);
+        assert!(!legacy.tag_binding);
+        status["native_rfid_tag_binding"] = json!(true);
+        assert!(PluginFeatures::from_status(&status).tag_binding);
+        status["status"] = json!("disabled");
+        assert_eq!(PluginFeatures::from_status(&status), PluginFeatures::default());
+    }
+
+    #[test]
+    fn connection_failure_does_not_switch_move_routes() {
+        assert!(plugin_unavailable("FilaMan returned HTTP 404"));
+        assert!(plugin_unavailable("FilaMan returned HTTP 403"));
+        assert!(!plugin_unavailable("FilaMan returned HTTP 401"));
+        assert!(!plugin_unavailable("FilaMan returned HTTP 503"));
+        assert!(!plugin_unavailable("HTTP response failed: timeout"));
+    }
+
+    #[test]
+    fn native_moves_send_only_ids_and_require_a_matching_confirmation() {
+        let request = native_move_body(7, 42);
+        assert_eq!(request, json!({ "spool_id": 7, "location_id": 42 }));
+        let response = json!({ "success": true, "spool_id": 7, "location_id": 42 });
+        assert!(native_move_confirmed(&response, 7, 42));
+        assert!(!native_move_confirmed(&response, 8, 42));
+        assert!(!native_move_confirmed(&response, 7, 43));
+        assert!(!native_move_confirmed(&request, 7, 42));
+    }
+}

@@ -352,14 +352,15 @@ component LocationSelectionView inherits Rectangle {
             }
         }
 
-        if ReaderState.moving-existing-spool && !ReaderState.offline-pending: HorizontalLayout {
+        if ReaderState.moving-existing-spool && !ReaderState.offline-pending
+                && (ReaderState.can-archive-spool || (ReaderState.can-write-spool && !ReaderState.filaman-offline)): HorizontalLayout {
             spacing: 6px;
             if ReaderState.can-write-spool && !ReaderState.filaman-offline && !ReaderState.confirming-archive: ActionButton {
                 label: ReaderState.german ? "NFC schreiben" : "Write NFC";
                 enabled: !ReaderState.filaman-busy;
                 clicked => { ReaderState.begin-tag-write(); }
             }
-            ActionButton {
+            if ReaderState.can-archive-spool: ActionButton {
                 label: ReaderState.filaman-busy
                     ? (ReaderState.german ? "Bitte warten…" : "Please wait…")
                     : ReaderState.confirming-archive

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add a native FilaMan mode for finding and moving existing spools without the import plugin.
+
 - Resolve FilaMan inventory actions by spool ID while keeping existing Bambu and
   OpenPrintTag external IDs.
 - Write, verify and assign NTAG213/215/216 NFC stickers to existing FilaMan spools.

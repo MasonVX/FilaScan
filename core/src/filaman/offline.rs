@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::spool::FilamentSpool;
 
-use super::{FilaManLocation, FilaManScope, SpoolRegistration, canonical_external_id};
+use super::{FilaManLocation, FilaManScope, PluginFeatures, SpoolRegistration, canonical_external_id};
 
 pub(super) const SCHEMA_VERSION: u8 = 1;
 
@@ -26,6 +26,8 @@ struct InventorySnapshot {
     schema: u8,
     #[serde(default)]
     scope: Option<FilaManScope>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    plugin: Option<PluginFeatures>,
     locations: Vec<FilaManLocation>,
     spools: Vec<CachedSpool>,
 }
@@ -220,7 +222,27 @@ impl OfflineState {
         }
     }
 
-    pub fn prepare_inventory(&self, scope: FilaManScope, mut locations: Vec<FilaManLocation>, mut spools: Vec<CachedSpool>) -> Result<PreparedInventory, String> {
+    pub fn plugin_features(&self, scope: &FilaManScope) -> Option<PluginFeatures> {
+        self.inventory.borrow().as_ref()
+            .filter(|snapshot| snapshot.scope.as_ref() == Some(scope))
+            .and_then(|snapshot| snapshot.plugin)
+    }
+
+    pub fn update_location(&self, scope: &FilaManScope, spool_id: u64, location_id: u64) {
+        let mut inventory = self.inventory.borrow_mut();
+        let Some(snapshot) = inventory.as_mut().filter(|snapshot| snapshot.scope.as_ref() == Some(scope)) else {
+            return;
+        };
+        let Some(spool) = snapshot.spools.iter_mut().find(|spool| spool.spool_id == spool_id) else {
+            return;
+        };
+        spool.location_id = Some(location_id);
+        if let Some(entry) = self.inventory_index.borrow_mut().get_mut(&spool.external_id).filter(|entry| entry.spool_id == spool_id) {
+            entry.location_id = Some(location_id);
+        }
+    }
+
+    pub fn prepare_inventory(&self, scope: FilaManScope, plugin: Option<PluginFeatures>, mut locations: Vec<FilaManLocation>, mut spools: Vec<CachedSpool>) -> Result<PreparedInventory, String> {
         locations.sort_by_key(|location| location.id);
         locations.dedup_by_key(|location| location.id);
         spools.sort_by_key(|spool| spool.spool_id);
@@ -228,6 +250,7 @@ impl OfflineState {
         let snapshot = InventorySnapshot {
             schema: SCHEMA_VERSION,
             scope: Some(scope),
+            plugin,
             locations,
             spools,
         };
@@ -250,6 +273,14 @@ impl OfflineState {
         *self.inventory_index.borrow_mut() = index;
         *self.inventory.borrow_mut() = Some(prepared.snapshot);
         *self.inventory_serialized.borrow_mut() = prepared.serialized;
+    }
+
+    pub fn has_syncable_work(&self, scope: &FilaManScope, plugin: PluginFeatures) -> bool {
+        let queue = self.queue.borrow();
+        queue.operations.iter().any(|operation| match operation.existing.as_ref() {
+            Some(existing) => &existing.scope == scope,
+            None => plugin.import,
+        }) || (plugin.tag_binding && queue.bindings.iter().any(|binding| &binding.scope == scope))
     }
 
     pub fn operations(&self) -> Vec<PendingStorage> {
