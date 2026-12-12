@@ -100,6 +100,50 @@ fn displays_spool_details_and_completes_an_interrupted_nfc_write() {
     assert!(state.get_drying_parameters().contains("55 °C"));
     assert!(state.get_identifier_parameters().contains("Tag UID"));
 
+    let tap = |x, y| act(Action::Tap { x, y });
+    let pixels = || {
+        let mut frame = SharedPixelBuffer::<Rgb8Pixel>::new(WIDTH, HEIGHT);
+        platform::update_timers_and_animations();
+        view.window().request_redraw();
+        display.draw_if_needed(|renderer| {
+            renderer.render(frame.make_mut_slice(), WIDTH as usize);
+        });
+        frame
+    };
+    // Two visibly distinct colors exercise both halves of the full-screen preview.
+    let mut sample = fixtures::spool_data(Spool::Bambu);
+    sample.colors = vec![[255, 170, 0, 255], [0, 85, 255, 255]];
+    spool_view::render(&state, &sample, true);
+    assert_eq!(state.get_secondary_color_code(), "#0055FFFF");
+    let details = pixels();
+    tap(70., 190.);
+    let preview = pixels();
+    let row = &preview.as_bytes()[150 * WIDTH as usize * 3..];
+    assert_eq!(&row[300..303], &[255, 170, 0]);
+    assert_eq!(&row[1080..1083], &[0, 85, 255]);
+    open_menu();
+    close_menu();
+    assert_eq!(pixels().as_bytes(), preview.as_bytes());
+    tap(200., 260.);
+    assert!(!state.get_choosing_location());
+    assert_eq!(pixels().as_bytes(), details.as_bytes());
+
+    tap(440., 262.);
+    assert!(!state.get_tag_dialog());
+    tap(110., 265.); // Tap outside the actions without activating the location underneath.
+    assert!(!state.get_choosing_location());
+    tap(440., 262.);
+    tap(350., 206.);
+    assert!(state.get_tag_dialog());
+    assert!(state.get_tag_target().contains("#42"));
+    assert!(!state.get_tag_can_confirm());
+    state.invoke_cancel_tag_write();
+    sample.colors.clear();
+    spool_view::render(&state, &sample, true);
+    assert!(state.get_color_code().is_empty());
+    assert!(!state.get_has_secondary_color());
+    assert!(state.get_secondary_color_code().is_empty());
+
     act(Action::Tag {
         value: Tag::Prusament,
     });

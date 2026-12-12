@@ -1,11 +1,28 @@
 import { ReaderState } from "app.slint";
 import { ActionButton, OfflineBadge, Theme } from "components.slint";
 
+component Swatch inherits Rectangle {
+    background: Theme.canvas;
+    clip: true;
+    HorizontalLayout {
+        Rectangle { background: ReaderState.primary-color; }
+        if ReaderState.has-secondary-color: Rectangle { background: ReaderState.secondary-color; }
+    }
+}
+
 export component SpoolView inherits Rectangle {
     background: Theme.canvas;
 
     private property <bool> show-write: ReaderState.can-write-spool && ReaderState.can-choose-tag-spool
         && !ReaderState.filaman-offline && !ReaderState.offline-pending;
+    private property <bool> more-open;
+    private property <bool> preview-open;
+    private property <string> identifiers: ReaderState.identifier-parameters;
+    changed identifiers => {
+        root.more-open = false;
+        root.preview-open = false;
+    }
+    changed show-write => { root.more-open = false; }
     private property <bool> long-name: ReaderState.material-name.character-count > 32;
 
     // The bitmap font compiler collects literals from Slint. These symbols
@@ -81,44 +98,33 @@ export component SpoolView inherits Rectangle {
                     }
                 }
 
-                Rectangle {
-                    height: 30px;
-                    background: Theme.panel;
-                    border-width: 1px;
-                    border-color: Theme.line;
-                    border-radius: 6px;
-
-                    HorizontalLayout {
-                        padding-left: 6px;
-                        padding-right: 6px;
-                        padding-top: 5px;
-                        padding-bottom: 5px;
-                        spacing: 4px;
-
-                        Rectangle {
-                            width: 19px;
-                            height: 19px;
-                            border-radius: 4px;
-                            border-width: 1px;
-                            border-color: Theme.muted;
-                            background: ReaderState.primary-color;
-                        }
-                        if ReaderState.has-secondary-color: Rectangle {
-                            width: 19px;
-                            height: 19px;
-                            border-radius: 4px;
-                            border-width: 1px;
-                            border-color: Theme.muted;
-                            background: ReaderState.secondary-color;
-                        }
+                if ReaderState.color-code != "": Swatch {
+                    height: 44px;
+                    border-radius: 7px;
+                    Rectangle {
+                        border-width: 1px;
+                        border-color: Theme.muted;
+                        border-radius: 7px;
+                    }
+                    Rectangle {
+                        x: (parent.width - self.width) / 2;
+                        y: (parent.height - self.height) / 2;
+                        width: 106px;
+                        height: 22px;
+                        background: #0009;
+                        border-radius: 5px;
                         Text {
-                            horizontal-stretch: 1;
+                            text: ReaderState.color-code + "  ↗";
+                            color: white;
+                            horizontal-alignment: center;
                             vertical-alignment: center;
-                            color: Theme.ink;
-                            font-size: 13px;
-                            text: ReaderState.color-code;
-                            overflow: elide;
+                            font-size: 14px;
                         }
+                    }
+                    TouchArea {
+                        accessible-role: button;
+                        accessible-label: ReaderState.german ? "Farbe anzeigen" : "Show color";
+                        clicked => { root.preview-open = true; }
                     }
                 }
             }
@@ -214,11 +220,12 @@ export component SpoolView inherits Rectangle {
                 clicked => { ReaderState.manage-location(); }
             }
             if root.show-write: ActionButton {
-                width: 142px;
-                label: ReaderState.german ? "NFC schreiben" : "Write NFC";
-                primary: true;
+                width: 56px;
+                label: "• • •";
+                accessible-role: button;
+                accessible-label: ReaderState.german ? "Weitere Aktionen" : "More actions";
                 enabled: !ReaderState.filaman-busy;
-                clicked => { ReaderState.begin-tag-write(); }
+                clicked => { root.more-open = true; }
             }
         }
 
@@ -235,5 +242,60 @@ export component SpoolView inherits Rectangle {
                 text: ReaderState.reading ? (ReaderState.german ? "Tag wird gelesen…" : "Reading tag…") : ReaderState.status-text;
             }
         }
+    }
+
+    if root.more-open && root.show-write: Rectangle {
+        background: #0006;
+        TouchArea { clicked => { root.more-open = false; } }
+        Rectangle {
+            x: parent.width - self.width - 12px;
+            y: parent.height - self.height - 84px;
+            width: 210px;
+            height: actions.preferred-height;
+            background: Theme.canvas;
+            border-width: 1px;
+            border-color: Theme.line;
+            border-radius: 12px;
+            actions := VerticalLayout {
+                padding: 6px;
+                spacing: 4px;
+                if ReaderState.color-code != "": ActionButton {
+                    label: ReaderState.german ? "Farbe anzeigen" : "Show color";
+                    clicked => {
+                        root.more-open = false;
+                        root.preview-open = true;
+                    }
+                }
+                ActionButton {
+                    label: ReaderState.german ? "Sticker hinzufügen" : "Add sticker";
+                    enabled: !ReaderState.filaman-busy;
+                    clicked => {
+                        root.more-open = false;
+                        ReaderState.begin-tag-write();
+                    }
+                }
+            }
+        }
+    }
+
+    if root.preview-open && ReaderState.color-code != "": Swatch {
+        Rectangle {
+            x: (parent.width - self.width) / 2;
+            y: parent.height - self.height - 20px;
+            width: hint.preferred-width + 28px;
+            height: 36px;
+            border-radius: 18px;
+            background: #101923dd;
+            hint := Text {
+                text: ReaderState.color-code
+                    + (ReaderState.has-secondary-color ? "  /  " + ReaderState.secondary-color-code : "")
+                    + (ReaderState.german ? "   ·   Tippen zum Schließen" : "   ·   Tap to close");
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                color: Theme.ink;
+                font-size: Theme.caption;
+            }
+        }
+        TouchArea { clicked => { root.preview-open = false; } }
     }
 }

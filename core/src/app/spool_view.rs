@@ -8,14 +8,16 @@ use crate::spool::{FilamentSpool, ProductReference, SpoolSource};
 pub fn render(state: &ReaderState, spool: &FilamentSpool, german: bool) {
     state.set_material_name(spool.display_name().into());
     state.set_material_detail(format!("{} · {}", spool.material_type, spool.source_detail).into());
-    state.set_color_code(format!("#{}", hex::encode_upper(spool.primary_color())).into());
+    let color_code = |color: &[u8; 4]| format!("#{}", hex::encode_upper(color));
+    state.set_color_code(spool.colors.first().map(color_code).unwrap_or_default().into());
+    state.set_secondary_color_code(spool.colors.get(1).map(color_code).unwrap_or_default().into());
     let bambu_color_code = match &spool.product_reference {
         ProductReference::Bambu { color_code, .. } => color_code.as_str(),
         ProductReference::OpenPrintTag { .. } => "",
     };
     state.set_bambu_color_code(bambu_color_code.into());
     state.set_show_bambu_color_code(spool.source == SpoolSource::BambuLab && !bambu_color_code.is_empty());
-    let color_name = if spool.color_name.is_empty() {
+    let color_name = if spool.color_name.is_empty() && !spool.colors.is_empty() {
         approximate_color_name(spool.primary_color(), german)
     } else {
         spool.color_name.clone()
