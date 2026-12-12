@@ -34,7 +34,14 @@ fn displays_spool_details_and_completes_an_interrupted_nfc_write() {
         assert_eq!(state.get_can_archive_spool(), mode == Mode::Legacy);
         assert!(state.get_reader_available());
     }
+    // The connection stays in place on the detail page. Only the left side goes back.
     act(Action::Tap { x: 410., y: 26. });
+    assert!(state.get_status_visible());
+    act(Action::Tap { x: 20., y: 28. });
+    assert!(!state.get_status_visible());
+    act(Action::Tap { x: 337., y: 42. });
+    assert!(state.get_status_visible());
+    act(Action::Tap { x: 125., y: 19. });
     assert!(!state.get_status_visible());
     act(Action::Tap { x: 220., y: 260. });
     assert!(!state.get_spool_picker());

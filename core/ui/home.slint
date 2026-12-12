@@ -4,10 +4,7 @@ import { Theme, ActionButton, DeviceBar, ConnectionText } from "components.slint
 export component IdleView inherits Rectangle {
     background: Theme.canvas;
     VerticalLayout {
-        DeviceBar {
-            action: "Status";
-            clicked => { ReaderState.status-visible = true; }
-        }
+        DeviceBar { }
         VerticalLayout {
             padding-left: Theme.margin;
             padding-right: Theme.margin;
