@@ -38,11 +38,20 @@
     *, *::before, *::after { box-sizing: border-box; }
     [hidden] { display: none !important; }
     body { margin: 0; background: var(--canvas); color: var(--ink); }
-    main { max-width: 1620px; margin: auto; padding: clamp(12px, 2.4vw, 32px); }
-    header, .card-header, .notice { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
-    header { margin-bottom: 16px; }
-    h1 { font-size: clamp(1.35rem, 3vw, 2.05rem); line-height: 1.15; letter-spacing: -.035em; margin: 0; }
-    .brand { display: block; color: var(--accent); font-size: .73rem; font-weight: 750; letter-spacing: .12em; text-transform: uppercase; margin-bottom: 4px; }
+    main {
+      --columns: 1;
+      --card-width: 498px;
+      --gap: 10px;
+      --gutter: 12px;
+      max-width: calc(var(--columns) * (var(--card-width) + var(--gap)) - var(--gap) + 2 * var(--gutter));
+      margin: auto;
+      padding: var(--gutter);
+    }
+    header, .card-header { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+    header { margin-bottom: 8px; }
+    h1 { font-size: clamp(1.35rem, 2.5vw, 1.65rem); line-height: 1.15; letter-spacing: -.035em; margin: 0; }
+    .brand { display: block; color: var(--accent); font-size: .73rem; font-weight: 750; letter-spacing: .12em; text-transform: uppercase; margin-bottom: 2px; }
+    #refresh { flex: none; font-size: .85rem; }
     h2 { font-size: 1rem; line-height: 1.2; margin: 0; }
     button, select {
       color: inherit;
@@ -50,35 +59,36 @@
       background: var(--control);
       border: 1px solid var(--line);
       border-radius: 7px;
-      min-height: 34px;
-      padding: 5px 10px;
+      min-height: 32px;
+      padding: 3px 8px;
     }
     button { cursor: pointer; font-weight: 620; }
     button:hover:not(:disabled), select:hover:not(:disabled) { border-color: var(--accent); }
     button:disabled, select:disabled { opacity: .58; cursor: default; }
     :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
-    .toolbar { padding: 13px; border: 1px solid var(--line); background: var(--surface); border-radius: 12px; margin-bottom: 16px; }
+    .toolbar { padding: 8px; border: 1px solid var(--line); background: var(--surface); border-radius: 10px; margin-bottom: 8px; }
     fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
-    legend { margin-bottom: 7px; padding: 0; color: var(--muted); font-size: .78rem; font-weight: 650; }
-    .choices { display: flex; flex-wrap: wrap; gap: 6px; }
-    .choices button { font-size: .85rem; }
+    legend { margin-bottom: 4px; padding: 0; color: var(--muted); font-size: .77rem; font-weight: 650; }
+    .choices { display: flex; flex-wrap: wrap; gap: 4px; }
+    .choices button { font-size: .82rem; }
     .choices [aria-pressed="true"] { background: var(--selected); color: var(--accent); border-color: var(--accent); }
-    .choices [aria-pressed="true"]::before { content: "✓"; margin-inline-end: 6px; }
-    .scenarios { border-top: 1px solid var(--line); margin-top: 13px; padding-top: 12px; }
-    .scenarios legend { float: left; width: 100%; }
-    .controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 148px), max-content)); gap: 8px; align-items: end; clear: both; }
-    label { display: grid; gap: 4px; color: var(--muted); font-size: .78rem; font-weight: 600; min-width: 0; }
-    select, #reset { font-size: .88rem; color: var(--ink); }
+    .choices [aria-pressed="true"]::before { content: "✓"; margin-inline-end: 4px; }
+    .scenarios { margin-top: 8px; }
+    .controls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; align-items: end; }
+    label { display: grid; gap: 2px; color: var(--muted); font-size: .74rem; font-weight: 600; min-width: 0; }
+    select, #reset { font-size: .84rem; color: var(--ink); }
     select { width: 100%; }
-    .notice { margin: 10px 0 0; min-height: 20px; color: var(--muted); font-size: .8rem; }
+    .notice { margin: 4px 0 0; min-height: 16px; color: var(--muted); font-size: .75rem; }
     .displays {
       display: grid;
-      gap: 12px;
-      grid-template-columns: repeat(auto-fit, minmax(min(100%, 350px), 1fr));
+      gap: var(--gap);
+      grid-template-columns: repeat(var(--columns), minmax(0, var(--card-width)));
       align-items: start;
+      justify-content: center;
     }
-    .card { min-width: 0; padding: 12px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; }
-    .card-header { margin-bottom: 9px; }
+    .displays[data-count="1"] { grid-template-columns: minmax(0, var(--card-width)); }
+    .card { min-width: 0; padding: 8px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; }
+    .card-header { margin-bottom: 4px; }
     .card-header a { color: var(--muted); white-space: nowrap; text-decoration: none; font-size: .78rem; font-variant-numeric: tabular-nums; }
     .card-header a:hover { color: var(--accent); text-decoration: underline; }
     .display {
@@ -96,15 +106,31 @@
     .display img { display: block; width: 100%; height: auto; cursor: crosshair; touch-action: manipulation; }
     .display img[aria-disabled="true"] { cursor: wait; }
     .placeholder { margin: 12px; text-align: center; font-size: .85rem; }
-    .details { min-height: 1.45em; margin: 8px 0 0; color: var(--muted); font-size: .79rem; }
+    .details { min-height: 1.45em; margin: 4px 0 0; color: var(--muted); font-size: .76rem; }
     .details[data-error] { color: var(--warning); }
     .empty { margin: 24px 0; text-align: center; color: var(--muted); }
-    @media (max-width: 520px) {
-      #refresh { font-size: .82rem; }
-      .controls { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    @media (min-width: 880px) {
+      main { --columns: 2; }
+      .heading { display: flex; align-items: baseline; gap: 10px; }
+      .brand { margin: 0; }
+      button, select { min-height: 28px; }
+      .toolbar { display: grid; grid-template-columns: minmax(0, 45%) minmax(0, 1fr); gap: 10px; }
+      .choices { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+      .choices button { padding-inline: 3px; }
+      .scenarios { margin-top: 0; padding-left: 9px; border-left: 1px solid var(--line); }
+      .scenarios legend { float: left; width: 100%; }
+      .controls { grid-template-columns: repeat(3, minmax(0, 1fr)) auto; clear: both; }
+    }
+    @media (min-width: 1540px) {
+      main:has(.displays:is([data-count="3"], [data-count="5"], [data-count="6"], [data-count="7"], [data-count="8"])) { --columns: 3; }
+    }
+    @media (min-width: 2050px) {
+      main:has(.displays:is([data-count="4"], [data-count="7"], [data-count="8"])) { --columns: 4; }
+    }
+    @media (max-width: 330px) {
+      header { align-items: start; flex-direction: column; }
     }
     @media (max-width: 280px) {
-      header { align-items: start; flex-direction: column; }
       .controls { grid-template-columns: 1fr; }
     }
   </style>
@@ -112,7 +138,7 @@
 <body>
   <main>
     <header>
-      <div>
+      <div class="heading">
         <span class="brand">FilaScan</span>
         <h1>Simulatorvergleich</h1>
       </div>
@@ -132,8 +158,8 @@
           <label>Displaysprache<select id="language" disabled></select></label>
           <button type="button" id="reset" disabled>Zurücksetzen</button>
         </div>
+        <p class="notice" role="status" id="notice"></p>
       </fieldset>
-      <p class="notice" role="status" id="notice"></p>
     </section>
 
     <section class="displays" id="displays" aria-label="Displays"></section>
@@ -209,6 +235,7 @@
       const visible = visibleInstances();
       scenarioControls.forEach(control => control.disabled = busy || visible.length === 0);
       empty.hidden = visible.length > 0;
+      displays.dataset.count = visible.length;
       for (const instance of instances) {
         const active = selected.has(instance.id);
         instance.card.hidden = !active;
@@ -241,7 +268,7 @@
         if (selected.has(instance.id)) {
           selected.delete(instance.id);
           updateControls();
-          notice.textContent = 'Szenarien gelten für die sichtbaren Ansichten. Displayklicks bleiben einzeln.';
+          notice.textContent = '';
         } else {
           selected.add(instance.id);
           run({ action: 'snapshot' }, [instance]);
