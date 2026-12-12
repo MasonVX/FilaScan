@@ -1,0 +1,344 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>FilaScan · Simulatorvergleich</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --canvas: #edf2f1;
+      --surface: #fff;
+      --control: #f7f9f8;
+      --ink: #132625;
+      --muted: #4c6461;
+      --line: #c8d6d3;
+      --accent: #006350;
+      --selected: #dcefe9;
+      --warning: #8c4d16;
+      --frame: #192825;
+      font: 15px/1.45 system-ui, sans-serif;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        color-scheme: dark;
+        --canvas: #14201e;
+        --surface: #1c2a28;
+        --control: #23322f;
+        --ink: #eff8f5;
+        --muted: #b7ccc6;
+        --line: #3b524c;
+        --accent: #8ce2c9;
+        --selected: #244b42;
+        --warning: #ffd2a5;
+        --frame: #0c1513;
+      }
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body { margin: 0; background: var(--canvas); color: var(--ink); }
+    main { max-width: 1620px; margin: auto; padding: clamp(12px, 2.4vw, 32px); }
+    header, .card-header, .notice { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+    header { margin-bottom: 16px; }
+    h1 { font-size: clamp(1.35rem, 3vw, 2.05rem); line-height: 1.15; letter-spacing: -.035em; margin: 0; }
+    .brand { display: block; color: var(--accent); font-size: .73rem; font-weight: 750; letter-spacing: .12em; text-transform: uppercase; margin-bottom: 4px; }
+    h2 { font-size: 1rem; line-height: 1.2; margin: 0; }
+    button, select {
+      color: inherit;
+      font: inherit;
+      background: var(--control);
+      border: 1px solid var(--line);
+      border-radius: 7px;
+      min-height: 34px;
+      padding: 5px 10px;
+    }
+    button { cursor: pointer; font-weight: 620; }
+    button:hover:not(:disabled), select:hover:not(:disabled) { border-color: var(--accent); }
+    button:disabled, select:disabled { opacity: .58; cursor: default; }
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+    .toolbar { padding: 13px; border: 1px solid var(--line); background: var(--surface); border-radius: 12px; margin-bottom: 16px; }
+    fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+    legend { margin-bottom: 7px; padding: 0; color: var(--muted); font-size: .78rem; font-weight: 650; }
+    .choices { display: flex; flex-wrap: wrap; gap: 6px; }
+    .choices button { font-size: .85rem; }
+    .choices [aria-pressed="true"] { background: var(--selected); color: var(--accent); border-color: var(--accent); }
+    .choices [aria-pressed="true"]::before { content: "✓"; margin-inline-end: 6px; }
+    .scenarios { border-top: 1px solid var(--line); margin-top: 13px; padding-top: 12px; }
+    .scenarios legend { float: left; width: 100%; }
+    .controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 148px), max-content)); gap: 8px; align-items: end; clear: both; }
+    label { display: grid; gap: 4px; color: var(--muted); font-size: .78rem; font-weight: 600; min-width: 0; }
+    select, #reset { font-size: .88rem; color: var(--ink); }
+    select { width: 100%; }
+    .notice { margin: 10px 0 0; min-height: 20px; color: var(--muted); font-size: .8rem; }
+    .displays {
+      display: grid;
+      gap: 12px;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 350px), 1fr));
+      align-items: start;
+    }
+    .card { min-width: 0; padding: 12px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; }
+    .card-header { margin-bottom: 9px; }
+    .card-header a { color: var(--muted); white-space: nowrap; text-decoration: none; font-size: .78rem; font-variant-numeric: tabular-nums; }
+    .card-header a:hover { color: var(--accent); text-decoration: underline; }
+    .display {
+      width: 100%;
+      max-width: 480px;
+      margin: 0 auto;
+      aspect-ratio: 3 / 2;
+      background: var(--frame);
+      color: #ebf4f1;
+      border-radius: 6px;
+      overflow: hidden;
+      display: grid;
+      place-items: center;
+    }
+    .display img { display: block; width: 100%; height: auto; cursor: crosshair; touch-action: manipulation; }
+    .display img[aria-disabled="true"] { cursor: wait; }
+    .placeholder { margin: 12px; text-align: center; font-size: .85rem; }
+    .details { min-height: 1.45em; margin: 8px 0 0; color: var(--muted); font-size: .79rem; }
+    .details[data-error] { color: var(--warning); }
+    .empty { margin: 24px 0; text-align: center; color: var(--muted); }
+    @media (max-width: 520px) {
+      #refresh { font-size: .82rem; }
+      .controls { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 280px) {
+      header { align-items: start; flex-direction: column; }
+      .controls { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <div>
+        <span class="brand">FilaScan</span>
+        <h1>Simulatorvergleich</h1>
+      </div>
+      <button id="refresh" type="button" disabled>Aktualisieren</button>
+    </header>
+
+    <section class="toolbar" aria-label="Vergleich steuern">
+      <fieldset>
+        <legend>Ansichten</legend>
+        <div class="choices" id="choices"></div>
+      </fieldset>
+      <fieldset class="scenarios">
+        <legend>Szenario für sichtbare Ansichten</legend>
+        <div class="controls">
+          <label>Verbindung<select id="mode" disabled></select></label>
+          <label>Tag am Leser<select id="tag" disabled></select></label>
+          <label>Displaysprache<select id="language" disabled></select></label>
+          <button type="button" id="reset" disabled>Zurücksetzen</button>
+        </div>
+      </fieldset>
+      <p class="notice" role="status" id="notice"></p>
+    </section>
+
+    <section class="displays" id="displays" aria-label="Displays"></section>
+    <p class="empty" id="empty" hidden>Wähle mindestens eine Ansicht für den Vergleich.</p>
+    <noscript><p>Für die Verbindung zu den lokalen Simulatoren wird JavaScript benötigt.</p></noscript>
+  </main>
+
+  <template id="card">
+    <article class="card">
+      <div class="card-header">
+        <h2></h2>
+        <a target="_blank" rel="noopener"></a>
+      </div>
+      <div class="display">
+        <img width="480" height="320" alt="" draggable="false" hidden>
+        <p class="placeholder">Display wird geladen …</p>
+      </div>
+      <p class="details"></p>
+    </article>
+  </template>
+
+  <script>
+    const instances = [
+      { id: 'reference', name: 'Referenz', port: 8787 },
+      { id: 'home', name: 'Start', port: 8781 },
+      { id: 'status', name: 'Status', port: 8782 },
+      { id: 'spool', name: 'Spule', port: 8783 },
+      { id: 'location', name: 'Lagerort', port: 8784 },
+      { id: 'nfc', name: 'NFC', port: 8785 },
+      { id: 'import', name: 'Import', port: 8786 },
+      { id: 'settings', name: 'Einstellungen', port: 8788 },
+    ];
+
+    const modes = {
+      online: 'Online', legacy: 'Plugin ohne NFC', offline: 'Offline', basic: 'Grundfunktionen',
+      checking: 'Verbindungsprüfung', nowifi: 'Ohne WLAN', denied: 'Zugriff verweigert',
+    };
+    const tags = {
+      none: 'Kein Tag', bambu: 'Bambu Lab RFID', prusament: 'Prusament OpenPrintTag',
+      ntag: 'NTAG-Sticker', locked: 'Gesperrter Sticker',
+    };
+    const languages = { de: 'Deutsch', en: 'Englisch' };
+    const referenceModes = new Set(['online', 'legacy', 'offline']);
+    const storageKey = 'filascan-compare-views';
+    const choices = document.querySelector('#choices');
+    const displays = document.querySelector('#displays');
+    const notice = document.querySelector('#notice');
+    const empty = document.querySelector('#empty');
+    const refresh = document.querySelector('#refresh');
+    const reset = document.querySelector('#reset');
+    const cardTemplate = document.querySelector('#card');
+    const selects = { mode: modes, tag: tags, language: languages };
+    const scenarioControls = [refresh, reset];
+    let busy = false;
+
+    function savedViews() {
+      try {
+        const saved = JSON.parse(localStorage.getItem(storageKey));
+        if (Array.isArray(saved)) return saved;
+      } catch {
+        // The comparison remains available when browser storage is disabled.
+      }
+      return ['reference', 'home', 'status', 'spool'];
+    }
+
+    const selected = new Set(savedViews());
+
+    function visibleInstances() {
+      return instances.filter(instance => selected.has(instance.id));
+    }
+
+    function updateControls() {
+      const visible = visibleInstances();
+      scenarioControls.forEach(control => control.disabled = busy || visible.length === 0);
+      empty.hidden = visible.length > 0;
+      for (const instance of instances) {
+        const active = selected.has(instance.id);
+        instance.card.hidden = !active;
+        instance.toggle.setAttribute('aria-pressed', active);
+        instance.toggle.disabled = busy;
+        instance.image.setAttribute('aria-disabled', busy);
+      }
+    }
+
+    function buildCard(instance) {
+      const card = cardTemplate.content.firstElementChild.cloneNode(true);
+      card.querySelector('h2').textContent = instance.name;
+      const link = card.querySelector('a');
+      link.href = `http://127.0.0.1:${instance.port}/`;
+      link.textContent = `${instance.port} ↗`;
+      link.setAttribute('aria-label', `${instance.name} auf Port ${instance.port} öffnen`);
+      const image = card.querySelector('img');
+      image.alt = `FilaScan-Display · ${instance.name}`;
+      image.addEventListener('pointerup', event => {
+        if (busy || !event.isPrimary || event.button !== 0) return;
+        const bounds = image.getBoundingClientRect();
+        const x = Math.max(0, Math.min(479, Math.floor((event.clientX - bounds.left) * 480 / bounds.width)));
+        const y = Math.max(0, Math.min(319, Math.floor((event.clientY - bounds.top) * 320 / bounds.height)));
+        run({ action: 'tap', x, y }, [instance]);
+      });
+      const toggle = document.createElement('button');
+      toggle.type = 'button';
+      toggle.textContent = instance.name;
+      toggle.addEventListener('click', () => {
+        if (selected.has(instance.id)) {
+          selected.delete(instance.id);
+          updateControls();
+          notice.textContent = 'Szenarien gelten für die sichtbaren Ansichten. Displayklicks bleiben einzeln.';
+        } else {
+          selected.add(instance.id);
+          run({ action: 'snapshot' }, [instance]);
+        }
+        try {
+          localStorage.setItem(storageKey, JSON.stringify([...selected]));
+        } catch {
+          // The current selection still applies.
+        }
+      });
+      Object.assign(instance, {
+        card, image, toggle, placeholder: card.querySelector('.placeholder'), details: card.querySelector('.details'),
+      });
+      choices.append(toggle);
+      displays.append(card);
+    }
+
+    function paint(instance, state, error) {
+      instance.image.hidden = Boolean(error);
+      instance.placeholder.hidden = !error;
+      instance.details.toggleAttribute('data-error', Boolean(error));
+      if (error) {
+        instance.placeholder.textContent = 'Kein aktuelles Display';
+        instance.details.textContent = error;
+        return;
+      }
+      instance.image.src = `data:image/png;base64,${state.frame}`;
+      const language = instance.id === 'reference' ? 'de' : state.language;
+      instance.details.textContent = [modes[state.mode], tags[state.tag], languages[language]]
+        .filter(Boolean).join(' · ');
+    }
+
+    function supports(instance, command) {
+      if (instance.id !== 'reference') return true;
+      return command.action !== 'language'
+        && (command.action !== 'mode' || referenceModes.has(command.value));
+    }
+
+    async function apply(instance, command) {
+      try {
+        const response = await fetch(`/api/${instance.id}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(command),
+        });
+        const state = await response.json();
+        if (!response.ok) {
+          paint(instance, null, state.error || 'Simulator-Anfrage fehlgeschlagen');
+          return false;
+        }
+        paint(instance, state);
+        return true;
+      } catch {
+        paint(instance, null, 'Verbindung zum Vergleichsserver unterbrochen');
+        return false;
+      }
+    }
+
+    async function run(command, targets = visibleInstances()) {
+      if (busy || targets.length === 0) return;
+      busy = true;
+      updateControls();
+      notice.textContent = 'Displays werden aktualisiert …';
+      try {
+        const supported = targets.filter(instance => supports(instance, command));
+        const results = await Promise.all(supported.map(instance => apply(instance, command)));
+        const statuses = [];
+        const successful = results.filter(Boolean).length;
+        if (successful) statuses.push(`${successful} ${successful === 1 ? 'Display aktualisiert' : 'Displays aktualisiert'}`);
+        const failed = results.length - successful;
+        if (failed) statuses.push(`Fehler bei ${failed} ${failed === 1 ? 'Display' : 'Displays'}`);
+        if (supported.length !== targets.length) {
+          statuses.push(command.action === 'language' ? 'Referenz auf Deutsch' : 'Modus in der Referenz nicht verfügbar');
+        }
+        notice.textContent = statuses.join(' · ');
+      } finally {
+        busy = false;
+        updateControls();
+      }
+    }
+
+    instances.forEach(buildCard);
+    for (const [action, values] of Object.entries(selects)) {
+      const select = document.getElementById(action);
+      select.add(new Option('Auswählen …', ''));
+      for (const [value, label] of Object.entries(values)) select.add(new Option(label, value));
+      select.addEventListener('change', () => {
+        const value = select.value;
+        select.value = '';
+        if (value) run({ action, value });
+      });
+      scenarioControls.push(select);
+    }
+    refresh.addEventListener('click', () => run({ action: 'snapshot' }));
+    reset.addEventListener('click', () => run({ action: 'reset' }));
+    updateControls();
+    run({ action: 'snapshot' });
+  </script>
+</body>
+</html>
