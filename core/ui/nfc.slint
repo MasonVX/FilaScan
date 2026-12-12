@@ -5,36 +5,40 @@ export component NfcTagView inherits Rectangle {
     background: Theme.canvas;
 
     VerticalLayout {
-        padding: 14px;
-        spacing: 8px;
+        padding-left: 12px;
+        padding-right: 12px;
+        padding-top: 10px;
+        padding-bottom: 16px;
+        spacing: 6px;
 
         Text {
             height: 28px;
-            color: Theme.accent;
-            font-size: 21px;
+            color: Theme.ink;
+            font-size: Theme.title;
             font-weight: 700;
-            horizontal-alignment: center;
+            vertical-alignment: center;
             text: ReaderState.german ? "NFC-Sticker schreiben" : "Write NFC sticker";
         }
+
         if !ReaderState.spool-picker: Text {
-            height: 28px;
-            color: white;
-            font-size: 17px;
-            horizontal-alignment: center;
+            height: 24px;
+            color: Theme.accent;
+            font-size: Theme.body;
             overflow: elide;
+            vertical-alignment: center;
             text: ReaderState.tag-target;
         }
+
         Text {
-            height: ReaderState.spool-picker ? 28px : 72px;
-            color: ReaderState.tag-busy ? Theme.caution : white;
-            font-size: 16px;
-            horizontal-alignment: center;
+            color: ReaderState.tag-busy ? Theme.caution : Theme.muted;
+            font-size: Theme.body;
             vertical-alignment: center;
             wrap: word-wrap;
             text: ReaderState.tag-prompt;
         }
+
         if ReaderState.spool-picker: Flickable {
-            height: 158px;
+            vertical-stretch: 1;
             viewport-height: spool-list.preferred-height;
             spool-list := VerticalLayout {
                 width: parent.width;
@@ -46,35 +50,46 @@ export component NfcTagView inherits Rectangle {
                 }
             }
         }
-        if ReaderState.tag-can-confirm && !ReaderState.spool-picker: ActionButton {
-            label: ReaderState.german ? "Bestätigen" : "Confirm";
-            enabled: !ReaderState.tag-busy;
-            clicked => { ReaderState.confirm-tag-write(); }
-        }
 
-        HorizontalLayout {
-            spacing: 6px;
-            if ReaderState.spool-picker: ActionButton {
-                label: ReaderState.german ? "Zurück" : "Previous";
-                enabled: ReaderState.spool-choice-previous && !ReaderState.tag-busy;
+        if ReaderState.spool-picker && (ReaderState.spool-choice-previous || ReaderState.spool-choice-next): HorizontalLayout {
+            height: 42px;
+            spacing: 8px;
+            if ReaderState.spool-choice-previous: ActionButton {
+                label: ReaderState.german ? "Vorherige" : "Previous";
+                enabled: !ReaderState.tag-busy;
                 clicked => { ReaderState.spool-choice-step(-1); }
             }
-            ActionButton {
-                label: ReaderState.german ? "Schließen" : "Close";
+            if ReaderState.spool-choice-next: ActionButton {
+                label: ReaderState.german ? "Mehr Spulen" : "More spools";
                 enabled: !ReaderState.tag-busy;
-                normal-color: #54343a;
-                clicked => { ReaderState.cancel-tag-write(); }
-            }
-            if ReaderState.spool-picker: ActionButton {
-                label: ReaderState.german ? "Weiter" : "Next";
-                enabled: ReaderState.spool-choice-next && !ReaderState.tag-busy;
                 clicked => { ReaderState.spool-choice-step(1); }
             }
+        }
+
+        // Keep the action row and Close button at a stable position while
+        // allowing the picker list or the message area to use spare height.
+        if !ReaderState.spool-picker: Rectangle { vertical-stretch: 1; background: transparent; }
+        HorizontalLayout {
+            height: 42px;
+            spacing: 8px;
             if !ReaderState.spool-picker && ReaderState.can-choose-tag-spool: ActionButton {
                 label: ReaderState.german ? "Andere Spule" : "Other spool";
                 enabled: !ReaderState.tag-busy;
                 clicked => { ReaderState.choose-tag-spool(); }
             }
+            if ReaderState.tag-can-confirm && !ReaderState.spool-picker: ActionButton {
+                label: ReaderState.german ? "Bestätigen" : "Confirm";
+                primary: true;
+                enabled: !ReaderState.tag-busy;
+                clicked => { ReaderState.confirm-tag-write(); }
+            }
+        }
+        ActionButton {
+            height: 42px;
+            label: ReaderState.german ? "Schließen" : "Close";
+            enabled: !ReaderState.tag-busy;
+            normal-color: #54343a;
+            clicked => { ReaderState.cancel-tag-write(); }
         }
     }
 }
