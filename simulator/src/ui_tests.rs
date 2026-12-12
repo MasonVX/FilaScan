@@ -156,8 +156,13 @@ fn displays_spool_details_and_completes_an_interrupted_nfc_write() {
     tap(350., 285.);
     assert!(!state.get_confirming_archive());
     assert!(state.get_choosing_location());
-    tap(350., 285.);
+    assert!(state.get_location_prompt().is_empty());
+    swipe(240., 55.);
+    assert!(state.get_choosing_location());
+    assert!(!state.get_status_visible());
+    tap(210., 230.);
     assert!(!state.get_choosing_location());
+    assert!(state.get_current_location_label().contains("Lager im Keller"));
     sample.colors.clear();
     spool_view::render(&state, &sample, true);
     assert!(state.get_color_code().is_empty());

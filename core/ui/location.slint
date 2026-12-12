@@ -21,68 +21,20 @@ export component LocationSelectionView inherits Rectangle {
             text: ReaderState.confirming-archive
                 ? (root.de ? "Spule archivieren?" : "Archive spool?")
                 : ReaderState.moving-existing-spool
-                    ? (root.de ? "Spule verwalten" : "Manage spool")
+                    ? (root.de ? "Lagerort auswählen" : "Select location")
                     : (root.de ? "Zu FilaMan hinzufügen" : "Add to FilaMan");
         }
 
-        Rectangle {
-            height: 36px;
-            background: Theme.panel;
-            border-radius: 8px;
-            HorizontalLayout {
-                padding-left: 12px;
-                padding-right: 12px;
-                spacing: 8px;
-                if ReaderState.color-code != "": Rectangle {
-                    y: (parent.height - self.height) / 2;
-                    width: 18px;
-                    height: 18px;
-                    border-radius: 9px;
-                    background: ReaderState.primary-color;
-                    border-width: 1px;
-                    border-color: Theme.line;
-                }
-                Text {
-                    horizontal-stretch: 1;
-                    vertical-alignment: center;
-                    overflow: elide;
-                    color: Theme.ink;
-                    font-size: Theme.body;
-                    font-weight: 600;
-                    text: ReaderState.material-name + (ReaderState.color-name == "" ? "" : " · " + ReaderState.color-name);
-                }
-            }
+        if ReaderState.offline-pending: Text {
+            color: Theme.caution;
+            font-size: Theme.caption;
+            text: root.de ? "Auf SD vorgemerkt" : "Queued on SD";
         }
-
-        Rectangle {
-            height: 44px;
-            background: ReaderState.offline-pending ? #332d21 : Theme.panel;
-            border-width: 1px;
-            border-color: ReaderState.offline-pending ? Theme.caution : Theme.line;
-            border-radius: 8px;
-            VerticalLayout {
-                padding-left: 10px;
-                padding-right: 10px;
-                spacing: 0px;
-                if ReaderState.offline-pending: Text {
-                    height: 18px;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
-                    color: Theme.caution;
-                    font-size: Theme.caption;
-                    font-weight: 600;
-                    text: root.de ? "Auf SD vorgemerkt" : "Queued on SD";
-                }
-                Text {
-                    vertical-stretch: 1;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
-                    wrap: word-wrap;
-                    color: ReaderState.filaman-busy ? Theme.caution : Theme.muted;
-                    font-size: Theme.caption;
-                    text: ReaderState.location-prompt;
-                }
-            }
+        if ReaderState.location-prompt != "": Text {
+            color: ReaderState.filaman-busy ? Theme.caution : Theme.muted;
+            font-size: Theme.caption;
+            wrap: word-wrap;
+            text: ReaderState.location-prompt;
         }
 
         if ReaderState.confirming-archive: Rectangle {
@@ -106,30 +58,39 @@ export component LocationSelectionView inherits Rectangle {
             }
         }
 
-        if !ReaderState.confirming-archive: Flickable {
+        if !ReaderState.confirming-archive: Rectangle {
             vertical-stretch: 1;
-            max-height: root.height;
-            viewport-height: location-layout.preferred-height;
-            location-layout := VerticalLayout {
-                width: parent.width;
-                spacing: 4px;
-                for location in ReaderState.locations: ActionButton {
-                    height: 40px;
-                    label: location.name;
-                    enabled: !ReaderState.filaman-busy;
-                    clicked => { ReaderState.location-selected(location.id); }
+            list := Flickable {
+                viewport-height: location-layout.preferred-height;
+                location-layout := VerticalLayout {
+                    width: parent.width;
+                    spacing: 6px;
+                    for location in ReaderState.locations: ActionButton {
+                        height: ReaderState.offline-pending || ReaderState.location-prompt != "" ? 42px : 48px;
+                        label: location.name + (location.current ? (root.de ? " (aktuell)" : " (current)") : "");
+                        enabled: !ReaderState.filaman-busy;
+                        clicked => { ReaderState.location-selected(location.id); }
+                    }
+                    if ReaderState.locations.length == 0: Text {
+                        height: 64px;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                        wrap: word-wrap;
+                        color: Theme.muted;
+                        font-size: Theme.caption;
+                        text: root.de
+                            ? "Lege zuerst einen regulären Lagerort in FilaMan an."
+                            : "Create a regular storage location in FilaMan first.";
+                    }
                 }
-                if ReaderState.locations.length == 0: Text {
-                    height: 64px;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
-                    wrap: word-wrap;
-                    color: Theme.muted;
-                    font-size: Theme.caption;
-                    text: root.de
-                        ? "Lege zuerst einen regulären Lagerort in FilaMan an."
-                        : "Create a regular storage location in FilaMan first.";
-                }
+            }
+            if list.viewport-height > list.height: Rectangle {
+                x: parent.width + 4px;
+                y: -list.viewport-y * (list.height / list.viewport-height);
+                width: 3px;
+                height: list.height * (list.height / list.viewport-height);
+                background: Theme.muted;
+                border-radius: 2px;
             }
         }
 

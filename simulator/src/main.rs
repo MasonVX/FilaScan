@@ -2,9 +2,10 @@ extern crate alloc;
 extern crate filascan_formats as formats;
 
 use std::{
-    cell::RefCell,
+    cell::{Cell, RefCell},
     io::{self, BufRead, Write},
     rc::Rc,
+    time::{Duration, Instant},
 };
 
 use base64::{Engine as _, engine::general_purpose::STANDARD};
@@ -37,10 +38,29 @@ slint::include_modules!();
 
 const WIDTH: u32 = 480;
 const HEIGHT: u32 = 320;
+const LOCATIONS: &[&str] = &[
+    "Regal A2",
+    "Regal C1",
+    "Trockenbox 1",
+    "Trockenbox 2",
+    "Werkstatt",
+    "Materialschrank · Fach 3",
+    "Lager im Keller",
+];
+
+// The browser delivers a drag as one command, without intermediate event-loop ticks.
+thread_local! {
+    static START: Instant = Instant::now();
+    static DRAG_TIME: Cell<Duration> = const { Cell::new(Duration::ZERO) };
+}
 
 struct SoftwarePlatform(Rc<MinimalSoftwareWindow>);
 
 impl Platform for SoftwarePlatform {
+    fn duration_since_start(&self) -> Duration {
+        START.with(Instant::elapsed) + DRAG_TIME.get()
+    }
+
     fn create_window_adapter(&self) -> Result<Rc<dyn WindowAdapter>, PlatformError> {
         Ok(self.0.clone())
     }
@@ -108,16 +128,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     state.set_german(true);
     state.set_reader_available(true);
     state.set_current_version("Simulator".into());
-    state.set_locations(ModelRc::new(VecModel::from(vec![
-        LocationChoice {
-            id: 1,
-            name: "Regal A2".into(),
-        },
-        LocationChoice {
-            id: 2,
-            name: "Regal C1".into(),
-        },
-    ])));
     scan(&state, &mut model.borrow_mut());
     display.set_size(PhysicalSize::new(WIDTH, HEIGHT));
     view.show()?;
@@ -248,6 +258,9 @@ fn dispatch_pointer_path(view: &AppWindow, x: f32, y: f32, end_x: f32, end_y: f3
     window.dispatch_event(WindowEvent::PointerPressed { position, button });
     let end = LogicalPosition::new(end_x, end_y);
     if position != end {
+        // Slint delays the press while the outer swipe handler checks for an edge gesture.
+        DRAG_TIME.set(DRAG_TIME.get() + Duration::from_millis(110));
+        platform::update_timers_and_animations();
         window.dispatch_event(WindowEvent::PointerMoved { position: end });
     }
     window.dispatch_event(WindowEvent::PointerReleased {
@@ -322,11 +335,17 @@ fn scan(state: &ReaderState, model: &mut Model) {
             let (location_id, pending) = model.location(spool);
             state.set_offline_pending(pending);
             state.set_can_write_spool(state.get_can_choose_tag_spool() && !pending);
-            let location = if location_id == 1 {
-                "Regal A2"
-            } else {
-                "Regal C1"
-            };
+            let location = LOCATIONS[location_id as usize - 1];
+            let choices = LOCATIONS
+                .iter()
+                .enumerate()
+                .map(|(index, name)| LocationChoice {
+                    id: index as i32 + 1,
+                    current: index as i32 + 1 == location_id,
+                    name: (*name).into(),
+                })
+                .collect::<Vec<_>>();
+            state.set_locations(ModelRc::new(VecModel::from(choices)));
             let prefix = match (pending, de) {
                 (true, true) => "Auf SD vorgemerkt",
                 (true, false) => "Queued on SD",
@@ -392,7 +411,7 @@ fn update_location_prompt(state: &ReaderState) {
             "Confirm removal from the active FilaMan inventory",
         )
     } else {
-        Message("Neuen Lagerort auswählen", "Select a new location")
+        Message("", "")
     };
     state.set_location_prompt(prompt.text(state.get_german()).into());
 }
@@ -478,7 +497,7 @@ fn connect(view: &AppWindow, model: &Rc<RefCell<Model>>) {
     });
     let (weak, model_ref) = (view.as_weak(), model.clone());
     state.on_location_selected(move |id| {
-        if matches!(id, 1 | 2) {
+        if (1..=LOCATIONS.len() as i32).contains(&id) {
             let view = weak.unwrap();
             let state = view.global::<ReaderState>();
             let mut model = model_ref.borrow_mut();

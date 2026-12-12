@@ -312,11 +312,8 @@ impl ReaderController {
             .filter(|location| location.id <= i32::MAX as u64)
             .map(|location| LocationChoice {
                 id: location.id as i32,
-                name: SharedString::from(if Some(location.id) == self.current_location_id {
-                    format!("{} (current)", location.name)
-                } else {
-                    location.name.clone()
-                }),
+                current: Some(location.id) == self.current_location_id,
+                name: SharedString::from(location.name.clone()),
             })
             .collect();
         self.ui
@@ -532,7 +529,7 @@ impl ReaderController {
                     "Keine geeigneten FilaMan-Standorte verfügbar",
                 )
             } else {
-                self.t("Choose the new storage location", "Wähle den neuen Lagerort")
+                ""
             }
             .into(),
         );
@@ -766,18 +763,7 @@ impl ReaderController {
             return;
         }
         if state.get_confirming_archive() {
-            state.set_confirming_archive(false);
-            state.set_location_prompt(
-                if self.pending_locations.is_empty() {
-                    self.t(
-                        "No eligible FilaMan locations are available",
-                        "Keine geeigneten FilaMan-Standorte verfügbar",
-                    )
-                } else {
-                    self.t("Choose the new storage location", "Wähle den neuen Lagerort")
-                }
-                .into(),
-            );
+            self.open_location_management();
             return;
         }
         if self.offline_pending {
