@@ -153,13 +153,12 @@ fn displays_spool_details_and_completes_an_interrupted_nfc_write() {
     let row = &preview.as_bytes()[150 * WIDTH as usize * 3..];
     assert_eq!(&row[300..303], &[255, 170, 0]);
     assert_eq!(&row[1080..1083], &[0, 85, 255]);
-    // The same opaque close control must be visible over either background.
-    let button = ((27 * WIDTH + 364) * 3) as usize;
-    assert_eq!(
-        &preview.as_bytes()[button..button + 3],
-        &zoom.as_bytes()[button..button + 3]
-    );
-    tap(412., 27.);
+    // The hint stays legible on a bright photo and on both swatch colors.
+    for frame in [&zoom, &preview] {
+        let hint = &frame.as_bytes()[(283 * WIDTH * 3) as usize..(307 * WIDTH * 3) as usize];
+        assert!(hint.chunks_exact(3).any(|rgb| rgb.iter().all(|&v| v > 220)));
+    }
+    tap(240., 295.);
     assert_eq!(pixels().as_bytes(), details.as_bytes());
     tap(340., 95.);
     open_menu();
@@ -229,13 +228,10 @@ fn displays_spool_details_and_completes_an_interrupted_nfc_write() {
     let uniform = pixels();
     let sample = &uniform.as_bytes()[center..center + 3];
     assert_eq!(sample, &[0x3D, 0x3E, 0x3D]);
-    assert!(uniform.as_bytes()[..(300 * WIDTH * 3) as usize]
+    // Only the bottom hint may shade the original filament color.
+    assert!(uniform.as_bytes()[..(266 * WIDTH * 3) as usize]
         .chunks_exact(3)
-        .enumerate()
-        .all(|(i, rgb)| {
-            let (x, y) = (i % WIDTH as usize, i / WIDTH as usize);
-            rgb == sample || ((356..468).contains(&x) && (6..48).contains(&y))
-        }));
+        .all(|rgb| rgb == sample));
     tap(215., 100.);
     assert_eq!(pixels().as_bytes(), offline_summary.as_bytes());
     tap(440., 262.);

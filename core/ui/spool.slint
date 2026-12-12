@@ -324,11 +324,23 @@ export component SpoolView inherits Rectangle {
             image-fit: contain;
         }
         if root.page == SpoolPage.color-preview: Swatch { }
-        TouchArea { clicked => { root.page = SpoolPage.overview; } }
-        CloseButton {
-            x: parent.width - self.width - 12px;
-            y: 6px;
-            width: 112px;
+        Rectangle {
+            height: 54px;
+            y: parent.height - self.height;
+            background: @linear-gradient(180deg, #0000, #000b 65%);
+            hint := Text {
+                y: 17px;
+                height: 24px;
+                text: root.de ? "Tippen zum Schließen" : "Tap to close";
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                font-size: Theme.caption;
+                color: Theme.ink;
+            }
+        }
+        TouchArea {
+            accessible-role: button;
+            accessible-label: hint.text;
             clicked => { root.page = SpoolPage.overview; }
         }
     }
