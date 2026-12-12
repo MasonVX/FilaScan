@@ -125,6 +125,11 @@ fn displays_spool_details_and_completes_an_interrupted_nfc_write() {
     act(Action::Tag { value: Tag::Ntag });
     state.invoke_confirm_tag_write();
     assert_eq!(state.get_tag_prompt(), "Sticker verifiziert und zugeordnet");
+    act(Action::Language {
+        value: Language::En,
+    });
+    assert_eq!(state.get_tag_prompt(), "Sticker verified and assigned");
+    assert!(!state.get_tag_can_confirm());
     assert_eq!(model.borrow().bound_spool(), Some(Spool::Prusament));
     state.invoke_cancel_tag_write();
     assert_eq!(state.get_material_name(), "Prusament PLA Galaxy Black");

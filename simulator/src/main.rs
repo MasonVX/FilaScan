@@ -31,7 +31,7 @@ mod type2;
 #[cfg(test)]
 mod ui_tests;
 
-use model::{Fault, Mode, Model, Spool, Tag};
+use model::{Fault, Message, Mode, Model, Spool, Tag};
 
 slint::include_modules!();
 
@@ -191,6 +191,7 @@ fn apply_action(action: Action, view: &AppWindow, state: &ReaderState, model: &R
             if model.tag != value {
                 state.set_choosing_location(false);
             }
+            model.write_result = None;
             model.tag = value;
             scan(state, &mut model);
         }
@@ -221,6 +222,7 @@ fn apply_action(action: Action, view: &AppWindow, state: &ReaderState, model: &R
 
 fn scan(state: &ReaderState, model: &mut Model) {
     let de = state.get_german();
+    let text = |german, english| Message(german, english).text(de);
     let mode = model.mode;
     let plugin = matches!(mode, Mode::Online | Mode::Legacy);
     let cached = mode.offline();
@@ -245,27 +247,22 @@ fn scan(state: &ReaderState, model: &mut Model) {
         state.set_confirming_archive(false);
     }
     state.set_can_write_spool(false);
-    state.set_location_prompt(
-        if de {
-            "Neuen Lagerort auswählen"
-        } else {
-            "Select a new location"
-        }
-        .into(),
-    );
+    state.set_location_prompt(text("Neuen Lagerort auswählen", "Select a new location").into());
     if state.get_spool_picker() {
         state.set_tag_prompt(
-            if de {
-                "Vorhandene FilaMan-Spule auswählen"
-            } else {
-                "Select a FilaMan spool"
-            }
+            text(
+                "Vorhandene FilaMan-Spule auswählen",
+                "Select a FilaMan spool",
+            )
             .into(),
         );
     }
     if state.get_tag_dialog() {
-        let (message, confirm) = model.preview();
-        state.set_tag_prompt(message.into());
+        let (message, confirm) = match model.write_result {
+            Some(result) => (result, false),
+            None => model.preview(),
+        };
+        state.set_tag_prompt(message.text(de).into());
         state.set_tag_can_confirm(confirm);
     } else if !state.get_spool_picker() {
         let spool = model.scanned_spool();
@@ -295,68 +292,27 @@ fn scan(state: &ReaderState, model: &mut Model) {
         }
         let message = if let Some(spool) = spool {
             let source = match mode {
-                Mode::Offline | Mode::Nowifi => {
-                    if de {
-                        "SD-Cache"
-                    } else {
-                        "SD cache"
-                    }
-                }
-                Mode::Checking => {
-                    if de {
-                        "FilaMan wird geprüft"
-                    } else {
-                        "Checking FilaMan"
-                    }
-                }
-                Mode::Denied => {
-                    if de {
-                        "Zugriff verweigert"
-                    } else {
-                        "Access denied"
-                    }
-                }
-                Mode::Basic => {
-                    if de {
-                        "FilaMan Basis"
-                    } else {
-                        "FilaMan basic"
-                    }
-                }
+                Mode::Offline | Mode::Nowifi => text("SD-Cache", "SD cache"),
+                Mode::Checking => text("FilaMan wird geprüft", "Checking FilaMan"),
+                Mode::Denied => text("Zugriff verweigert", "Access denied"),
+                Mode::Basic => text("FilaMan Basis", "FilaMan basic"),
                 _ => "FilaMan",
             };
             if state.get_has_location_action() {
-                format!(
-                    "{source} · {} #{}",
-                    if de { "Spule" } else { "Spool" },
-                    spool.id()
-                )
+                format!("{source} · {} #{}", text("Spule", "Spool"), spool.id())
             } else {
                 source.to_owned()
             }
         } else {
             match model.tag {
                 Tag::Ntag if model.written() => {
-                    if de {
-                        "Sticker noch nicht zugeordnet"
-                    } else {
-                        "Sticker not assigned yet"
-                    }
+                    text("Sticker noch nicht zugeordnet", "Sticker not assigned yet")
                 }
-                Tag::Ntag | Tag::Locked => {
-                    if de {
-                        "Leerer NFC-Sticker"
-                    } else {
-                        "Blank NFC sticker"
-                    }
-                }
-                _ => {
-                    if de {
-                        "Spule oder NFC-Tag auflegen"
-                    } else {
-                        "Place a spool or NFC tag on the reader"
-                    }
-                }
+                Tag::Ntag | Tag::Locked => text("Leerer NFC-Sticker", "Blank NFC sticker"),
+                _ => text(
+                    "Spule oder NFC-Tag auflegen",
+                    "Place a spool or NFC tag on the reader",
+                ),
             }
             .to_owned()
         };
@@ -439,12 +395,17 @@ fn connect(view: &AppWindow, model: &Rc<RefCell<Model>>) {
     state.on_confirm_tag_write(move || {
         let view = weak.unwrap();
         let state = view.global::<ReaderState>();
-        let message = model_ref
-            .borrow_mut()
-            .confirm()
-            .map_or_else(|error| error, |_| "Sticker verifiziert und zugeordnet");
+        let mut model = model_ref.borrow_mut();
+        let message = match model.confirm() {
+            Ok(()) => Message(
+                "Sticker verifiziert und zugeordnet",
+                "Sticker verified and assigned",
+            ),
+            Err(error) => error,
+        };
+        model.write_result = Some(message);
         state.set_tag_can_confirm(false);
-        state.set_tag_prompt(message.into());
+        state.set_tag_prompt(message.text(state.get_german()).into());
     });
 
     let weak = view.as_weak();

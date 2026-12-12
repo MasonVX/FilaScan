@@ -96,7 +96,17 @@ struct Candidate {
     preview: SpoolWritePreview,
 }
 
+#[derive(Clone, Copy, Debug)]
+pub struct Message(pub &'static str, pub &'static str);
+
+impl Message {
+    pub fn text(self, german: bool) -> &'static str {
+        if german { self.0 } else { self.1 }
+    }
+}
+
 pub struct Model {
+    pub write_result: Option<Message>,
     pub mode: Mode,
     pub tag: Tag,
     pub fault: Fault,
@@ -118,6 +128,7 @@ impl Default for Model {
     fn default() -> Self {
         Self {
             mode: Mode::Online,
+            write_result: None,
             tag: Tag::None,
             fault: Fault::None,
             target: Spool::default(),
@@ -183,23 +194,35 @@ impl Model {
     }
 
     pub fn reset_session(&mut self) {
+        self.write_result = None;
         self.candidate = None;
         self.retry_blank = None;
     }
 
-    pub fn preview(&mut self) -> (&'static str, bool) {
+    pub fn preview(&mut self) -> (Message, bool) {
         self.candidate = None;
         if self.mode != Mode::Online {
             let reason = match self.mode {
-                Mode::Offline | Mode::Nowifi => "FilaMan ist offline.",
-                Mode::Checking => "FilaMan wird geprüft.",
-                Mode::Denied => "Zugriff verweigert.",
-                _ => "Das Plugin meldet keine NFC-Schreibfunktion.",
+                Mode::Offline | Mode::Nowifi => {
+                    Message("FilaMan ist offline.", "FilaMan is offline.")
+                }
+                Mode::Checking => Message("FilaMan wird geprüft.", "Checking FilaMan."),
+                Mode::Denied => Message("Zugriff verweigert.", "Access denied."),
+                _ => Message(
+                    "Das Plugin meldet keine NFC-Schreibfunktion.",
+                    "The plugin reports no NFC write support.",
+                ),
             };
             return (reason, false);
         }
         let Some(uid) = self.tag.uid() else {
-            return ("Leeren NFC-Sticker auflegen.", false);
+            return (
+                Message(
+                    "Leeren NFC-Sticker auflegen.",
+                    "Place a blank NFC sticker on the reader.",
+                ),
+                false,
+            );
         };
         let locked;
         let memory = if self.tag == Tag::Locked {
@@ -220,21 +243,34 @@ impl Model {
             Err(error) => {
                 return (
                     match error {
-                        PreviewError::DoesNotFit => "Der Datensatz passt nicht auf den Sticker.",
-                        PreviewError::Ineligible => {
-                            "Leeren, beschreibbaren NTAG-Sticker verwenden."
-                        }
+                        PreviewError::DoesNotFit => Message(
+                            "Der Datensatz passt nicht auf den Sticker.",
+                            "The data does not fit on this sticker.",
+                        ),
+                        PreviewError::Ineligible => Message(
+                            "Leeren, beschreibbaren NTAG-Sticker verwenden.",
+                            "Use a blank, writable NTAG sticker.",
+                        ),
                     },
                     false,
                 );
             }
         };
         let message = if preview.already_written {
-            "Verifizierten Sticker zuordnen. Bitte bestätigen."
+            Message(
+                "Verifizierten Sticker zuordnen. Bitte bestätigen.",
+                "Confirm assignment of the verified sticker.",
+            )
         } else if preview.recovery_blank.is_some() {
-            "Schreibvorgang fortsetzen. Bitte bestätigen."
+            Message(
+                "Schreibvorgang fortsetzen. Bitte bestätigen.",
+                "Confirm to resume writing.",
+            )
         } else {
-            "Leerer NTAG erkannt. Schreiben bestätigen."
+            Message(
+                "Leerer NTAG erkannt. Schreiben bestätigen.",
+                "Blank NTAG detected. Confirm to write.",
+            )
         };
         self.candidate = Some(Candidate {
             uid,
@@ -245,16 +281,22 @@ impl Model {
     }
 
     /// Simulate page I/O, UID reselection, byte verification, and FilaMan binding.
-    pub fn confirm(&mut self) -> Result<(), &'static str> {
+    pub fn confirm(&mut self) -> Result<(), Message> {
         if self.mode != Mode::Online {
-            return Err("FilaMan bzw. die NFC-Funktion ist nicht verfügbar.");
+            return Err(Message(
+                "FilaMan bzw. die NFC-Funktion ist nicht verfügbar.",
+                "FilaMan or NFC writing is unavailable.",
+            ));
         }
-        let candidate = self
-            .candidate
-            .take()
-            .ok_or("Bitte den Sticker erneut auflegen.")?;
+        let candidate = self.candidate.take().ok_or(Message(
+            "Bitte den Sticker erneut auflegen.",
+            "Present the sticker again.",
+        ))?;
         if self.tag.uid() != Some(candidate.uid) || self.memory != candidate.original {
-            return Err("Sticker oder Inhalt hat sich geändert. Erneut auflegen.");
+            return Err(Message(
+                "Sticker oder Inhalt hat sich geändert. Erneut auflegen.",
+                "Sticker or data changed. Present the sticker again.",
+            ));
         }
         let fault = std::mem::take(&mut self.fault);
         let preview = candidate.preview;
@@ -265,16 +307,22 @@ impl Model {
                 }
                 None => type2::prepare_write(&self.memory, &preview.replacement, self.memory.len()),
             }
-            .ok_or("Der Sticker darf nicht beschrieben werden.")?;
+            .ok_or(Message(
+                "Der Sticker darf nicht beschrieben werden.",
+                "Writing to this sticker is not allowed.",
+            ))?;
             let pages = type2::write_pages(&image, preview.replacement.len())
-                .ok_or("Ungültige NFC-Schreibdaten.")?;
+                .ok_or(Message("Ungültige NFC-Schreibdaten.", "Invalid NFC data."))?;
             self.retry_blank = Some(preview.recovery_blank.unwrap_or(candidate.original));
             set_page(&mut self.memory, pages.header_page, &pages.invalidated);
             for (index, (page, data)) in pages.body().enumerate() {
                 set_page(&mut self.memory, page, data);
                 if fault == Fault::Interrupted && index == 0 {
                     self.tag = Tag::None;
-                    return Err("Schreiben unterbrochen. Denselben Sticker erneut auflegen.");
+                    return Err(Message(
+                        "Schreiben unterbrochen. Denselben Sticker erneut auflegen.",
+                        "Write interrupted. Present the same sticker again.",
+                    ));
                 }
             }
             set_page(&mut self.memory, pages.header_page, pages.committed);
@@ -282,20 +330,27 @@ impl Model {
                 self.tag = Tag::Locked;
             }
             if self.tag.uid() != Some(candidate.uid) {
-                return Err("Beim Rücklesen wurde ein anderer Tag erkannt.");
+                return Err(Message(
+                    "Beim Rücklesen wurde ein anderer Tag erkannt.",
+                    "A different tag was detected during verification.",
+                ));
             }
             let mut readback = self.memory.clone();
             if fault == Fault::Readback {
                 readback[0] ^= 1;
             }
             if readback != image {
-                return Err("Rücklesekontrolle fehlgeschlagen. Sticker erneut auflegen.");
+                return Err(Message(
+                    "Rücklesekontrolle fehlgeschlagen. Sticker erneut auflegen.",
+                    "Verification failed. Present the sticker again.",
+                ));
             }
         }
         if fault == Fault::Binding {
-            return Err(
+            return Err(Message(
                 "Sticker verifiziert. FilaMan-Zuordnung fehlgeschlagen. Sticker erneut auflegen.",
-            );
+                "Sticker verified. FilaMan assignment failed. Present the sticker again.",
+            ));
         }
         self.bound = Some(self.target);
         self.reset_session();
@@ -338,7 +393,7 @@ mod tests {
         sim.tag = Tag::Locked;
         assert!(!sim.preview().1);
         sim.tag = Tag::Ntag;
-        assert!(sim.preview().0.contains("fortsetzen"));
+        assert!(sim.preview().0.text(true).contains("fortsetzen"));
         sim.confirm().unwrap();
         assert_eq!(sim.bound_spool(), Some(Spool::Bambu));
     }
@@ -352,7 +407,7 @@ mod tests {
             assert!(sim.confirm().is_err());
             assert!(sim.written() && sim.bound_spool().is_none());
             sim.tag = Tag::Ntag;
-            assert!(sim.preview().0.contains("zuordnen"));
+            assert!(sim.preview().0.text(true).contains("zuordnen"));
             sim.confirm().unwrap();
             assert_eq!(sim.bound_spool(), Some(Spool::Bambu));
         }
