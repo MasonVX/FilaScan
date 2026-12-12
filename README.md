@@ -58,9 +58,10 @@ field. For Prusament tags, FilaScan uses the manufacturer's material-name suffix
 when it contains a product variant (for example, `PLA Galaxy Black` becomes
 `Galaxy Black`). Other manufacturers use a localized approximate color family
 calculated from the RGB value until a manufacturer-specific resolver is added.
-Tap the color code below the product image for a full-screen preview. A
-two-color spool shows both colors side by side with their hexadecimal RGBA
-values. Tap anywhere to return to the spool details.
+Tap the product image or the color swatch to view it full screen. Tap again
+to return. Two-color spools show both colors side by side. Open **••• → Spool
+details** to see the identifiers, RGBA values, print settings and additional
+tag data in a scrollable table, even when working offline.
 Bambu-specific color codes are shown only for Bambu tags.
 Long manufacturer and material names wrap onto two lines on the device display.
 
@@ -120,7 +121,7 @@ For a recognized five-digit Bambu product code, FilaScan queries Bambu's EU
 Store `globalSearchV2` API. It accepts only one exact search result and uses the
 highlighted SKU's first `mediaFiles` product image, matching the resolver used
 by the FilaMan Bambu Lab plugin. The selected CDN image is requested as a
-240-pixel JPEG and shown above the color preview. No product-page scraping or
+240-pixel JPEG and shown beside the color preview. No product-page scraping or
 static product-image mapping is included in the firmware.
 
 Store API and image downloads use HTTPS with certificate validation, restricted

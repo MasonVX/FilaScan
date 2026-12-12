@@ -325,10 +325,21 @@ fn scan(state: &ReaderState, model: &mut Model) {
     } else if !state.get_spool_picker() {
         let spool = model.scanned_spool();
         state.set_has_spool(spool.is_some());
-        state.set_has_location_action(spool.is_some() && (mode.connected() || cached));
+        let registered = spool.filter(|_| mode.connected() || cached);
+        state.set_filaman_spool_id(
+            registered
+                .map(|s| format!("#{}", s.id()))
+                .unwrap_or_default()
+                .into(),
+        );
+        state.set_has_location_action(registered.is_some());
         state.set_offline_pending(false);
         if let Some(spool) = spool {
-            spool_view::render(state, &fixtures::spool_data(spool), state.get_german());
+            let mut data = fixtures::spool_data(spool);
+            if let Some(uid) = model.tag.uid() {
+                data.tag_uid = hex::encode_upper(uid);
+            }
+            spool_view::render(state, &data, state.get_german());
             let image = fixtures::spool_image(spool);
             state.set_has_spool_image(image.is_some());
             state.set_spool_image(image.unwrap_or_default());

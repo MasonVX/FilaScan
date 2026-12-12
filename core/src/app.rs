@@ -301,6 +301,7 @@ impl ReaderController {
         state.set_can_write_spool(false);
         state.set_offline_pending(false);
         state.set_current_location_label("".into());
+        state.set_filaman_spool_id("".into());
         state.set_locations(ModelRc::new(VecModel::from(Vec::<LocationChoice>::new())));
         self.close_location_selection();
     }
@@ -491,6 +492,7 @@ impl ReaderController {
         self.update_location_choices();
         let window = self.ui.unwrap();
         let state = window.global::<ReaderState>();
+        state.set_filaman_spool_id(format!("#{spool_id}").into());
         state.set_offline_pending(self.offline_pending);
         state.set_has_location_action(true);
         state.set_can_write_spool(self.filaman.can_write_tags() && !offline && !self.offline_pending);
@@ -613,6 +615,7 @@ impl ReaderController {
                 self.pending_spool = None;
                 self.armed_for_location |= self.registered_spool_id.is_none();
                 self.registered_spool_id = Some(spool_id);
+                state.set_filaman_spool_id(format!("#{spool_id}").into());
                 self.inventory_scope = scope;
                 state.set_can_write_spool(self.filaman.can_write_tags() && !self.filaman.is_offline());
                 self.current_location_id = Some(location_id);

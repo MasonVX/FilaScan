@@ -4,6 +4,11 @@ export struct LocationChoice {
     name: string,
 }
 
+export struct SpoolDetail {
+    label: string,
+    value: string,
+}
+
 export struct SpoolChoice {
     id: int,
     name: string,
@@ -41,7 +46,6 @@ export global ReaderState {
     in-out property <string> material-detail: "";
     in-out property <string> color-name: "";
     in-out property <string> color-code: "";
-    in-out property <string> secondary-color-code: "";
     in-out property <string> bambu-color-code: "";
     in-out property <bool> show-bambu-color-code: false;
     in-out property <color> primary-color: #333b45;
@@ -54,8 +58,10 @@ export global ReaderState {
     in-out property <string> physical-parameters: "";
     in-out property <string> temperature-parameters: "";
     in-out property <string> drying-parameters: "";
-    in-out property <string> production-parameters: "";
-    in-out property <string> identifier-parameters: "";
+    in-out property <string> external-id: "";
+    in-out property <string> tag-uid: "";
+    in-out property <string> filaman-spool-id: "";
+    in-out property <[SpoolDetail]> spool-details: [];
 
     in-out property <bool> choosing-location: false;
     in-out property <bool> moving-existing-spool: false;

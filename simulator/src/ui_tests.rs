@@ -1,4 +1,5 @@
 use super::*;
+use slint::Model as _;
 
 #[test]
 fn displays_spool_details_and_completes_an_interrupted_nfc_write() {
@@ -108,7 +109,9 @@ fn displays_spool_details_and_completes_an_interrupted_nfc_write() {
             .contains("Düse 190–230 °C")
     );
     assert!(state.get_drying_parameters().contains("55 °C"));
-    assert!(state.get_identifier_parameters().contains("Tag UID"));
+    assert_eq!(state.get_tag_uid(), "04213243");
+    assert_eq!(state.get_external_id(), "102132435465768798A9BACBDCEDFE0F");
+    assert_eq!(state.get_filaman_spool_id(), "#42");
 
     let pixels = || {
         let mut frame = SharedPixelBuffer::<Rgb8Pixel>::new(WIDTH, HEIGHT);
@@ -119,13 +122,30 @@ fn displays_spool_details_and_completes_an_interrupted_nfc_write() {
         });
         frame
     };
+    // A solid test image makes the zoom test independent of downloaded product photos.
+    let mut image = SharedPixelBuffer::<Rgb8Pixel>::new(20, 20);
+    image.make_mut_bytes().fill(240);
+    state.set_spool_image(slint::Image::from_rgb8(image));
+    state.set_has_spool_image(true);
+    let summary = pixels();
+    tap(100., 110.);
+    let zoom = pixels();
+    let center = ((HEIGHT / 2 * WIDTH + WIDTH / 2) * 3) as usize;
+    assert_eq!(&zoom.as_bytes()[center..center + 3], &[240; 3]);
+    tap(310., 185.);
+    assert_eq!(pixels().as_bytes(), summary.as_bytes());
+    state.set_has_spool_image(false);
+    let missing = pixels();
+    tap(100., 110.);
+    assert_eq!(pixels().as_bytes(), missing.as_bytes());
+
     // Two visibly distinct colors exercise both halves of the full-screen preview.
     let mut sample = fixtures::spool_data(Spool::Bambu);
     sample.colors = vec![[255, 170, 0, 255], [0, 85, 255, 255]];
     spool_view::render(&state, &sample, true);
-    assert_eq!(state.get_secondary_color_code(), "#0055FFFF");
+    assert!(state.get_spool_details().iter().any(|row| row.value == "#0055FFFF"));
     let details = pixels();
-    tap(70., 190.);
+    tap(340., 95.);
     let preview = pixels();
     let row = &preview.as_bytes()[150 * WIDTH as usize * 3..];
     assert_eq!(&row[300..303], &[255, 170, 0]);
@@ -167,7 +187,7 @@ fn displays_spool_details_and_completes_an_interrupted_nfc_write() {
     spool_view::render(&state, &sample, true);
     assert!(state.get_color_code().is_empty());
     assert!(!state.get_has_secondary_color());
-    assert!(state.get_secondary_color_code().is_empty());
+    assert!(!state.get_spool_details().iter().any(|row| row.label == "Farbe (RGBA)"));
 
     act(Action::Tag {
         value: Tag::Prusament,
@@ -192,6 +212,28 @@ fn displays_spool_details_and_completes_an_interrupted_nfc_write() {
     assert!(!state.get_can_choose_tag_spool());
     assert!(!state.get_can_write_spool());
 
+    let offline_summary = pixels();
+    tap(265., 115.);
+    let uniform = pixels();
+    let sample = &uniform.as_bytes()[center..center + 3];
+    assert_eq!(sample, &[0x3D, 0x3E, 0x3D]);
+    assert!(uniform.as_bytes()[..(300 * WIDTH * 3) as usize]
+        .chunks_exact(3)
+        .all(|rgb| rgb == sample));
+    tap(215., 100.);
+    assert_eq!(pixels().as_bytes(), offline_summary.as_bytes());
+    tap(440., 262.);
+    tap(340., 162.);
+    let table = pixels();
+    assert!(table.as_bytes() != offline_summary.as_bytes());
+    swipe(240., 65.);
+    let scrolled = pixels();
+    assert!(table.as_bytes() != scrolled.as_bytes());
+    open_menu();
+    close_menu();
+    assert_eq!(pixels().as_bytes(), scrolled.as_bytes());
+    tap(416., 27.);
+    assert_eq!(pixels().as_bytes(), offline_summary.as_bytes());
     state.invoke_manage_location();
     open_menu();
     close_menu();
@@ -274,4 +316,6 @@ fn displays_spool_details_and_completes_an_interrupted_nfc_write() {
     assert_eq!(model.borrow().bound_spool(), Some(Spool::Prusament));
     state.invoke_cancel_tag_write();
     assert_eq!(state.get_material_name(), "Prusament PLA Galaxy Black");
+    assert_eq!(state.get_tag_uid(), "04213243546576");
+    assert_eq!(state.get_filaman_spool_id(), "#73");
 }

@@ -81,7 +81,7 @@ impl Spool {
 }
 
 impl Tag {
-    fn uid(self) -> Option<[u8; 7]> {
+    pub(super) fn uid(self) -> Option<[u8; 7]> {
         match self {
             Self::Ntag => Some(NTAG_UID),
             Self::Locked => Some(LOCKED_UID),

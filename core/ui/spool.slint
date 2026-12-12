@@ -1,6 +1,8 @@
 import { ReaderState } from "app.slint";
 import { ActionButton, OfflineBadge, Theme } from "components.slint";
 
+enum SpoolPage { overview, actions, details, photo, color-preview }
+
 component Swatch inherits Rectangle {
     background: Theme.canvas;
     clip: true;
@@ -10,207 +12,240 @@ component Swatch inherits Rectangle {
     }
 }
 
-export component SpoolView inherits Rectangle {
-    background: Theme.canvas;
-
-    private property <bool> show-write: ReaderState.can-write-spool && ReaderState.can-choose-tag-spool
-        && !ReaderState.filaman-offline && !ReaderState.offline-pending;
-    private property <bool> more-open;
-    private property <bool> preview-open;
-    private property <string> identifiers: ReaderState.identifier-parameters;
-    changed identifiers => {
-        root.more-open = false;
-        root.preview-open = false;
-    }
-    changed show-write => { root.more-open = false; }
-    private property <bool> long-name: ReaderState.material-name.character-count > 32;
-
-    // The bitmap font compiler collects literals from Slint. These symbols
-    // occur in spool values set by Rust at runtime.
+component DetailRow inherits Rectangle {
+    in property <string> label;
+    in property <string> value;
+    height: root.value == "" ? 0px : max(35px, content.preferred-height + 14px);
+    clip: true;
     Text {
-        visible: false;
-        text: "Ø°–";
+        x: 0px;
+        width: 120px;
+        text: root.label;
+        color: Theme.muted;
+        font-size: Theme.caption;
+        vertical-alignment: center;
     }
+    content := Text {
+        x: 124px;
+        width: parent.width - self.x;
+        text: root.value;
+        color: Theme.ink;
+        font-size: 15px;
+        vertical-alignment: center;
+        wrap: word-wrap;
+    }
+    Rectangle { y: parent.height - 1px; height: 1px; background: Theme.line; }
+}
 
+component SpoolDetails inherits Rectangle {
+    callback close();
+    private property <bool> de: ReaderState.german;
+    background: Theme.canvas;
     VerticalLayout {
         padding-left: 12px;
         padding-right: 12px;
-        padding-top: 8px;
-        padding-bottom: 8px;
-        spacing: 5px;
-
-        VerticalLayout {
+        padding-top: 6px;
+        padding-bottom: 14px;
+        spacing: 6px;
+        HorizontalLayout {
+            height: 42px;
             Text {
-                height: root.long-name ? 45px : 30px;
-                vertical-alignment: center;
-                color: Theme.ink;
-                font-size: root.long-name ? 21px : 25px;
+                text: root.de ? "Spulendetails" : "Spool details";
+                font-size: Theme.title;
                 font-weight: 700;
-                wrap: word-wrap;
-                overflow: elide;
-                text: ReaderState.material-name;
+                color: Theme.ink;
+                vertical-alignment: center;
             }
-            Text {
-                height: 18px;
-                color: Theme.accent;
-                font-size: 14px;
-                overflow: elide;
-                text: ReaderState.material-detail;
+            ActionButton {
+                width: 112px;
+                label: root.de ? "Schließen" : "Close";
+                clicked => { root.close(); }
             }
         }
+        Rectangle {
+            vertical-stretch: 1;
+            list := Flickable {
+                viewport-height: rows.preferred-height;
+                rows := VerticalLayout {
+                    width: parent.width;
+                    DetailRow { label: root.de ? "Bezeichnung" : "Name"; value: ReaderState.material-name; }
+                    DetailRow { label: "FilaMan"; value: ReaderState.filaman-spool-id
+                        + (ReaderState.has-location-action ? "  " + ReaderState.current-location-label : ""); }
+                    DetailRow { label: root.de ? "Externe ID" : "External ID"; value: ReaderState.external-id; }
+                    DetailRow { label: "Tag UID"; value: ReaderState.tag-uid; }
+                    DetailRow { label: "Material"; value: ReaderState.material-detail; }
+                    DetailRow { label: root.de ? "Farbe" : "Color"; value: ReaderState.color-name; }
+                    DetailRow {
+                        label: root.de ? "Einstellungen" : "Settings";
+                        value: ReaderState.temperature-parameters
+                            + (ReaderState.temperature-parameters != "" && ReaderState.drying-parameters != "" ? "\n" : "")
+                            + ReaderState.drying-parameters;
+                    }
+                    for row in ReaderState.spool-details: DetailRow { label: row.label; value: row.value; }
+                }
+            }
+            if list.viewport-height > list.height: Rectangle {
+                x: parent.width + 4px;
+                y: -list.viewport-y * (list.height / list.viewport-height);
+                width: 3px;
+                height: list.height * (list.height / list.viewport-height);
+                background: Theme.muted;
+                border-radius: 2px;
+            }
+        }
+    }
+}
 
+export component SpoolView inherits Rectangle {
+    background: Theme.canvas;
+    private property <bool> de: ReaderState.german;
+    private property <bool> show-write: ReaderState.can-write-spool && ReaderState.can-choose-tag-spool
+        && !ReaderState.filaman-offline && !ReaderState.offline-pending;
+    private property <SpoolPage> page: SpoolPage.overview;
+    private property <string> identifiers: ReaderState.external-id + "/" + ReaderState.tag-uid;
+    changed identifiers => { root.page = SpoolPage.overview; }
+    changed show-write => {
+        if root.page == SpoolPage.actions { root.page = SpoolPage.overview; }
+    }
+
+    // Include symbols used by Rust in the embedded bitmap font.
+    Text { visible: false; text: "Ø°–ρ³"; }
+
+    VerticalLayout {
+        visible: root.page == SpoolPage.overview || root.page == SpoolPage.actions;
+        padding-left: 12px;
+        padding-right: 12px;
+        padding-top: 10px;
+        padding-bottom: 8px;
+        spacing: 6px;
         HorizontalLayout {
             vertical-stretch: 1;
-            spacing: 8px;
+            spacing: 14px;
+            Rectangle {
+                width: 208px;
+                background: Theme.panel;
+                border-radius: 9px;
+                clip: true;
+                if ReaderState.has-spool-image: Image {
+                    width: parent.width;
+                    height: parent.height;
+                    source: ReaderState.spool-image;
+                    image-fit: contain;
+                }
+                if !ReaderState.has-spool-image: Text {
+                    x: 10px;
+                    width: parent.width - 20px;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                    wrap: word-wrap;
+                    color: Theme.muted;
+                    font-size: Theme.caption;
+                    text: ReaderState.spool-image-loading
+                        ? (root.de ? "Produktbild wird geladen…" : "Loading product image…")
+                        : (root.de ? "Produktbild nicht verfügbar" : "Product image unavailable");
+                }
+                TouchArea {
+                    enabled: ReaderState.has-spool-image;
+                    accessible-role: button;
+                    accessible-label: root.de ? "Bild vergrößern" : "Enlarge image";
+                    clicked => { root.page = SpoolPage.photo; }
+                }
+            }
 
             VerticalLayout {
-                width: 126px;
-                spacing: 5px;
-
-                Rectangle {
-                    vertical-stretch: 1;
-                    background: Theme.panel;
-                    border-width: 1px;
-                    border-color: Theme.line;
-                    border-radius: 8px;
-
-                    if ReaderState.has-spool-image: Image {
-                        x: 5px;
-                        y: 5px;
-                        width: parent.width - 10px;
-                        height: parent.height - 10px;
-                        source: ReaderState.spool-image;
-                        image-fit: contain;
-                    }
-
-                    if !ReaderState.has-spool-image: Text {
-                        x: 8px;
-                        width: parent.width - 16px;
-                        height: parent.height;
-                        horizontal-alignment: center;
-                        vertical-alignment: center;
-                        wrap: word-wrap;
-                        color: Theme.muted;
-                        font-size: 12px;
-                        text: ReaderState.spool-image-loading
-                            ? (ReaderState.german ? "Bambu-Produktbild wird geladen…" : "Loading Bambu product image…")
-                            : (ReaderState.german ? "Produktbild nicht verfügbar" : "Product image unavailable");
-                    }
+                horizontal-stretch: 1;
+                spacing: 4px;
+                Text {
+                    max-height: ReaderState.show-bambu-color-code ? 44px : 56px;
+                    color: Theme.ink;
+                    font-size: ReaderState.material-name.character-count > 32
+                        || (ReaderState.show-bambu-color-code && ReaderState.material-name.character-count > 18)
+                        ? 19px : 25px;
+                    font-weight: 700;
+                    wrap: word-wrap;
+                    overflow: elide;
+                    text: ReaderState.material-name;
                 }
-
-                if ReaderState.color-code != "": Swatch {
-                    height: 44px;
-                    border-radius: 7px;
-                    Rectangle {
-                        border-width: 1px;
-                        border-color: Theme.muted;
-                        border-radius: 7px;
-                    }
-                    Rectangle {
-                        x: (parent.width - self.width) / 2;
-                        y: (parent.height - self.height) / 2;
-                        width: 106px;
-                        height: 22px;
-                        background: #0009;
-                        border-radius: 5px;
-                        Text {
-                            text: ReaderState.color-code + "  ↗";
-                            color: white;
-                            horizontal-alignment: center;
-                            vertical-alignment: center;
-                            font-size: 14px;
+                Text {
+                    height: 18px;
+                    font-size: Theme.caption;
+                    color: Theme.accent;
+                    overflow: elide;
+                    text: ReaderState.material-detail;
+                }
+                if ReaderState.color-code != "" || ReaderState.color-name != "": Rectangle {
+                    height: 60px;
+                    HorizontalLayout {
+                        spacing: 10px;
+                        if ReaderState.color-code != "": Swatch {
+                            width: 66px;
+                            y: 4px;
+                            height: 52px;
+                            Rectangle {
+                                border-width: 1px;
+                                border-color: Theme.muted;
+                            }
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            spacing: 3px;
+                            Text {
+                                height: 22px;
+                                text: ReaderState.color-name;
+                                font-size: 18px;
+                                font-weight: 600;
+                                color: Theme.ink;
+                                overflow: elide;
+                            }
+                            if ReaderState.color-code != "": Text {
+                                height: 18px;
+                                text: ReaderState.color-code + "  ↗";
+                                color: Theme.muted;
+                                font-size: Theme.caption;
+                            }
                         }
                     }
                     TouchArea {
+                        enabled: ReaderState.color-code != "";
                         accessible-role: button;
-                        accessible-label: ReaderState.german ? "Farbe anzeigen" : "Show color";
-                        clicked => { root.preview-open = true; }
+                        accessible-label: root.de ? "Farbe anzeigen" : "Show color";
+                        clicked => { root.page = SpoolPage.color-preview; }
                     }
                 }
-            }
-
-            Rectangle {
-                horizontal-stretch: 1;
-                background: Theme.panel;
-                border-width: 1px;
-                border-color: Theme.line;
-                border-radius: 8px;
-
-                VerticalLayout {
-                    padding-left: 8px;
-                    padding-right: 8px;
-                    padding-top: 6px;
-                    padding-bottom: 6px;
-                    spacing: 3px;
-
-                    HorizontalLayout {
-                        height: 23px;
-                        spacing: 6px;
-                        Text {
-                            horizontal-stretch: 1;
-                            vertical-alignment: center;
-                            color: Theme.ink;
-                            font-size: 19px;
-                            font-weight: 600;
-                            overflow: elide;
-                            text: ReaderState.color-name;
-                        }
-                        if ReaderState.show-bambu-color-code: Text {
-                            vertical-alignment: center;
-                            color: Theme.muted;
-                            font-size: 13px;
-                            text: (ReaderState.german ? "Bambu-Farbe " : "Bambu color ") + ReaderState.bambu-color-code;
-                        }
-                    }
-                    Rectangle { height: 1px; background: Theme.line; }
-                    if ReaderState.physical-parameters != "": Text {
-                        height: 17px;
-                        color: Theme.ink;
-                        font-size: 15px;
-                        overflow: elide;
-                        text: ReaderState.physical-parameters;
-                    }
-                    if ReaderState.temperature-parameters != "": Text {
-                        height: 17px;
-                        color: Theme.ink;
-                        font-size: 15px;
-                        overflow: elide;
-                        text: ReaderState.temperature-parameters;
-                    }
-                    if ReaderState.drying-parameters != "": Text {
-                        height: 17px;
-                        color: Theme.ink;
-                        font-size: 15px;
-                        overflow: elide;
-                        text: ReaderState.drying-parameters;
-                    }
-                    if ReaderState.production-parameters != "": Text {
-                        height: 30px;
-                        color: Theme.muted;
-                        font-size: 13px;
-                        wrap: word-wrap;
-                        overflow: elide;
-                        text: ReaderState.production-parameters;
-                    }
-                    Rectangle { vertical-stretch: 1; }
+                Rectangle { height: 1px; background: Theme.line; }
+                if ReaderState.physical-parameters != "": Text {
+                    height: 18px;
+                    font-size: 15px;
+                    color: Theme.ink;
+                    overflow: elide;
+                    text: ReaderState.physical-parameters;
                 }
+                if ReaderState.temperature-parameters != "": Text {
+                    height: 18px;
+                    font-size: 15px;
+                    color: Theme.ink;
+                    overflow: elide;
+                    text: ReaderState.temperature-parameters;
+                }
+                if ReaderState.drying-parameters != "": Text {
+                    height: 18px;
+                    font-size: 15px;
+                    color: Theme.ink;
+                    overflow: elide;
+                    text: ReaderState.drying-parameters;
+                }
+                if ReaderState.show-bambu-color-code: Text {
+                    height: 17px;
+                    font-size: Theme.caption;
+                    color: Theme.muted;
+                    text: (root.de ? "Bambu-Farbe " : "Bambu color ") + ReaderState.bambu-color-code;
+                }
+                Rectangle { vertical-stretch: 1; }
             }
         }
-
-        Text {
-            height: ReaderState.identifier-parameters.character-count > 68 ? 29px : 18px;
-            color: Theme.muted;
-            vertical-alignment: center;
-            font-size: 12px;
-            wrap: word-wrap;
-            overflow: elide;
-            text: ReaderState.identifier-parameters;
-        }
-
-        if ReaderState.has-location-action || root.show-write: HorizontalLayout {
+        HorizontalLayout {
             height: 42px;
             spacing: 8px;
-
             if ReaderState.has-location-action: ActionButton {
                 horizontal-stretch: 1;
                 border-width: 1px;
@@ -219,13 +254,13 @@ export component SpoolView inherits Rectangle {
                 enabled: !ReaderState.filaman-busy;
                 clicked => { ReaderState.manage-location(); }
             }
-            if root.show-write: ActionButton {
+            if !ReaderState.has-location-action: Rectangle { horizontal-stretch: 1; }
+            ActionButton {
                 width: 56px;
                 label: "• • •";
                 accessible-role: button;
-                accessible-label: ReaderState.german ? "Weitere Aktionen" : "More actions";
-                enabled: !ReaderState.filaman-busy;
-                clicked => { root.more-open = true; }
+                accessible-label: root.de ? "Weitere Aktionen" : "More actions";
+                clicked => { root.page = SpoolPage.actions; }
             }
         }
 
@@ -237,16 +272,16 @@ export component SpoolView inherits Rectangle {
                 horizontal-stretch: 1;
                 vertical-alignment: center;
                 color: ReaderState.reading ? Theme.caution : Theme.accent;
-                font-size: 14px;
+                font-size: Theme.caption;
                 overflow: elide;
-                text: ReaderState.reading ? (ReaderState.german ? "Tag wird gelesen…" : "Reading tag…") : ReaderState.status-text;
+                text: ReaderState.reading ? (root.de ? "Tag wird gelesen…" : "Reading tag…") : ReaderState.status-text;
             }
         }
     }
 
-    if root.more-open && root.show-write: Rectangle {
+    if root.page == SpoolPage.actions: Rectangle {
         background: #0006;
-        TouchArea { clicked => { root.more-open = false; } }
+        TouchArea { clicked => { root.page = SpoolPage.overview; } }
         Rectangle {
             x: parent.width - self.width - 12px;
             y: parent.height - self.height - 84px;
@@ -259,18 +294,19 @@ export component SpoolView inherits Rectangle {
             actions := VerticalLayout {
                 padding: 6px;
                 spacing: 4px;
-                if ReaderState.color-code != "": ActionButton {
-                    label: ReaderState.german ? "Farbe anzeigen" : "Show color";
-                    clicked => {
-                        root.more-open = false;
-                        root.preview-open = true;
-                    }
-                }
                 ActionButton {
-                    label: ReaderState.german ? "Sticker hinzufügen" : "Add sticker";
+                    label: root.de ? "Spulendetails" : "Spool details";
+                    clicked => { root.page = SpoolPage.details; }
+                }
+                if ReaderState.color-code != "": ActionButton {
+                    label: root.de ? "Farbe anzeigen" : "Show color";
+                    clicked => { root.page = SpoolPage.color-preview; }
+                }
+                if root.show-write: ActionButton {
+                    label: root.de ? "Sticker hinzufügen" : "Add sticker";
                     enabled: !ReaderState.filaman-busy;
                     clicked => {
-                        root.more-open = false;
+                        root.page = SpoolPage.overview;
                         ReaderState.begin-tag-write();
                     }
                 }
@@ -278,24 +314,30 @@ export component SpoolView inherits Rectangle {
         }
     }
 
-    if root.preview-open && ReaderState.color-code != "": Swatch {
-        Rectangle {
-            x: (parent.width - self.width) / 2;
-            y: parent.height - self.height - 20px;
-            width: hint.preferred-width + 28px;
-            height: 36px;
-            border-radius: 18px;
-            background: #101923dd;
-            hint := Text {
-                text: ReaderState.color-code
-                    + (ReaderState.has-secondary-color ? "  /  " + ReaderState.secondary-color-code : "")
-                    + (ReaderState.german ? "   ·   Tippen zum Schließen" : "   ·   Tap to close");
-                horizontal-alignment: center;
-                vertical-alignment: center;
-                color: Theme.ink;
-                font-size: Theme.caption;
-            }
+    if root.page == SpoolPage.details: SpoolDetails {
+        close => { root.page = SpoolPage.overview; }
+    }
+    if root.page == SpoolPage.photo: Rectangle {
+        Image {
+            width: parent.width;
+            height: parent.height;
+            source: ReaderState.spool-image;
+            image-fit: contain;
         }
-        TouchArea { clicked => { root.preview-open = false; } }
+        Text {
+            x: parent.width - 48px;
+            y: 0px;
+            height: 46px;
+            width: 46px;
+            text: "×";
+            color: Theme.ink;
+            font-size: 28px;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+        TouchArea { clicked => { root.page = SpoolPage.overview; } }
+    }
+    if root.page == SpoolPage.color-preview: Swatch {
+        TouchArea { clicked => { root.page = SpoolPage.overview; } }
     }
 }

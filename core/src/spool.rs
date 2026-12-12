@@ -129,7 +129,7 @@ impl FilamentSpool {
     }
 }
 
-fn format_uuid(uuid: [u8; 16]) -> String {
+pub(crate) fn format_uuid(uuid: [u8; 16]) -> String {
     let encoded = hex::encode(uuid);
     format!(
         "{}-{}-{}-{}-{}",

@@ -1,16 +1,14 @@
 use alloc::{format, string::String, vec::Vec};
 
-use slint::Color;
+use slint::{Color, ModelRc, VecModel};
 
-use super::ReaderState;
+use super::{ReaderState, SpoolDetail};
 use crate::spool::{FilamentSpool, ProductReference, SpoolSource};
 
 pub fn render(state: &ReaderState, spool: &FilamentSpool, german: bool) {
     state.set_material_name(spool.display_name().into());
     state.set_material_detail(format!("{} · {}", spool.material_type, spool.source_detail).into());
-    let color_code = |color: &[u8; 4]| format!("#{}", hex::encode_upper(color));
     state.set_color_code(spool.colors.first().map(color_code).unwrap_or_default().into());
-    state.set_secondary_color_code(spool.colors.get(1).map(color_code).unwrap_or_default().into());
     let bambu_color_code = match &spool.product_reference {
         ProductReference::Bambu { color_code, .. } => color_code.as_str(),
         ProductReference::OpenPrintTag { .. } => "",
@@ -31,16 +29,69 @@ pub fn render(state: &ReaderState, spool: &FilamentSpool, german: bool) {
     state.set_physical_parameters(physical_parameters(spool, german).into());
     state.set_temperature_parameters(temperature_parameters(spool, german).into());
     state.set_drying_parameters(drying_parameters(spool, german).into());
-    state.set_production_parameters(spool.additional_details.join(" · ").into());
-    state.set_identifier_parameters(
-        format!(
-            "{} {} · Tag UID {}",
-            text(german, "External ID", "Externe ID"),
-            spool.external_id,
-            spool.tag_uid
-        )
-        .into(),
-    );
+    state.set_external_id(spool.external_id.as_str().into());
+    state.set_tag_uid(spool.tag_uid.as_str().into());
+    state.set_spool_details(detail_rows(spool, german));
+}
+
+fn color_code(color: &[u8; 4]) -> String {
+    format!("#{}", hex::encode_upper(color))
+}
+
+fn detail_rows(spool: &FilamentSpool, german: bool) -> ModelRc<SpoolDetail> {
+    let mut rows = Vec::new();
+    let mut add = |en, de, value: &str| {
+        if !value.is_empty() {
+            rows.push(SpoolDetail { label: text(german, en, de).into(), value: value.into() });
+        }
+    };
+    if let Some(brand) = &spool.brand {
+        add("Brand", "Hersteller", brand);
+    }
+    for color in &spool.colors {
+        add("Color (RGBA)", "Farbe (RGBA)", &color_code(color));
+    }
+    if let Some(g) = spool.nominal_weight_g {
+        add("Full weight", "Füllgewicht", &format!("{g:.0} g"));
+    }
+    if let Some(g) = spool.remaining_weight_g {
+        add("Remaining", "Restmenge", &format!("{g:.0} g"));
+    }
+    if let Some(g) = spool.empty_container_weight_g {
+        add("Empty spool", "Leerspule", &format!("{g:.0} g"));
+    }
+    if let Some(mm) = spool.diameter_mm {
+        add("Diameter", "Durchmesser", &format!("{mm:.2} mm"));
+    }
+    if let Some(m) = spool.length_m {
+        add("Length", "Länge", &format!("{m:.0} m"));
+    }
+    match &spool.product_reference {
+        ProductReference::Bambu { color_code, detailed_filament_type, production_date, spool_width_mm, .. } => {
+            add("Bambu color", "Bambu-Farbe", color_code);
+            add("Tag type", "Tag-Typ", detailed_filament_type);
+            add("Produced", "Produktion", production_date);
+            add("Spool width", "Spulenbreite", &format!("{spool_width_mm:.2} mm"));
+        }
+        ProductReference::OpenPrintTag { brand_uuid, material_uuid, gtin, ndef_uri, .. } => {
+            if let Some(gtin) = gtin {
+                add("GTIN", "GTIN", &format!("{gtin}"));
+            }
+            if let Some(uuid) = brand_uuid {
+                add("Brand UUID", "Marken-UUID", &crate::spool::format_uuid(*uuid));
+            }
+            if let Some(uuid) = material_uuid {
+                add("Material UUID", "Material-UUID", &crate::spool::format_uuid(*uuid));
+            }
+            if let Some(uri) = ndef_uri {
+                add("NDEF URI", "NDEF-URI", uri);
+            }
+            for detail in &spool.additional_details {
+                add("Additional info", "Zusatzinfo", detail);
+            }
+        }
+    }
+    ModelRc::new(VecModel::from(rows))
 }
 
 fn physical_parameters(spool: &FilamentSpool, german: bool) -> String {

@@ -36,8 +36,10 @@ endet mit Strg+C im Terminal.
    gewünschte Spule wählen. Alternativ unter **Tag am Lesegerät** Bambu Lab PLA
    Basic Schwarz (RFID, FilaMan #42) oder Prusament PLA Galaxy Black
    (OpenPrintTag, FilaMan #73) auflegen und den Schreibdialog über **••• → Sticker hinzufügen**
-   öffnen. Ein Tipp auf den Farbcode zeigt die Farbe im Vollbild, ein
-   weiterer Tipp führt zur Spule zurück. Die Spulendaten verwenden dieselbe
+   öffnen. Ein Tipp auf das Bild, den Farbcode oder das Farbfeld öffnet die
+   Vollbildansicht. Ein weiterer Tipp führt zur Spule zurück.
+   **••• → Spulendetails** zeigt unter anderem die externe ID und die
+   Tag-UID. Zum Scrollen innerhalb der Tabelle mit der Maus ziehen. Die Spulendaten verwenden dieselbe
    Anzeigeformatierung wie die Firmware. Das Prusament-Beispiel wird aus einem OpenPrintTag-Beispieldatensatz
    dekodiert. Bambu verwendet vorbereitete Daten einer Beispielspule.
 2. Unter **Tag am Lesegerät** den **NTAG-Sticker** auflegen und auf dem
@@ -75,7 +77,7 @@ In der Gesamtansicht ziehst du vom unteren Displayrand nach oben.
 Die Geste funktioniert auch in den Spulendetails und in Dialogen. **Updates**
 öffnet die Update-Seite. Ziehe vom oberen Rand nach unten, um eine Ebene
 zurückzugehen. Die Vorschau simuliert die Navigation ohne Firmware-Download.
-Die Spulendetails öffnest du durch Auflegen von Bambu oder Prusament. Die Referenz unterstützt Deutsch und die bisherigen
+Die Spulenübersicht öffnest du durch Auflegen von Bambu oder Prusament. Die Referenz unterstützt Deutsch und die bisherigen
 drei Betriebsarten. Bei neueren Szenarien zeigt die Vergleichsseite unter
 jedem Display den dort aktiven Zustand.
 

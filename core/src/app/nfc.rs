@@ -485,8 +485,9 @@ impl ReaderController {
         state.set_physical_parameters("".into());
         state.set_temperature_parameters("".into());
         state.set_drying_parameters("".into());
-        state.set_production_parameters("".into());
-        state.set_identifier_parameters(format!("NFC UID {uid}").into());
+        state.set_external_id("".into());
+        state.set_tag_uid(uid.into());
+        state.set_spool_details(ModelRc::default());
         self.framework.borrow().undim_display();
     }
 }
