@@ -83,7 +83,7 @@ export component DeviceBar inherits Rectangle {
 
     Rectangle {
         x: 0px;
-        width: title.preferred-width + 2 * Theme.margin + (root.detail ? 20px : 0px);
+        width: title.preferred-width + 2 * Theme.margin;
         background: back.pressed ? Theme.panel : transparent;
         title := Text {
             x: Theme.margin;
@@ -92,14 +92,6 @@ export component DeviceBar inherits Rectangle {
             font-size: Theme.title;
             font-weight: 700;
             color: Theme.ink;
-            vertical-alignment: center;
-        }
-        if root.detail: Text {
-            x: title.x + title.width + 6px;
-            height: parent.height;
-            text: "↓";
-            color: Theme.accent;
-            font-size: 22px;
             vertical-alignment: center;
         }
         back := TouchArea {
