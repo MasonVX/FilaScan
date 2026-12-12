@@ -1,4 +1,5 @@
 import { ReaderState } from "app.slint";
+import { UpdateChannel } from "channel.slint";
 
 export { ReaderState }
 
@@ -375,8 +376,8 @@ component UpdateView inherits Rectangle {
     background: #10151d;
 
     VerticalLayout {
-        padding: 18px;
-        spacing: 12px;
+        padding: 12px;
+        spacing: 6px;
 
         Text {
             height: 38px;
@@ -397,8 +398,10 @@ component UpdateView inherits Rectangle {
             text: (ReaderState.german ? "Installierte Version: " : "Installed version: ") + ReaderState.current-version;
         }
 
+        UpdateChannel { }
+
         Rectangle {
-            height: 98px;
+            vertical-stretch: 1;
             background: ReaderState.update-error ? #3a2026 : ReaderState.update-available ? #173629 : #1d2733;
             border-width: 1px;
             border-color: ReaderState.update-error ? #d16a76 : ReaderState.update-available ? #5ee08a : #344250;
@@ -425,7 +428,9 @@ component UpdateView inherits Rectangle {
                             ? (ReaderState.german ? "Prüfung fehlgeschlagen\n" : "Update check failed\n") + ReaderState.update-error-text
                             : ReaderState.update-available
                                 ? (ReaderState.german ? "Neue Version verfügbar: " : "New version available: ") + ReaderState.available-version
-                                : (ReaderState.german ? "Die Firmware ist aktuell." : "The firmware is up to date.");
+                                : ReaderState.available-version == ""
+                                    ? (ReaderState.german ? "Kanal noch nicht geprüft." : "Channel not checked yet.")
+                                    : (ReaderState.german ? "Keine neuere Version in diesem Kanal." : "No newer version on this channel.");
             }
         }
 

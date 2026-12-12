@@ -352,11 +352,12 @@ does not require a persistent USB or browser diagnostic connection.
 
 ### Firmware updates
 
-FilaScan supports user-initiated over-the-air updates through the protected web
-interface. **Stable** is selected by default. Choose **Beta** in **Firmware update**
-to check for pre-releases. FilaScan saves the channel on the device and uses it
-for update checks from the display as well. **Check for updates** shows the
-published version and **Install update** asks you to confirm that version.
+Choose **Stable** (default) or **Beta** on the device's **Firmware update**
+page or in the protected web interface. Both use the same setting, saved on
+the device. Changing the channel on the display immediately checks that
+channel. In the web interface, select **Check for updates** after switching.
+Switching never installs firmware. Select **Install update** and confirm the
+offered version to begin installation.
 An installation requires a newer version than the running firmware. After
 switching back to Stable, install the next newer stable release when available.
 Progress and failures are shown

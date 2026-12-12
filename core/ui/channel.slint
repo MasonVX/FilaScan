@@ -1,0 +1,40 @@
+import { ReaderState } from "app.slint";
+
+component ChannelOption inherits Rectangle {
+    in property <bool> beta;
+    private property <bool> selected: ReaderState.update-beta == root.beta;
+    private property <string> label: root.beta ? "Beta" : (ReaderState.german ? "Stabil" : "Stable");
+    horizontal-stretch: 1;
+    border-radius: 7px;
+    background: root.selected ? (root.beta ? #ffc370 : #62e2cf)
+        : touch.pressed ? #365566 : #203643;
+    Text {
+        text: root.label;
+        font-size: 16px;
+        font-weight: 600;
+        color: root.selected ? #0c151e : #f3f8fc;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    touch := TouchArea {
+        accessible-role: button;
+        accessible-label: root.label;
+        enabled: !root.selected && !ReaderState.update-checking
+            && !ReaderState.update-installing && !ReaderState.update-confirming;
+        clicked => { ReaderState.select-update-channel(root.beta); }
+    }
+}
+
+export component UpdateChannel inherits HorizontalLayout {
+    height: 42px;
+    spacing: 6px;
+    Text {
+        width: 140px;
+        text: ReaderState.german ? "Update-Kanal" : "Update channel";
+        font-size: 16px;
+        color: #f3f8fc;
+        vertical-alignment: center;
+    }
+    ChannelOption { beta: false; }
+    ChannelOption { beta: true; }
+}

@@ -67,6 +67,10 @@ impl OtaService {
         })
     }
 
+    pub fn channel(&self) -> Channel {
+        self.channel.get()
+    }
+
     pub fn status(&self) -> Status {
         let checked = self.checked.borrow();
         Status {

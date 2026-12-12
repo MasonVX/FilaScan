@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.11 - 2026-12-12
+
+- Switch between Stable and Beta on the firmware update screen. Changing
+  the channel saves the selection and checks for updates without installing.
+
 ## 0.2.10 - 2026-12-11
 
 - Choose the stable or beta firmware channel in the protected web interface.

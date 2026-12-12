@@ -87,6 +87,7 @@ impl AppWithStateBuilder for WifiAppBuilder {
                                     state.ota.set_channel(channel)?;
                                     let window = state.ui.unwrap();
                                     let ui = window.global::<ReaderState>();
+                                    ui.set_update_beta(channel == Channel::Beta);
                                     ui.set_update_available(false);
                                     ui.set_update_confirming(false);
                                     ui.set_update_error(false);
