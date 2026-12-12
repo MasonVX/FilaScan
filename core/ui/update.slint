@@ -11,7 +11,7 @@ export component UpdateView inherits Rectangle {
         padding-left: Theme.margin;
         padding-right: Theme.margin;
         padding-top: 8px;
-        padding-bottom: 8px;
+        padding-bottom: 16px;
         spacing: 8px;
 
         Rectangle {
@@ -20,6 +20,7 @@ export component UpdateView inherits Rectangle {
                 spacing: 8px;
                 Rectangle {
                     width: 78px;
+                    visible: !ReaderState.update-installing;
                     background: back-touch.pressed ? Theme.panel : transparent;
                     Text {
                         text: de ? "‹ Zurück" : "‹ Back";
@@ -75,7 +76,7 @@ export component UpdateView inherits Rectangle {
         }
 
         Rectangle {
-            height: 104px;
+            vertical-stretch: 1;
             background: ReaderState.update-error ? #2b2028
                 : ReaderState.update-available ? #172b2c : Theme.panel;
             border-width: 1px;
@@ -101,7 +102,7 @@ export component UpdateView inherits Rectangle {
                             : ReaderState.update-checking
                                 ? (de ? "Suche nach Updates" : "Checking for updates")
                                 : ReaderState.update-error
-                                    ? (de ? "Update fehlgeschlagen" : "Update failed")
+                                    ? (de ? "Update nicht möglich" : "Update unavailable")
                                     : ReaderState.update-available
                                         ? (de ? "Neue Version verfügbar" : "Update available")
                                         : (de ? "Firmware ist aktuell" : "Firmware is up to date");
@@ -112,9 +113,8 @@ export component UpdateView inherits Rectangle {
                     }
                 }
                 Text {
-                    width: parent.width;
-                    horizontal-stretch: 1;
                     vertical-stretch: 1;
+                    overflow: elide;
                     wrap: word-wrap;
                     color: Theme.ink;
                     font-size: Theme.caption;
@@ -135,23 +135,23 @@ export component UpdateView inherits Rectangle {
             }
         }
 
-        HorizontalLayout {
+        if !ReaderState.update-installing: HorizontalLayout {
+            height: 42px;
             spacing: 8px;
             if ReaderState.update-confirming: ActionButton {
-                label: de ? "Jetzt installieren" : "Install now";
-                enabled: !ReaderState.update-checking && !ReaderState.update-installing;
-                primary: true;
-                clicked => { ReaderState.update-install-confirmed(); }
-            }
-            if ReaderState.update-confirming: ActionButton {
                 label: de ? "Abbrechen" : "Cancel";
-                enabled: !ReaderState.update-installing;
                 normal-color: #54343a;
                 clicked => { ReaderState.update-confirming = false; }
             }
+            if ReaderState.update-confirming: ActionButton {
+                label: de ? "Jetzt installieren" : "Install now";
+                enabled: !ReaderState.update-checking;
+                primary: true;
+                clicked => { ReaderState.update-install-confirmed(); }
+            }
             if !ReaderState.update-confirming && ReaderState.update-available: ActionButton {
                 label: de ? "Update installieren" : "Install update";
-                enabled: !ReaderState.update-installing && !ReaderState.update-checking;
+                enabled: !ReaderState.update-checking;
                 normal-color: #235f3b;
                 clicked => { ReaderState.update-confirming = true; }
             }
@@ -159,7 +159,7 @@ export component UpdateView inherits Rectangle {
                 label: ReaderState.update-checking
                     ? (de ? "Prüfe…" : "Checking…")
                     : (de ? "Erneut prüfen" : "Check again");
-                enabled: !ReaderState.update-checking && !ReaderState.update-installing;
+                enabled: !ReaderState.update-checking;
                 normal-color: #24506a;
                 clicked => {
                     ReaderState.update-page-opened();

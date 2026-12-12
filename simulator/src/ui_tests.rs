@@ -14,6 +14,7 @@ fn displays_spool_details_and_completes_an_interrupted_nfc_write() {
     view.show().unwrap();
     let act = |action| apply_action(action, &view, &state, &model);
 
+    let tap = |x, y| act(Action::Tap { x, y });
     let swipe = |y, end_y| {
         act(Action::Swipe {
             x: 240.,
@@ -50,7 +51,16 @@ fn displays_spool_details_and_completes_an_interrupted_nfc_write() {
         state.get_update_error(),
         "simulated update check did not run"
     );
+    state.set_update_error(false);
+    state.set_update_available(true);
+    state.set_available_version("Demo".into());
+    tap(100., 280.);
+    assert!(state.get_update_confirming());
+    tap(100., 280.);
+    assert!(!state.get_update_confirming());
     state.set_update_installing(true);
+    tap(50., 28.);
+    assert!(state.get_update_page_visible());
     swipe(12., 150.);
     assert!(state.get_update_page_visible());
     state.set_update_installing(false);
@@ -78,7 +88,7 @@ fn displays_spool_details_and_completes_an_interrupted_nfc_write() {
     open_menu();
     act(Action::Tap { x: 60., y: 18. });
     assert!(!state.get_status_visible());
-    act(Action::Tap { x: 220., y: 260. });
+    tap(220., 285.);
     assert!(!state.get_spool_picker());
     act(Action::Language {
         value: Language::En,
@@ -100,7 +110,6 @@ fn displays_spool_details_and_completes_an_interrupted_nfc_write() {
     assert!(state.get_drying_parameters().contains("55 °C"));
     assert!(state.get_identifier_parameters().contains("Tag UID"));
 
-    let tap = |x, y| act(Action::Tap { x, y });
     let pixels = || {
         let mut frame = SharedPixelBuffer::<Rgb8Pixel>::new(WIDTH, HEIGHT);
         platform::update_timers_and_animations();
@@ -137,7 +146,18 @@ fn displays_spool_details_and_completes_an_interrupted_nfc_write() {
     assert!(state.get_tag_dialog());
     assert!(state.get_tag_target().contains("#42"));
     assert!(!state.get_tag_can_confirm());
-    state.invoke_cancel_tag_write();
+    tap(350., 285.);
+    assert!(!state.get_tag_dialog());
+    tap(140., 262.);
+    assert!(state.get_choosing_location());
+    tap(120., 285.);
+    assert!(state.get_confirming_archive());
+    assert!(state.get_location_prompt().contains("Bestand"));
+    tap(350., 285.);
+    assert!(!state.get_confirming_archive());
+    assert!(state.get_choosing_location());
+    tap(350., 285.);
+    assert!(!state.get_choosing_location());
     sample.colors.clear();
     spool_view::render(&state, &sample, true);
     assert!(state.get_color_code().is_empty());
@@ -183,11 +203,26 @@ fn displays_spool_details_and_completes_an_interrupted_nfc_write() {
     });
     assert_eq!(state.get_device().pending, 0);
     act(Action::Tag { value: Tag::None });
-    state.invoke_choose_tag_spool();
+    tap(220., 285.);
+    assert!(state.get_spool_picker());
+    let step = Rc::new(std::cell::Cell::new(0));
+    let observed = step.clone();
+    state.on_spool_choice_step(move |direction| observed.set(direction));
+    tap(345., 235.);
+    assert_eq!(step.get(), 0);
+    state.set_spool_choice_next(true);
+    tap(345., 235.);
+    assert_eq!(step.get(), 1);
+    state.set_spool_choice_next(false);
+    state.set_spool_choice_previous(true);
+    tap(125., 235.);
+    assert_eq!(step.get(), -1);
+    state.set_spool_choice_previous(false);
     open_menu();
     close_menu();
     assert!(state.get_spool_picker());
-    state.invoke_tag_spool_selected(73, "Prusament PLA Galaxy Black".into());
+    tap(235., 155.);
+    assert!(state.get_tag_target().contains("#73"));
     assert!(state.get_tag_dialog());
     assert!(!state.get_tag_can_confirm());
 
@@ -204,7 +239,7 @@ fn displays_spool_details_and_completes_an_interrupted_nfc_write() {
     act(Action::Fault {
         value: Fault::Interrupted,
     });
-    state.invoke_confirm_tag_write();
+    tap(240., 235.);
     assert!(state.get_tag_prompt().contains("unterbrochen"));
     assert!(model.borrow().bound_spool().is_none());
     assert!(!state.get_tag_can_confirm());
@@ -214,7 +249,7 @@ fn displays_spool_details_and_completes_an_interrupted_nfc_write() {
     act(Action::Fault {
         value: Fault::Readback,
     });
-    state.invoke_confirm_tag_write();
+    tap(240., 235.);
     assert!(
         state
             .get_tag_prompt()
@@ -224,7 +259,7 @@ fn displays_spool_details_and_completes_an_interrupted_nfc_write() {
     assert!(model.borrow().bound_spool().is_none());
 
     act(Action::Tag { value: Tag::Ntag });
-    state.invoke_confirm_tag_write();
+    tap(240., 235.);
     assert_eq!(state.get_tag_prompt(), "Sticker verifiziert und zugeordnet");
     act(Action::Language {
         value: Language::En,

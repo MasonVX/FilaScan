@@ -29,16 +29,24 @@ export component NfcTagView inherits Rectangle {
             text: ReaderState.tag-target;
         }
 
-        Text {
-            color: ReaderState.tag-busy ? Theme.caution : Theme.muted;
-            font-size: Theme.body;
-            vertical-alignment: center;
-            wrap: word-wrap;
-            text: ReaderState.tag-prompt;
+        Rectangle {
+            height: ReaderState.spool-picker ? 38px : 86px;
+            background: ReaderState.spool-picker ? transparent : Theme.panel;
+            border-radius: 8px;
+            Text {
+                x: ReaderState.spool-picker ? 0px : 12px;
+                width: parent.width - 2 * self.x;
+                color: ReaderState.tag-busy ? Theme.caution : Theme.ink;
+                font-size: Theme.body;
+                vertical-alignment: center;
+                wrap: word-wrap;
+                text: ReaderState.tag-prompt;
+            }
         }
 
         if ReaderState.spool-picker: Flickable {
             vertical-stretch: 1;
+            max-height: root.height;
             viewport-height: spool-list.preferred-height;
             spool-list := VerticalLayout {
                 width: parent.width;
@@ -66,9 +74,16 @@ export component NfcTagView inherits Rectangle {
             }
         }
 
-        // Keep the action row and Close button at a stable position while
-        // allowing the picker list or the message area to use spare height.
-        if !ReaderState.spool-picker: Rectangle { vertical-stretch: 1; background: transparent; }
+        if !ReaderState.spool-picker: Rectangle {
+            vertical-stretch: 1;
+            if ReaderState.tag-can-confirm: ActionButton {
+                y: parent.height - self.height;
+                label: ReaderState.german ? "Bestätigen" : "Confirm";
+                primary: true;
+                enabled: !ReaderState.tag-busy;
+                clicked => { ReaderState.confirm-tag-write(); }
+            }
+        }
         HorizontalLayout {
             height: 42px;
             spacing: 8px;
@@ -77,19 +92,12 @@ export component NfcTagView inherits Rectangle {
                 enabled: !ReaderState.tag-busy;
                 clicked => { ReaderState.choose-tag-spool(); }
             }
-            if ReaderState.tag-can-confirm && !ReaderState.spool-picker: ActionButton {
-                label: ReaderState.german ? "Bestätigen" : "Confirm";
-                primary: true;
+            ActionButton {
+                label: ReaderState.german ? "Schließen" : "Close";
                 enabled: !ReaderState.tag-busy;
-                clicked => { ReaderState.confirm-tag-write(); }
+                normal-color: #263745;
+                clicked => { ReaderState.cancel-tag-write(); }
             }
-        }
-        ActionButton {
-            height: 42px;
-            label: ReaderState.german ? "Schließen" : "Close";
-            enabled: !ReaderState.tag-busy;
-            normal-color: #54343a;
-            clicked => { ReaderState.cancel-tag-write(); }
         }
     }
 }

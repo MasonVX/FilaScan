@@ -35,9 +35,10 @@ endet mit Strg+C im Terminal.
 1. Im angezeigten Touchscreen **NFC-Sticker schreiben** antippen und die
    gewünschte Spule wählen. Alternativ unter **Tag am Lesegerät** Bambu Lab PLA
    Basic Schwarz (RFID, FilaMan #42) oder Prusament PLA Galaxy Black
-   (OpenPrintTag, FilaMan #73) auflegen und den Schreibdialog über ihren Standort
-   öffnen. Die Spulendaten verwenden dieselbe Anzeigeformatierung wie die
-   Firmware. Das Prusament-Beispiel wird aus einem OpenPrintTag-Beispieldatensatz
+   (OpenPrintTag, FilaMan #73) auflegen und den Schreibdialog über **••• → Sticker hinzufügen**
+   öffnen. Ein Tipp auf den Farbcode zeigt die Farbe im Vollbild, ein
+   weiterer Tipp führt zur Spule zurück. Die Spulendaten verwenden dieselbe
+   Anzeigeformatierung wie die Firmware. Das Prusament-Beispiel wird aus einem OpenPrintTag-Beispieldatensatz
    dekodiert. Bambu verwendet vorbereitete Daten einer Beispielspule.
 2. Unter **Tag am Lesegerät** den **NTAG-Sticker** auflegen und auf dem
    Display bestätigen. Der Status neben dem Display unterscheidet zwischen
@@ -61,14 +62,16 @@ Simulatoren. Zurücksetzen leert auch deren virtuelle Sticker.
 | 8787 | Bisherige Oberfläche auf `feature/desktop-simulator` |
 | 8781 | Start |
 | 8782 | Gerätestatus |
-| 8783 | Spulendetails |
-| 8784 | Lagerort |
+| 8783 | Bisherige Spulendetails |
+| 8784 | Lagerort, Import und Archivierung |
 | 8785 | NFC-Schreibdialog |
-| 8786 | Import und Archivierung |
-| 8788 | Gerätemenü und Updates |
+| 8786 | Firmware-Update |
+| 8788 | Gesamtansicht mit Spulenmenü und Farbvorschau |
 
-Jeder Port zeigt die gesamte Anwendung des jeweiligen Worktrees.
-In der Vorschau mit Gerätemenü ziehst du vom unteren Displayrand nach oben.
+Jeder Port zeigt die gesamte Anwendung. Für den gemeinsamen Review kannst du
+den Branch `feature/ui-review` auf den Ports 8784, 8785, 8786 und 8788
+parallel starten und in jeder Instanz eine andere Ansicht öffnen.
+In der Gesamtansicht ziehst du vom unteren Displayrand nach oben.
 Die Geste funktioniert auch in den Spulendetails und in Dialogen. **Updates**
 öffnet die Update-Seite. Ziehe vom oberen Rand nach unten, um eine Ebene
 zurückzugehen. Die Vorschau simuliert die Navigation ohne Firmware-Download.

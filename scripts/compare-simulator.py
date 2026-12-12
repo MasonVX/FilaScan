@@ -19,7 +19,7 @@ INSTANCES = {
     "spool": 8783,
     "location": 8784,
     "nfc": 8785,
-    "import": 8786,
+    "update": 8786,
     "settings": 8788,
 }
 REFERENCE_MODES = {"online", "legacy", "offline"}

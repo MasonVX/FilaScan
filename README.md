@@ -58,7 +58,9 @@ field. For Prusament tags, FilaScan uses the manufacturer's material-name suffix
 when it contains a product variant (for example, `PLA Galaxy Black` becomes
 `Galaxy Black`). Other manufacturers use a localized approximate color family
 calculated from the RGB value until a manufacturer-specific resolver is added.
-The exact hexadecimal RGBA value remains visible in the color preview.
+Tap the color code below the product image for a full-screen preview. A
+two-color spool shows both colors side by side with their hexadecimal RGBA
+values. Tap anywhere to return to the spool details.
 Bambu-specific color codes are shown only for Bambu tags.
 Long manufacturer and material names wrap onto two lines on the device display.
 
@@ -176,7 +178,7 @@ shows **Basic mode** or **FilaScan Import** after checking the connection.
 
 #### Writing an NFC sticker
 
-In the spool's location menu, select **Write NFC**, or open **Write NFC sticker**
+On a recognized spool, open **•••** and select **Add sticker**, or open **Write NFC sticker**
 from the idle screen and select an existing spool. Place a blank NTAG213,
 NTAG215 or NTAG216 sticker on the reader and confirm the displayed spool and
 tag. FilaScan writes and verifies the spool reference, then sends the sticker UID

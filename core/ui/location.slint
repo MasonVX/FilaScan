@@ -6,14 +6,16 @@ export component LocationSelectionView inherits Rectangle {
     private property <bool> de: ReaderState.german;
 
     VerticalLayout {
-        padding: 8px;
-        spacing: 4px;
+        padding-left: 12px;
+        padding-right: 12px;
+        padding-top: 10px;
+        padding-bottom: 16px;
+        spacing: 6px;
 
         Text {
-            height: 34px;
-            horizontal-alignment: center;
+            height: 28px;
             vertical-alignment: center;
-            color: Theme.accent;
+            color: Theme.ink;
             font-size: Theme.title;
             font-weight: 700;
             text: ReaderState.confirming-archive
@@ -31,7 +33,8 @@ export component LocationSelectionView inherits Rectangle {
                 padding-left: 12px;
                 padding-right: 12px;
                 spacing: 8px;
-                if ReaderState.color-name != "": Rectangle {
+                if ReaderState.color-code != "": Rectangle {
+                    y: (parent.height - self.height) / 2;
                     width: 18px;
                     height: 18px;
                     border-radius: 9px;
@@ -46,7 +49,7 @@ export component LocationSelectionView inherits Rectangle {
                     color: Theme.ink;
                     font-size: Theme.body;
                     font-weight: 600;
-                    text: ReaderState.material-name + " · " + ReaderState.color-name;
+                    text: ReaderState.material-name + (ReaderState.color-name == "" ? "" : " · " + ReaderState.color-name);
                 }
             }
         }
@@ -68,7 +71,7 @@ export component LocationSelectionView inherits Rectangle {
                     color: Theme.caution;
                     font-size: Theme.caption;
                     font-weight: 600;
-                    text: root.de ? "Offline · vorgemerkt" : "Offline · queued to sync";
+                    text: root.de ? "Auf SD vorgemerkt" : "Queued on SD";
                 }
                 Text {
                     vertical-stretch: 1;
@@ -83,7 +86,7 @@ export component LocationSelectionView inherits Rectangle {
         }
 
         if ReaderState.confirming-archive: Rectangle {
-            height: 76px;
+            vertical-stretch: 1;
             background: #2c2024;
             border-width: 1px;
             border-color: Theme.danger;
@@ -105,7 +108,7 @@ export component LocationSelectionView inherits Rectangle {
 
         if !ReaderState.confirming-archive: Flickable {
             vertical-stretch: 1;
-            min-height: 80px;
+            max-height: root.height;
             viewport-height: location-layout.preferred-height;
             location-layout := VerticalLayout {
                 width: parent.width;

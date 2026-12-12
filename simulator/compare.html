@@ -187,11 +187,11 @@
       { id: 'reference', name: 'Referenz', port: 8787 },
       { id: 'home', name: 'Start', port: 8781 },
       { id: 'status', name: 'Status', port: 8782 },
-      { id: 'spool', name: 'Spule', port: 8783 },
+      { id: 'spool', name: 'Spule bisher', port: 8783 },
       { id: 'location', name: 'Lagerort', port: 8784 },
       { id: 'nfc', name: 'NFC', port: 8785 },
-      { id: 'import', name: 'Import', port: 8786 },
-      { id: 'settings', name: 'Gerätemenü', port: 8788 },
+      { id: 'update', name: 'Updates', port: 8786 },
+      { id: 'settings', name: 'Gesamtansicht', port: 8788 },
     ];
 
     const modes = {
@@ -223,7 +223,7 @@
       } catch {
         // The comparison remains available when browser storage is disabled.
       }
-      return ['reference', 'home', 'status', 'spool'];
+      return ['location', 'nfc', 'update', 'settings'];
     }
 
     const selected = new Set(savedViews());
@@ -257,7 +257,7 @@
       image.alt = `FilaScan-Display · ${instance.name}`;
       bindDisplay(image, () => busy, command => {
         if (command.action === 'swipe' && !instance.supportsSwipe) {
-          notice.textContent = `${instance.name} unterstützt diese Geste noch nicht. Wähle das Gerätemenü.`;
+          notice.textContent = `${instance.name} unterstützt diese Geste noch nicht. Wähle die Gesamtansicht.`;
           return;
         }
         run(command, [instance]);

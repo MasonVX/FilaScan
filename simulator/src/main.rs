@@ -292,7 +292,7 @@ fn scan(state: &ReaderState, model: &mut Model) {
         state.set_confirming_archive(false);
     }
     state.set_can_write_spool(false);
-    state.set_location_prompt(text("Neuen Lagerort auswählen", "Select a new location").into());
+    update_location_prompt(state);
     if state.get_spool_picker() {
         state.set_tag_prompt(
             text(
@@ -385,6 +385,18 @@ fn close_dialog(state: &ReaderState, model: &mut Model) {
     scan(state, model);
 }
 
+fn update_location_prompt(state: &ReaderState) {
+    let prompt = if state.get_confirming_archive() {
+        Message(
+            "Entfernen aus dem aktiven FilaMan-Bestand bestätigen",
+            "Confirm removal from the active FilaMan inventory",
+        )
+    } else {
+        Message("Neuen Lagerort auswählen", "Select a new location")
+    };
+    state.set_location_prompt(prompt.text(state.get_german()).into());
+}
+
 fn connect(view: &AppWindow, model: &Rc<RefCell<Model>>) {
     let state = view.global::<ReaderState>();
     let weak = view.as_weak();
@@ -462,6 +474,7 @@ fn connect(view: &AppWindow, model: &Rc<RefCell<Model>>) {
         }
         state.set_choosing_location(true);
         state.set_moving_existing_spool(true);
+        update_location_prompt(&state);
     });
     let (weak, model_ref) = (view.as_weak(), model.clone());
     state.on_location_selected(move |id| {
@@ -485,6 +498,7 @@ fn connect(view: &AppWindow, model: &Rc<RefCell<Model>>) {
         }
         if !state.get_confirming_archive() {
             state.set_confirming_archive(true);
+            update_location_prompt(&state);
             return;
         }
         // The simulator has a fixed inventory. Keep the confirmation reversible.
@@ -505,6 +519,7 @@ fn connect(view: &AppWindow, model: &Rc<RefCell<Model>>) {
         let state = view.global::<ReaderState>();
         if state.get_confirming_archive() {
             state.set_confirming_archive(false);
+            update_location_prompt(&state);
         } else {
             state.set_choosing_location(false);
         }
