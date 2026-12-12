@@ -3,126 +3,159 @@ import { ActionButton, Theme } from "components.slint";
 
 export component LocationSelectionView inherits Rectangle {
     background: Theme.canvas;
+    private property <bool> de: ReaderState.german;
 
     VerticalLayout {
         padding: 8px;
-        spacing: 6px;
+        spacing: 4px;
 
         Text {
-            height: 28px;
+            height: 34px;
             horizontal-alignment: center;
             vertical-alignment: center;
             color: Theme.accent;
-            font-size: 22px;
+            font-size: Theme.title;
             font-weight: 700;
             text: ReaderState.confirming-archive
-                ? (ReaderState.german ? "Spule archivieren?" : "Archive spool?")
+                ? (root.de ? "Spule archivieren?" : "Archive spool?")
                 : ReaderState.moving-existing-spool
-                    ? (ReaderState.german ? "Spule verwalten" : "Manage spool")
-                    : (ReaderState.german ? "Spule zu FilaMan hinzufügen" : "Add spool to FilaMan");
+                    ? (root.de ? "Spule verwalten" : "Manage spool")
+                    : (root.de ? "Zu FilaMan hinzufügen" : "Add to FilaMan");
         }
 
-        Text {
-            height: 22px;
-            horizontal-alignment: center;
-            vertical-alignment: center;
-            overflow: elide;
-            color: white;
-            font-size: 16px;
-            font-weight: 600;
-            text: ReaderState.material-name + " · " + ReaderState.color-name;
+        Rectangle {
+            height: 36px;
+            background: Theme.panel;
+            border-radius: 8px;
+            HorizontalLayout {
+                padding-left: 12px;
+                padding-right: 12px;
+                spacing: 8px;
+                if ReaderState.color-name != "": Rectangle {
+                    width: 18px;
+                    height: 18px;
+                    border-radius: 9px;
+                    background: ReaderState.primary-color;
+                    border-width: 1px;
+                    border-color: Theme.line;
+                }
+                Text {
+                    horizontal-stretch: 1;
+                    vertical-alignment: center;
+                    overflow: elide;
+                    color: Theme.ink;
+                    font-size: Theme.body;
+                    font-weight: 600;
+                    text: ReaderState.material-name + " · " + ReaderState.color-name;
+                }
+            }
         }
 
-        Text {
-            height: 30px;
-            horizontal-alignment: center;
-            vertical-alignment: center;
-            wrap: word-wrap;
-            color: ReaderState.filaman-busy ? Theme.caution : Theme.muted;
-            font-size: 14px;
-            text: ReaderState.location-prompt;
+        Rectangle {
+            height: 44px;
+            background: ReaderState.offline-pending ? #332d21 : Theme.panel;
+            border-width: 1px;
+            border-color: ReaderState.offline-pending ? Theme.caution : Theme.line;
+            border-radius: 8px;
+            VerticalLayout {
+                padding-left: 10px;
+                padding-right: 10px;
+                spacing: 0px;
+                if ReaderState.offline-pending: Text {
+                    height: 18px;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                    color: Theme.caution;
+                    font-size: Theme.caption;
+                    font-weight: 600;
+                    text: root.de ? "Offline · vorgemerkt" : "Offline · queued to sync";
+                }
+                Text {
+                    vertical-stretch: 1;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                    wrap: word-wrap;
+                    color: ReaderState.filaman-busy ? Theme.caution : Theme.muted;
+                    font-size: Theme.caption;
+                    text: ReaderState.location-prompt;
+                }
+            }
+        }
+
+        if ReaderState.confirming-archive: Rectangle {
+            height: 76px;
+            background: #2c2024;
+            border-width: 1px;
+            border-color: Theme.danger;
+            border-radius: 8px;
+            Text {
+                x: 12px;
+                width: parent.width - 24px;
+                height: parent.height;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                wrap: word-wrap;
+                color: Theme.ink;
+                font-size: Theme.caption;
+                text: root.de
+                    ? "Die Spule wird in FilaMan archiviert. Verbundene Integrationen können sie danach aus ihrem aktiven Bestand entfernen."
+                    : "This archives the spool in FilaMan. Connected integrations can then remove it from their active inventory.";
+            }
         }
 
         if !ReaderState.confirming-archive: Flickable {
-            height: ReaderState.moving-existing-spool ? 104px : 150px;
+            vertical-stretch: 1;
+            min-height: 80px;
             viewport-height: location-layout.preferred-height;
-
             location-layout := VerticalLayout {
                 width: parent.width;
-                spacing: 6px;
-
+                spacing: 4px;
                 for location in ReaderState.locations: ActionButton {
+                    height: 40px;
                     label: location.name;
                     enabled: !ReaderState.filaman-busy;
                     clicked => { ReaderState.location-selected(location.id); }
                 }
-
                 if ReaderState.locations.length == 0: Text {
-                    height: 52px;
+                    height: 64px;
                     horizontal-alignment: center;
                     vertical-alignment: center;
                     wrap: word-wrap;
-                    color: #8797a8;
-                    font-size: 15px;
-                    text: ReaderState.german
+                    color: Theme.muted;
+                    font-size: Theme.caption;
+                    text: root.de
                         ? "Lege zuerst einen regulären Lagerort in FilaMan an."
                         : "Create a regular storage location in FilaMan first.";
                 }
             }
         }
 
-        if ReaderState.confirming-archive: Rectangle {
-            height: 104px;
-            background: #2c2024;
-            border-width: 1px;
-            border-color: #d16a76;
-            border-radius: 8px;
-
-            Text {
-                x: 10px;
-                y: 8px;
-                width: parent.width - 20px;
-                height: parent.height - 16px;
-                horizontal-alignment: center;
-                vertical-alignment: center;
-                wrap: word-wrap;
-                color: white;
-                font-size: 15px;
-                text: ReaderState.german
-                    ? "Die Spule wird in FilaMan archiviert. Verbundene Integrationen können sie anschließend aus ihrem aktiven Bestand entfernen."
-                    : "The spool will be archived in FilaMan. Connected integrations can then remove it from their active inventory.";
-            }
-        }
-
-        if ReaderState.moving-existing-spool && !ReaderState.offline-pending
-                && (ReaderState.can-archive-spool || (ReaderState.can-write-spool && !ReaderState.filaman-offline)): HorizontalLayout {
+        HorizontalLayout {
+            height: 42px;
             spacing: 6px;
-            if ReaderState.can-write-spool && !ReaderState.filaman-offline && !ReaderState.confirming-archive: ActionButton {
-                label: ReaderState.german ? "NFC schreiben" : "Write NFC";
-                enabled: !ReaderState.filaman-busy;
-                clicked => { ReaderState.begin-tag-write(); }
-            }
-            if ReaderState.can-archive-spool: ActionButton {
+            if ReaderState.moving-existing-spool && ReaderState.can-archive-spool && !ReaderState.offline-pending: ActionButton {
+                horizontal-stretch: 1;
                 label: ReaderState.filaman-busy
-                    ? (ReaderState.german ? "Bitte warten…" : "Please wait…")
+                    ? (root.de ? "Bitte warten…" : "Please wait…")
                     : ReaderState.confirming-archive
-                        ? (ReaderState.german ? "Archivieren bestätigen" : "Confirm archive")
-                        : (ReaderState.german ? "Spule archivieren" : "Archive spool");
+                        ? (root.de ? "Archivieren bestätigen" : "Confirm archive")
+                        : (root.de ? "Spule archivieren" : "Archive spool");
                 enabled: !ReaderState.filaman-busy;
                 normal-color: #7a2934;
                 clicked => { ReaderState.archive-spool(); }
             }
-        }
-
-        ActionButton {
-            label: ReaderState.filaman-busy
-                ? (ReaderState.german ? "Bitte warten…" : "Please wait…")
-                : ReaderState.confirming-archive
-                    ? (ReaderState.german ? "Zurück" : "Back")
-                    : (ReaderState.german ? "Abbrechen" : "Cancel");
-            enabled: !ReaderState.filaman-busy;
-            normal-color: #54343a;
-            clicked => { ReaderState.cancel-import(); }
+            ActionButton {
+                horizontal-stretch: 1;
+                height: 42px;
+                label: ReaderState.filaman-busy
+                    ? (root.de ? "Bitte warten…" : "Please wait…")
+                    : ReaderState.confirming-archive
+                        ? (root.de ? "Zurück" : "Back")
+                        : (root.de ? "Abbrechen" : "Cancel");
+                enabled: !ReaderState.filaman-busy;
+                normal-color: #263745;
+                clicked => { ReaderState.cancel-import(); }
+            }
         }
     }
 }
