@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>FilaScan · UI-Simulator</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --page: #111820;
+      --panel: #19232d;
+      --line: #2b3945;
+      --muted: #9aabba;
+      --text: #edf4fa;
+      --accent: #70d4fa;
+      font: 14px/1.45 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: radial-gradient(ellipse at 50% -20%, #243543 0, var(--page) 60%);
+      color: var(--text);
+    }
+    main { width: min(1050px, 100%); margin: 0 auto; padding: 26px 20px 34px; }
+    header { display: flex; align-items: baseline; gap: 12px; margin-bottom: 20px; }
+    h1 { margin: 0; font-size: 21px; font-weight: 650; letter-spacing: .01em; }
+    header span { color: var(--muted); font-size: 13px; }
+    .layout { display: grid; grid-template-columns: minmax(0, 1fr) 270px; gap: 16px; align-items: start; }
+    .device-panel, .controls { border: 1px solid var(--line); background: color-mix(in srgb, var(--panel) 95%, transparent); border-radius: 12px; }
+    .device-panel { padding: clamp(10px, 2vw, 18px); }
+    .bezel { width: 100%; max-width: 720px; margin: auto; padding: 9px; border-radius: 12px; background: #070b0f; box-shadow: 0 14px 36px #0007, inset 0 0 0 1px #43515a; }
+    #screen { display: block; width: 100%; aspect-ratio: 3 / 2; background: #10151d; border-radius: 5px; image-rendering: auto; cursor: crosshair; touch-action: manipulation; }
+    .screen-label { display: flex; justify-content: space-between; gap: 12px; margin: 10px 2px 0; color: var(--muted); font-size: 12px; }
+    .controls { padding: 16px; }
+    .controls h2 { margin: 0 0 14px; font-size: 14px; font-weight: 650; }
+    label { display: block; margin: 13px 0 5px; color: #b9c8d4; font-size: 12px; }
+    select, button { width: 100%; min-height: 39px; border: 1px solid #3b4b58; border-radius: 7px; color: var(--text); background: #111a22; font: inherit; }
+    select { padding: 0 10px; }
+    button { margin-top: 16px; padding: 8px 12px; background: #203849; border-color: #3c667f; font-weight: 600; cursor: pointer; }
+    button:hover { background: #294d64; }
+    button:disabled, select:disabled { opacity: .58; cursor: wait; }
+    #status { min-height: 54px; margin-top: 13px; padding: 10px; border: 1px solid var(--line); border-radius: 7px; background: #111a22; color: #d3dee6; font-size: 12px; overflow-wrap: anywhere; }
+    #status.error { border-color: #a64b48; color: #ffc0b8; }
+    .meta { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 9px; }
+    .pill { border: 1px solid #334450; border-radius: 999px; padding: 3px 8px; color: #b9c8d4; font-size: 11px; }
+    .help { margin: 13px 0 0; color: var(--muted); font-size: 12px; }
+    .busy #screen { opacity: .78; }
+    @media (max-width: 720px) {
+      main { padding: 17px 12px 24px; }
+      header { margin-bottom: 13px; }
+      .layout { grid-template-columns: 1fr; }
+      .controls { display: grid; grid-template-columns: 1fr 1fr; column-gap: 12px; }
+      .controls h2, #status, .meta, .help, button { grid-column: 1 / -1; }
+      label { margin-top: 9px; }
+    }
+    @media (max-width: 390px) { .controls { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <main>
+    <header><h1>FilaScan</h1><span>UI-Simulator · WT32-SC01 Plus</span></header>
+    <div class="layout">
+      <section class="device-panel" aria-label="FilaScan-Gerätedisplay">
+        <div class="bezel"><img id="screen" alt="FilaScan-Touchdisplay, 480 mal 320 Pixel"></div>
+        <div class="screen-label"><span>Touchdisplay</span><span>480 × 320</span></div>
+      </section>
+      <aside class="controls" aria-label="Simulator-Steuerung">
+        <h2>Szenario steuern</h2>
+        <label for="tag">Tag am Lesegerät</label>
+        <select id="tag">
+          <option value="none">Kein Tag</option>
+          <option value="spool">FilaMan-Spule</option>
+          <option value="ntag">NTAG-Sticker</option>
+          <option value="locked">Gesperrter Sticker</option>
+        </select>
+        <label for="mode">FilaMan-Verbindung</label>
+        <select id="mode">
+          <option value="online">Online · Plugin mit NFC</option>
+          <option value="legacy">Online · Plugin ohne NFC</option>
+          <option value="offline">Offline</option>
+        </select>
+        <label for="fault">Nächster Schreibfehler</label>
+        <select id="fault">
+          <option value="none">Keiner</option>
+          <option value="interrupted">Schreiben unterbrochen</option>
+          <option value="swap">Tag gewechselt</option>
+          <option value="readback">Prüfung fehlgeschlagen</option>
+          <option value="binding">FilaMan-Verbindung weg</option>
+        </select>
+        <button id="reset" type="button">Simulation zurücksetzen</button>
+        <div id="status" role="status" aria-live="polite">Simulator wird gestartet …</div>
+        <div class="meta" aria-label="Aktueller Simulatorstatus">
+          <span class="pill" id="mode-pill">Verbindung: —</span>
+          <span class="pill" id="tag-pill">Tag: —</span>
+          <span class="pill" id="write-pill">Noch nichts geschrieben</span>
+        </div>
+        <p class="help">Tippe direkt auf das Display. Szenarioänderungen gelten sofort.</p>
+      </aside>
+    </div>
+  </main>
+  <script>
+    const screen = document.querySelector('#screen');
+    const statusBox = document.querySelector('#status');
+    const selects = [...document.querySelectorAll('select')];
+    const resetButton = document.querySelector('#reset');
+    const modeNames = { online: 'Online', legacy: 'Online ohne NFC', offline: 'Offline' };
+    const tagNames = { none: 'Kein Tag', spool: 'Spule', ntag: 'NTAG', locked: 'Gesperrt' };
+    let busy = false;
+
+    async function action(payload) {
+      if (busy) return;
+      busy = true;
+      document.body.classList.add('busy');
+      selects.forEach(control => control.disabled = true);
+      resetButton.disabled = true;
+      statusBox.classList.remove('error');
+      try {
+        const response = await fetch('/action', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+          cache: 'no-store'
+        });
+        const state = await response.json();
+        if (!response.ok || state.error) throw new Error(state.error || `HTTP ${response.status}`);
+        if (typeof state.frame !== 'string' || !state.frame.startsWith('iVBOR')) {
+          throw new Error('Simulator-Antwort enthält kein PNG-Displaybild');
+        }
+        screen.src = `data:image/png;base64,${state.frame}`;
+        statusBox.textContent = state.message || 'Bereit.';
+        for (const control of selects) control.value = state[control.id];
+        document.querySelector('#mode-pill').textContent = `Verbindung: ${modeNames[state.mode] || state.mode || '—'}`;
+        document.querySelector('#tag-pill').textContent = `Tag: ${tagNames[state.tag] || state.tag || '—'}`;
+        document.querySelector('#write-pill').textContent = state.bound ? 'Geschrieben und zugeordnet'
+          : state.written ? 'NDEF vorhanden · Zuordnung fehlt' : 'Kein vollständiger NDEF-Eintrag';
+      } catch (error) {
+        statusBox.textContent = `Verbindung zum Simulator fehlgeschlagen: ${error.message}`;
+        statusBox.classList.add('error');
+      } finally {
+        busy = false;
+        document.body.classList.remove('busy');
+        selects.forEach(control => control.disabled = false);
+        resetButton.disabled = false;
+      }
+    }
+
+    document.querySelector('#mode').addEventListener('change', event => action({ action: 'mode', value: event.target.value }));
+    document.querySelector('#tag').addEventListener('change', event => action({ action: 'tag', value: event.target.value }));
+    document.querySelector('#fault').addEventListener('change', event => action({ action: 'fault', value: event.target.value }));
+    resetButton.addEventListener('click', () => action({ action: 'reset' }));
+    screen.addEventListener('pointerup', event => {
+      const bounds = screen.getBoundingClientRect();
+      const x = Math.max(0, Math.min(479, Math.floor((event.clientX - bounds.left) * 480 / bounds.width)));
+      const y = Math.max(0, Math.min(319, Math.floor((event.clientY - bounds.top) * 320 / bounds.height)));
+      action({ action: 'tap', x, y });
+    });
+    action({ action: 'snapshot' });
+  </script>
+</body>
+</html>

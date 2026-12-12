@@ -1,4 +1,6 @@
-use alloc::vec::Vec;
+use alloc::{string::ToString, vec::Vec};
+
+use filascan_formats::filaman::{ReadResult, decode_user_memory, encode_spool};
 
 pub const USER_START_PAGE: u8 = 4;
 pub const MAX_USER_MEMORY: usize = 888;
@@ -97,6 +99,41 @@ pub fn write_eligible(memory: &[u8]) -> bool {
     content_state(memory) == ContentState::Blank
 }
 
+pub struct SpoolWritePreview {
+    pub replacement: Vec<u8>,
+    pub already_written: bool,
+    pub recovery_blank: Option<Vec<u8>>,
+}
+
+pub enum PreviewError {
+    DoesNotFit,
+    Ineligible,
+}
+
+/// Preview a blank tag, a completed write awaiting binding, or an exact
+/// intermediate image from the same previously confirmed tag.
+pub fn preview_spool_write(
+    memory: &[u8], capacity: usize, writable: bool, spool_id: u64, retry_blank: Option<&[u8]>,
+) -> Result<SpoolWritePreview, PreviewError> {
+    let prefix = reserved_prefix_len(memory);
+    let replacement = encode_spool(&spool_id.to_string(), capacity.saturating_sub(prefix))
+        .map_err(|_| PreviewError::DoesNotFit)?;
+    let record = decode_user_memory(memory);
+    let already_written = matches!(&record, ReadResult::Found(tag) if tag.location_id.is_none())
+        && memory[prefix..].strip_prefix(replacement.as_slice())
+            .is_some_and(|tail| tail.iter().all(|byte| matches!(*byte, 0x00 | 0xff)));
+    let blank = matches!(record, ReadResult::Blank);
+    let recovery_blank = retry_blank
+        .filter(|previous| !blank && !already_written && writable
+            && interrupted_write_image(previous, memory, &replacement).is_some())
+        .map(<[u8]>::to_vec);
+    if already_written || writable && (blank || recovery_blank.is_some()) {
+        Ok(SpoolWritePreview { replacement, already_written, recovery_blank })
+    } else {
+        Err(PreviewError::Ineligible)
+    }
+}
+
 /// Build a capacity-sized write image. Only blank tags are writable; the
 /// hardware layer will not overwrite a bound or foreign NDEF record.
 pub fn prepare_write(expected: &[u8], replacement: &[u8], capacity: usize) -> Option<Vec<u8>> {
@@ -135,6 +172,32 @@ pub(crate) fn invalidated_header(image: &[u8], prefix_len: usize) -> Option<(usi
         page
     };
     Some((offset, replacement))
+}
+
+pub struct WritePages<'a> {
+    pub header_page: u8,
+    pub invalidated: [u8; 4],
+    pub committed: &'a [u8; 4],
+    body: &'a [[u8; 4]],
+}
+
+impl<'a> WritePages<'a> {
+    pub fn body(&self) -> impl Iterator<Item = (u8, &'a [u8; 4])> {
+        let start = self.header_page + 1;
+        self.body.iter().enumerate().map(move |(offset, data)| (start + offset as u8, data))
+    }
+}
+
+pub fn write_pages(image: &[u8], replacement_len: usize) -> Option<WritePages<'_>> {
+    if image.is_empty() || image.len() % 4 != 0 || image.len() > MAX_USER_MEMORY {
+        return None;
+    }
+    let prefix = reserved_prefix_len(image);
+    let (offset, invalidated) = invalidated_header(image, prefix)?;
+    let end = prefix.checked_add(replacement_len)?.div_ceil(4).checked_mul(4)?;
+    let committed = image.get(offset..offset + 4)?.try_into().ok()?;
+    let (body, _) = image.get(offset + 4..end)?.as_chunks::<4>();
+    Some(WritePages { header_page: USER_START_PAGE + (offset / 4) as u8, invalidated, committed, body })
 }
 
 /// Reconstruct the intermediate images this writer itself could have left.

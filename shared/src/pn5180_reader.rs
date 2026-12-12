@@ -100,34 +100,22 @@ async fn read_type2(pn5180: &mut Device) -> Result<Option<Type2Scan>, String> {
 async fn write_type2_image(
     pn5180: &mut Device,
     image: &[u8],
-    prefix_len: usize,
     replacement_len: usize,
 ) -> Result<(), String> {
-    if image.is_empty() || image.len() % 4 != 0 || image.len() > type2::MAX_USER_MEMORY {
-        return Err("Type 2 write image has an invalid size".into());
-    }
-    let (commit_offset, invalidation) = type2::invalidated_header(image, prefix_len)
-        .ok_or("invalid NDEF header page")?;
-    let commit_page = type2::USER_START_PAGE + (commit_offset / 4) as u8;
+    let pages = type2::write_pages(image, replacement_len).ok_or("Invalid Type 2 write image")?;
     pn5180
-        .write_type_a_page(commit_page, &invalidation)
+        .write_type_a_page(pages.header_page, &pages.invalidated)
         .await
         .map_err(|error| format!("NTAG could not invalidate old NDEF: {error:?}"))?;
 
-    let write_end = (prefix_len + replacement_len).div_ceil(4) * 4;
-    for index in (commit_offset + 4..write_end).step_by(4) {
-        let page = type2::USER_START_PAGE + (index / 4) as u8;
-        let data: &[u8; 4] = image[index..index + 4].try_into().map_err(|_| "invalid page image")?;
+    for (page, data) in pages.body() {
         pn5180
             .write_type_a_page(page, data)
             .await
             .map_err(|error| format!("NTAG write page {page} failed: {error:?}"))?;
     }
-    let commit_data: &[u8; 4] = image[commit_offset..commit_offset + 4]
-        .try_into()
-        .map_err(|_| "invalid commit page")?;
     pn5180
-        .write_type_a_page(commit_page, commit_data)
+        .write_type_a_page(pages.header_page, pages.committed)
         .await
         .map_err(|error| format!("NTAG commit page write failed: {error:?}"))?;
     Ok(())
@@ -157,8 +145,7 @@ async fn run_type2_write(pn5180: &mut Device, request: Type2WriteRequest) -> Res
         Some(blank) => type2::interrupted_write_image(blank, &scan.user_memory, &request.replacement_user_memory),
         None => type2::prepare_write(&scan.user_memory, &request.replacement_user_memory, scan.capacity),
     }.ok_or("NFC contents do not match a valid blank or interrupted write")?;
-    let prefix_len = type2::reserved_prefix_len(&image);
-    write_type2_image(pn5180, &image, prefix_len, request.replacement_user_memory.len()).await?;
+    write_type2_image(pn5180, &image, request.replacement_user_memory.len()).await?;
     let Some(target) = pn5180
         .activate_type_a(true)
         .await

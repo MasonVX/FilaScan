@@ -87,22 +87,15 @@ async fn read_type2<I: pn532::Interface>(
 async fn write_type2_image<I: pn532::Interface>(
     pn532: &mut pn532::Pn532<I, Esp32TimerAsync, 64>,
     image: &[u8],
-    prefix_len: usize,
     replacement_len: usize,
 ) -> Result<(), String> {
-    if image.is_empty() || image.len() % 4 != 0 || image.len() > type2::MAX_USER_MEMORY {
-        return Err("Type 2 write image has an invalid size".into());
-    }
     // Keep the NDEF TLV invalid until the body is present. For NTAG213's
     // standard lock-control TLV, preserve page 4 and invalidate the empty
     // NDEF length in page 5 instead.
-    let (commit_offset, invalidation) = type2::invalidated_header(image, prefix_len)
-        .ok_or("invalid NDEF header page")?;
-    let commit_page = type2::USER_START_PAGE + (commit_offset / 4) as u8;
-    let first_body_offset = commit_offset + 4;
+    let pages = type2::write_pages(image, replacement_len).ok_or("Invalid Type 2 write image")?;
     let invalidated = pn532
         .process(
-            &pn532::Request::ntag_write(commit_page, &invalidation),
+            &pn532::Request::ntag_write(pages.header_page, &pages.invalidated),
             1,
             Duration::from_millis(300),
         )
@@ -111,11 +104,7 @@ async fn write_type2_image<I: pn532::Interface>(
     if invalidated.first() != Some(&0) {
         return Err("NTAG refused NDEF invalidation".into());
     }
-    let written_bytes = prefix_len + replacement_len;
-    let write_end = written_bytes.div_ceil(4) * 4;
-    for index in (first_body_offset..write_end).step_by(4) {
-        let page = type2::USER_START_PAGE + (index / 4) as u8;
-        let data: &[u8; 4] = image[index..index + 4].try_into().map_err(|_| "invalid page image")?;
+    for (page, data) in pages.body() {
         let response = pn532
             .process(&pn532::Request::ntag_write(page, data), 1, Duration::from_millis(300))
             .await
@@ -124,12 +113,9 @@ async fn write_type2_image<I: pn532::Interface>(
             return Err(format!("NTAG refused write to page {page}"));
         }
     }
-    let committed_page: &[u8; 4] = image[commit_offset..commit_offset + 4]
-        .try_into()
-        .map_err(|_| "invalid commit page")?;
     let response = pn532
         .process(
-            &pn532::Request::ntag_write(commit_page, committed_page),
+            &pn532::Request::ntag_write(pages.header_page, pages.committed),
             1,
             Duration::from_millis(300),
         )
@@ -161,8 +147,7 @@ async fn run_type2_write<I: pn532::Interface>(
             Some(blank) => type2::interrupted_write_image(blank, &scan.user_memory, &request.replacement_user_memory),
             None => type2::prepare_write(&scan.user_memory, &request.replacement_user_memory, scan.capacity),
         }.ok_or("NFC contents do not match a valid blank or interrupted write")?;
-        let prefix_len = type2::reserved_prefix_len(&image);
-        write_type2_image(pn532, &image, prefix_len, request.replacement_user_memory.len()).await?;
+        write_type2_image(pn532, &image, request.replacement_user_memory.len()).await?;
         confirm_pn532_uid(pn532, &request.uid).await?;
         let Some(verified) = read_type2(pn532).await? else {
             return Err("NTAG disappeared before readback verification".into());

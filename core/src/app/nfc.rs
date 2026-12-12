@@ -1,7 +1,5 @@
-use alloc::string::ToString;
-
-use formats::filaman::{ReadResult, decode_user_memory, encode_spool};
-use shared::type2::interrupted_write_image;
+use formats::filaman::{ReadResult, decode_user_memory};
+use shared::type2::{PreviewError, SpoolWritePreview, preview_spool_write};
 
 use crate::filaman::TagBindingOutcome;
 
@@ -184,11 +182,10 @@ impl ReaderController {
         match event {
             ReaderEvent::Type2TagRead { tag, user_memory, capacity, writable, .. } => {
                 let Ok(uid) = <[u8; 7]>::try_from(tag.uid.as_slice()) else { return true };
-                let record = decode_user_memory(user_memory);
                 if state.get_tag_dialog() {
-                    self.preview_sticker(uid, user_memory, *capacity, *writable, record);
+                    self.preview_sticker(uid, user_memory, *capacity, *writable);
                 } else if !state.get_spool_picker() {
-                    self.open_type2_tag(uid, record);
+                    self.open_type2_tag(uid, decode_user_memory(user_memory));
                 }
                 true
             }
@@ -211,7 +208,7 @@ impl ReaderController {
         }
     }
 
-    fn preview_sticker(&mut self, uid: [u8; 7], memory: &[u8], capacity: usize, writable: bool, record: ReadResult) {
+    fn preview_sticker(&mut self, uid: [u8; 7], memory: &[u8], capacity: usize, writable: bool) {
         let window = self.ui.unwrap();
         let state = window.global::<ReaderState>();
         let Some(session) = self.nfc_session.as_mut().filter(|session| session.writing_uid.is_none()) else { return };
@@ -220,28 +217,20 @@ impl ReaderController {
         if state.get_tag_busy() {
             return;
         }
-        let Ok(replacement) = encode_spool(&session.spool_id.to_string(), capacity) else {
-            state.set_tag_prompt(self.t("The record does not fit on this sticker", "Der Datensatz passt nicht auf diesen Sticker").into());
-            return;
-        };
-        // A byte-identical record can recover an interrupted assignment without rewriting it.
-        let already_written = matches!(&record, ReadResult::Found(tag) if tag.location_id.is_none())
-            && memory.strip_prefix(&[0x01, 0x03, 0xa0, 0x0c, 0x34]).unwrap_or(memory)
-                .strip_prefix(replacement.as_slice())
-                .is_some_and(|tail| tail.iter().all(|byte| matches!(*byte, 0x00 | 0xff)));
-        let recovery_blank = if !already_written && writable && !matches!(record, ReadResult::Blank) {
-            session.retry.as_ref()
-                .filter(|(previous_uid, blank)| {
-                    *previous_uid == uid && interrupted_write_image(blank, memory, &replacement).is_some()
-                })
-                .map(|(_, blank)| blank.clone())
-        } else {
-            None
-        };
-        if !already_written && !(writable && (matches!(record, ReadResult::Blank) || recovery_blank.is_some())) {
-            state.set_tag_prompt(self.t("Use a blank, writable NTAG sticker", "Leeren, beschreibbaren NTAG-Sticker verwenden").into());
-            return;
-        }
+        let retry = session.retry.as_ref().filter(|(previous_uid, _)| *previous_uid == uid)
+            .map(|(_, blank)| blank.as_slice());
+        let SpoolWritePreview { replacement, already_written, recovery_blank } =
+            match preview_spool_write(memory, capacity, writable, session.spool_id, retry) {
+                Ok(preview) => preview,
+                Err(error) => {
+                    let message = match error {
+                        PreviewError::DoesNotFit => self.t("The record does not fit on this sticker", "Der Datensatz passt nicht auf diesen Sticker"),
+                        PreviewError::Ineligible => self.t("Use a blank, writable NTAG sticker", "Leeren, beschreibbaren NTAG-Sticker verwenden"),
+                    };
+                    state.set_tag_prompt(message.into());
+                    return;
+                }
+            };
         let recovering = recovery_blank.is_some();
         session.candidate = Some(Sticker { uid, original: memory.to_vec(), replacement, already_written, recovery_blank });
         let action = if already_written {
