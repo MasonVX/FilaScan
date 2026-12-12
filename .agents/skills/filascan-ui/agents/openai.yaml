@@ -1,0 +1,4 @@
+interface:
+  display_name: "FilaScan UI"
+  short_description: "Edit and test the FilaScan interface"
+  default_prompt: "Use $filascan-ui to update the touchscreen and verify it in the Slint simulator."

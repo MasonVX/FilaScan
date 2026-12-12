@@ -43,6 +43,8 @@ firmware sources. Monitoring attaches without resetting the board.
 
 ## Relevant code
 
+For UI changes and checks, use [filascan-ui](.agents/skills/filascan-ui/SKILL.md).
+
 | Path | Purpose |
 |---|---|
 | `core/src/bambu_spool.rs` | Bambu tag parsing and product mapping |

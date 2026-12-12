@@ -476,6 +476,8 @@ Attach the serial monitor without resetting the running device:
 
 Repository-scoped Codex skills are stored in `.agents/skills`:
 
+- `filascan-ui` covers touchscreen and web UI changes, the Slint simulator, and
+  focused UI checks.
 - `filascan-device` covers firmware builds, committed-source flashing, safe
   serial monitoring and device diagnosis.
 - `filascan-release` covers version metadata, release preflight, tag-triggered
