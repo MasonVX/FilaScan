@@ -64,44 +64,75 @@ export component ActionButton inherits Rectangle {
 }
 
 export component DeviceBar inherits Rectangle {
-    in property <string> title: "FilaScan";
-    in property <string> action;
-    callback clicked();
     height: 58px;
-    HorizontalLayout {
-        padding-left: Theme.margin;
-        padding-right: Theme.margin;
-        spacing: 9px;
-        Text {
-            text: root.title;
+    private property <bool> detail: ReaderState.status-visible;
+    private property <bool> de: ReaderState.german;
+
+    // Give each navigation target the full height of the bar.
+    Rectangle {
+        x: 0px;
+        width: title.preferred-width + 2 * Theme.margin + (root.detail ? 24px : 0px);
+        background: back.pressed ? Theme.panel : transparent;
+        if root.detail: Text {
+            x: Theme.margin;
+            y: -3px;
+            height: parent.height;
+            text: "‹";
+            color: Theme.accent;
+            font-size: 34px;
+            vertical-alignment: center;
+        }
+        title := Text {
+            x: Theme.margin + (root.detail ? 24px : 0px);
+            width: self.preferred-width;
+            text: root.detail ? (root.de ? "Gerätestatus" : "Device status") : "FilaScan";
             font-size: Theme.title;
             font-weight: 700;
             color: Theme.ink;
             vertical-alignment: center;
         }
-        Rectangle { horizontal-stretch: 1; }
-        Rectangle {
-            width: 9px;
-            Rectangle {
-                y: (parent.height - self.height) / 2;
-                height: 9px;
-                border-radius: 5px;
-                background: ConnectionText.tone;
-            }
+        back := TouchArea {
+            enabled: root.detail;
+            accessible-role: button;
+            accessible-label: root.de ? "Zurück" : "Back";
+            clicked => { ReaderState.status-visible = false; }
         }
-        Text {
+    }
+
+    Rectangle {
+        x: parent.width - self.width;
+        width: connection.preferred-width + 2 * Theme.margin + 17px + (root.detail ? 0px : 22px);
+        background: open.pressed ? Theme.panel : transparent;
+        Rectangle {
+            x: Theme.margin;
+            y: (parent.height - self.height) / 2;
+            width: 9px;
+            height: 9px;
+            border-radius: 5px;
+            background: ConnectionText.tone;
+        }
+        connection := Text {
+            x: Theme.margin + 17px;
+            width: self.preferred-width;
             text: ConnectionText.label;
             color: ConnectionText.tone;
-            font-size: Theme.caption;
+            font-size: Theme.body;
             vertical-alignment: center;
         }
-        Rectangle {
-            width: 100px;
-            ActionButton {
-                y: (parent.height - self.height) / 2;
-                label: root.action;
-                clicked => { root.clicked(); }
-            }
+        if !root.detail: Text {
+            x: connection.x + connection.width + 10px;
+            y: -2px;
+            height: parent.height;
+            text: "›";
+            color: Theme.accent;
+            font-size: 28px;
+            vertical-alignment: center;
+        }
+        open := TouchArea {
+            enabled: !root.detail;
+            accessible-role: button;
+            accessible-label: root.de ? "Gerätestatus" : "Device status";
+            clicked => { ReaderState.status-visible = true; }
         }
     }
     Rectangle { y: parent.height - 1px; height: 1px; background: Theme.line; }

@@ -31,11 +31,7 @@ export component DeviceStatusView inherits Rectangle {
     private property <string> later: de ? "Auf SD vormerken" : "Queue on SD";
     private property <string> unavailable: online ? (de ? "Nicht freigegeben" : "Not enabled") : ConnectionText.label;
     VerticalLayout {
-        DeviceBar {
-            title: root.de ? "Gerätestatus" : "Device status";
-            action: root.de ? "Zurück" : "Back";
-            clicked => { ReaderState.status-visible = false; }
-        }
+        DeviceBar { }
         FeatureRow {
             label: root.de ? "Tags lesen" : "Read tags";
             value: ReaderState.reader-available ? (root.de ? "Lokal bereit" : "Ready locally") : (root.de ? "Leser nicht bereit" : "Reader not ready");
