@@ -12,7 +12,21 @@ pub enum Mode {
     #[default]
     Online,
     Legacy,
+    Basic,
+    Checking,
     Offline,
+    Nowifi,
+    Denied,
+}
+
+impl Mode {
+    pub fn offline(self) -> bool {
+        matches!(self, Self::Offline | Self::Nowifi)
+    }
+
+    pub fn connected(self) -> bool {
+        matches!(self, Self::Online | Self::Legacy | Self::Basic)
+    }
 }
 
 #[derive(Clone, Copy, Default, PartialEq, Deserialize, Serialize)]
@@ -147,7 +161,14 @@ impl Model {
     }
 
     pub fn set_location(&mut self, spool: Spool, id: i32) {
-        self.locations[spool as usize] = (id, self.mode == Mode::Offline);
+        self.locations[spool as usize] = (id, self.mode.offline());
+    }
+
+    pub fn pending_count(&self) -> i32 {
+        self.locations
+            .iter()
+            .filter(|(_, pending)| *pending)
+            .count() as i32
     }
 
     pub fn sync_locations(&mut self) {
@@ -170,7 +191,9 @@ impl Model {
         self.candidate = None;
         if self.mode != Mode::Online {
             let reason = match self.mode {
-                Mode::Offline => "FilaMan ist offline.",
+                Mode::Offline | Mode::Nowifi => "FilaMan ist offline.",
+                Mode::Checking => "FilaMan wird geprüft.",
+                Mode::Denied => "Zugriff verweigert.",
                 _ => "Das Plugin meldet keine NFC-Schreibfunktion.",
             };
             return (reason, false);

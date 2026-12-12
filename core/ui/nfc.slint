@@ -1,0 +1,80 @@
+import { ReaderState } from "app.slint";
+import { ActionButton, Theme } from "components.slint";
+
+export component NfcTagView inherits Rectangle {
+    background: Theme.canvas;
+
+    VerticalLayout {
+        padding: 14px;
+        spacing: 8px;
+
+        Text {
+            height: 28px;
+            color: Theme.accent;
+            font-size: 21px;
+            font-weight: 700;
+            horizontal-alignment: center;
+            text: ReaderState.german ? "NFC-Sticker schreiben" : "Write NFC sticker";
+        }
+        if !ReaderState.spool-picker: Text {
+            height: 28px;
+            color: white;
+            font-size: 17px;
+            horizontal-alignment: center;
+            overflow: elide;
+            text: ReaderState.tag-target;
+        }
+        Text {
+            height: ReaderState.spool-picker ? 28px : 72px;
+            color: ReaderState.tag-busy ? Theme.caution : white;
+            font-size: 16px;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            wrap: word-wrap;
+            text: ReaderState.tag-prompt;
+        }
+        if ReaderState.spool-picker: Flickable {
+            height: 158px;
+            viewport-height: spool-list.preferred-height;
+            spool-list := VerticalLayout {
+                width: parent.width;
+                spacing: 5px;
+                for spool in ReaderState.spool-choices: ActionButton {
+                    label: spool.name;
+                    enabled: !ReaderState.tag-busy;
+                    clicked => { ReaderState.tag-spool-selected(spool.id, spool.name); }
+                }
+            }
+        }
+        if ReaderState.tag-can-confirm && !ReaderState.spool-picker: ActionButton {
+            label: ReaderState.german ? "Bestätigen" : "Confirm";
+            enabled: !ReaderState.tag-busy;
+            clicked => { ReaderState.confirm-tag-write(); }
+        }
+
+        HorizontalLayout {
+            spacing: 6px;
+            if ReaderState.spool-picker: ActionButton {
+                label: ReaderState.german ? "Zurück" : "Previous";
+                enabled: ReaderState.spool-choice-previous && !ReaderState.tag-busy;
+                clicked => { ReaderState.spool-choice-step(-1); }
+            }
+            ActionButton {
+                label: ReaderState.german ? "Schließen" : "Close";
+                enabled: !ReaderState.tag-busy;
+                normal-color: #54343a;
+                clicked => { ReaderState.cancel-tag-write(); }
+            }
+            if ReaderState.spool-picker: ActionButton {
+                label: ReaderState.german ? "Weiter" : "Next";
+                enabled: ReaderState.spool-choice-next && !ReaderState.tag-busy;
+                clicked => { ReaderState.spool-choice-step(1); }
+            }
+            if !ReaderState.spool-picker && ReaderState.can-choose-tag-spool: ActionButton {
+                label: ReaderState.german ? "Andere Spule" : "Other spool";
+                enabled: !ReaderState.tag-busy;
+                clicked => { ReaderState.choose-tag-spool(); }
+            }
+        }
+    }
+}

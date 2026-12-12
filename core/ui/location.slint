@@ -1,0 +1,128 @@
+import { ReaderState } from "app.slint";
+import { ActionButton, Theme } from "components.slint";
+
+export component LocationSelectionView inherits Rectangle {
+    background: Theme.canvas;
+
+    VerticalLayout {
+        padding: 8px;
+        spacing: 6px;
+
+        Text {
+            height: 28px;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            color: Theme.accent;
+            font-size: 22px;
+            font-weight: 700;
+            text: ReaderState.confirming-archive
+                ? (ReaderState.german ? "Spule archivieren?" : "Archive spool?")
+                : ReaderState.moving-existing-spool
+                    ? (ReaderState.german ? "Spule verwalten" : "Manage spool")
+                    : (ReaderState.german ? "Spule zu FilaMan hinzufügen" : "Add spool to FilaMan");
+        }
+
+        Text {
+            height: 22px;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            overflow: elide;
+            color: white;
+            font-size: 16px;
+            font-weight: 600;
+            text: ReaderState.material-name + " · " + ReaderState.color-name;
+        }
+
+        Text {
+            height: 30px;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            wrap: word-wrap;
+            color: ReaderState.filaman-busy ? Theme.caution : Theme.muted;
+            font-size: 14px;
+            text: ReaderState.location-prompt;
+        }
+
+        if !ReaderState.confirming-archive: Flickable {
+            height: ReaderState.moving-existing-spool ? 104px : 150px;
+            viewport-height: location-layout.preferred-height;
+
+            location-layout := VerticalLayout {
+                width: parent.width;
+                spacing: 6px;
+
+                for location in ReaderState.locations: ActionButton {
+                    label: location.name;
+                    enabled: !ReaderState.filaman-busy;
+                    clicked => { ReaderState.location-selected(location.id); }
+                }
+
+                if ReaderState.locations.length == 0: Text {
+                    height: 52px;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                    wrap: word-wrap;
+                    color: #8797a8;
+                    font-size: 15px;
+                    text: ReaderState.german
+                        ? "Lege zuerst einen regulären Lagerort in FilaMan an."
+                        : "Create a regular storage location in FilaMan first.";
+                }
+            }
+        }
+
+        if ReaderState.confirming-archive: Rectangle {
+            height: 104px;
+            background: #2c2024;
+            border-width: 1px;
+            border-color: #d16a76;
+            border-radius: 8px;
+
+            Text {
+                x: 10px;
+                y: 8px;
+                width: parent.width - 20px;
+                height: parent.height - 16px;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                wrap: word-wrap;
+                color: white;
+                font-size: 15px;
+                text: ReaderState.german
+                    ? "Die Spule wird in FilaMan archiviert. Verbundene Integrationen können sie anschließend aus ihrem aktiven Bestand entfernen."
+                    : "The spool will be archived in FilaMan. Connected integrations can then remove it from their active inventory.";
+            }
+        }
+
+        if ReaderState.moving-existing-spool && !ReaderState.offline-pending
+                && (ReaderState.can-archive-spool || (ReaderState.can-write-spool && !ReaderState.filaman-offline)): HorizontalLayout {
+            spacing: 6px;
+            if ReaderState.can-write-spool && !ReaderState.filaman-offline && !ReaderState.confirming-archive: ActionButton {
+                label: ReaderState.german ? "NFC schreiben" : "Write NFC";
+                enabled: !ReaderState.filaman-busy;
+                clicked => { ReaderState.begin-tag-write(); }
+            }
+            if ReaderState.can-archive-spool: ActionButton {
+                label: ReaderState.filaman-busy
+                    ? (ReaderState.german ? "Bitte warten…" : "Please wait…")
+                    : ReaderState.confirming-archive
+                        ? (ReaderState.german ? "Archivieren bestätigen" : "Confirm archive")
+                        : (ReaderState.german ? "Spule archivieren" : "Archive spool");
+                enabled: !ReaderState.filaman-busy;
+                normal-color: #7a2934;
+                clicked => { ReaderState.archive-spool(); }
+            }
+        }
+
+        ActionButton {
+            label: ReaderState.filaman-busy
+                ? (ReaderState.german ? "Bitte warten…" : "Please wait…")
+                : ReaderState.confirming-archive
+                    ? (ReaderState.german ? "Zurück" : "Back")
+                    : (ReaderState.german ? "Abbrechen" : "Cancel");
+            enabled: !ReaderState.filaman-busy;
+            normal-color: #54343a;
+            clicked => { ReaderState.cancel-import(); }
+        }
+    }
+}

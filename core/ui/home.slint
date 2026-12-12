@@ -1,0 +1,65 @@
+import { ReaderState } from "app.slint";
+import { Theme, ActionButton, DeviceBar, ConnectionText } from "components.slint";
+
+export component IdleView inherits Rectangle {
+    background: Theme.canvas;
+    VerticalLayout {
+        DeviceBar {
+            action: "Status";
+            clicked => { ReaderState.status-visible = true; }
+        }
+        VerticalLayout {
+            padding-left: Theme.margin;
+            padding-right: Theme.margin;
+            padding-bottom: 12px;
+            spacing: Theme.gap;
+            VerticalLayout {
+                alignment: center;
+                spacing: 6px;
+                Text {
+                    horizontal-alignment: center;
+                    color: ReaderState.reader-available ? Theme.accent : Theme.caution;
+                    font-size: Theme.body;
+                    font-weight: 600;
+                    text: ReaderState.reader-available
+                        ? (ReaderState.german ? "NFC-Leser bereit" : "NFC reader ready")
+                        : (ReaderState.german ? "Leser nicht bereit" : "Reader not ready");
+                }
+                Text {
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                    wrap: word-wrap;
+                    color: Theme.ink;
+                    font-size: ReaderState.wifi-setup-active || ReaderState.status-text.character-count > 45
+                        ? 18px : Theme.title;
+                    font-weight: 600;
+                    text: ReaderState.status-text;
+                }
+            }
+            if ReaderState.wifi-setup-active: Rectangle {
+                height: 66px;
+                background: Theme.panel;
+                border-radius: 8px;
+                VerticalLayout {
+                    padding: 6px;
+                    Text { color: Theme.muted; font-size: 13px; text: ReaderState.german ? "Webzugang" : "Web access"; }
+                    Text { color: Theme.ink; font-size: 15px; text: ReaderState.wifi-url; }
+                    Text { color: Theme.ink; font-size: 15px; text: "SSID: " + ReaderState.wifi-ssid + "   Key: " + ReaderState.wifi-key; }
+                }
+            }
+            ActionButton {
+                primary: true;
+                label: ReaderState.german ? "NFC-Sticker schreiben" : "Write NFC sticker";
+                enabled: ReaderState.can-choose-tag-spool && !ReaderState.reading && !ReaderState.filaman-busy;
+                clicked => { ReaderState.choose-tag-spool(); }
+            }
+            if !ReaderState.can-choose-tag-spool: Text {
+                height: 18px;
+                horizontal-alignment: center;
+                color: Theme.muted;
+                font-size: Theme.caption;
+                text: ConnectionText.write-reason;
+            }
+        }
+    }
+}

@@ -9,8 +9,12 @@ Work from the FilaScan repository root.
 
 ## Find the relevant surface
 
-- Touchscreen layout and labels live in `core/ui/appwindow.slint`. The UI
-  properties and callbacks live in `core/ui/app.slint`.
+- In `core/ui/`, edit the relevant screen in `home.slint`, `status.slint`,
+  `spool.slint`, `location.slint`, `nfc.slint` or `update.slint`.
+  Navigation lives in `appwindow.slint`, shared styles and controls in
+  `components.slint`, and state and callbacks in `app.slint`.
+- For parallel reviews use `python3 scripts/compare-simulator.py` with
+  already running simulators. See the port assignments in the simulator guide.
 - Spool details share `core/src/app/spool_view.rs` between firmware and
   simulator. NFC dialog behavior lives in `core/src/app/nfc.rs`.
 - The simulator renders these Slint files and supplies sample data and

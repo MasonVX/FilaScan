@@ -184,6 +184,7 @@ pub struct FilaManService {
     busy: Cell<bool>,
     heartbeat_succeeded: Cell<bool>,
     heartbeat_failure_active: Cell<bool>,
+    heartbeat_denied: Cell<bool>,
     plugin_features: Cell<Option<PluginFeatures>>,
     offline: OfflineState,
     inventory_refresh_ticks: Cell<u16>,
@@ -201,6 +202,7 @@ impl FilaManService {
             busy: Cell::new(false),
             heartbeat_succeeded: Cell::new(false),
             heartbeat_failure_active: Cell::new(false),
+            heartbeat_denied: Cell::new(false),
             plugin_features: Cell::new(None),
             offline: OfflineState::new(),
             inventory_refresh_ticks: Cell::new(0),
@@ -247,6 +249,35 @@ impl FilaManService {
         }
     }
 
+    pub fn pending_count(&self) -> usize {
+        self.offline.status().pending_operations
+    }
+
+    pub fn has_inventory(&self) -> bool {
+        self.offline.has_inventory()
+    }
+
+    pub fn can_queue_location(&self) -> bool {
+        self.sdcard_available && self.offline.status().cached_locations > 0
+    }
+
+    pub fn plugin_moves(&self) -> bool {
+        self.plugin_features.get().is_some_and(|plugin| plugin.move_location)
+    }
+
+    pub fn has_network(&self) -> bool {
+        let stack = self.framework.borrow().stack;
+        stack.is_link_up() && stack.config_v4().is_some()
+    }
+
+    pub fn checking_connection(&self) -> bool {
+        !self.heartbeat_succeeded.get() && !self.heartbeat_failure_active.get()
+    }
+
+    pub fn access_denied(&self) -> bool {
+        self.heartbeat_failure_active.get() && self.heartbeat_denied.get()
+    }
+
     pub fn can_import(&self) -> bool {
         self.integration_enabled() && self.plugin_features.get().is_some_and(|plugin| plugin.import)
     }
@@ -264,7 +295,7 @@ impl FilaManService {
     }
 
     fn use_offline_inventory(&self) -> bool {
-        self.local_ipv4_address().is_none() || !self.heartbeat_succeeded.get() || self.heartbeat_failure_active.get()
+        !self.has_network() || !self.heartbeat_succeeded.get() || self.heartbeat_failure_active.get()
     }
 
     pub async fn load_from_sd(&self) {
@@ -333,6 +364,7 @@ impl FilaManService {
                         previous_ip = ip.clone();
                         service.heartbeat_succeeded.set(false);
                         service.heartbeat_failure_active.set(false);
+                        service.heartbeat_denied.set(false);
                         next_heartbeat = Instant::now();
                     }
                     if ip.is_some() && Instant::now() >= next_heartbeat {
@@ -379,6 +411,7 @@ impl FilaManService {
         let error = match result {
             Ok(Ok(response)) if response.get("status").and_then(Value::as_str) == Some("ok") => {
                 let recovered = self.heartbeat_failure_active.replace(false);
+                self.heartbeat_denied.set(false);
                 let first_success = !self.heartbeat_succeeded.replace(true);
                 if first_success {
                     self.log_info(&format!("FilaMan heartbeat active; reporting local IP {ip_address}"));
@@ -406,6 +439,7 @@ impl FilaManService {
         };
 
         self.busy.set(false);
+        self.heartbeat_denied.set(matches!(error.as_str(), "FilaMan returned HTTP 401" | "FilaMan returned HTTP 403"));
         if !self.heartbeat_failure_active.replace(true) {
             self.log_warn(&format!("FilaMan heartbeat failed: {error}"));
         }
@@ -590,6 +624,7 @@ impl FilaManService {
             self.plugin_features.set(None);
             self.device_name.borrow_mut().take();
             self.heartbeat_succeeded.set(false);
+            self.heartbeat_failure_active.set(false);
             self.inventory_refresh_ticks.set(INVENTORY_REFRESH_HEARTBEATS);
         }
         *self.settings.borrow_mut() = settings;
@@ -770,6 +805,7 @@ impl FilaManService {
                         service.offline.clear_inventory();
                         service.plugin_features.set(None);
                         service.heartbeat_succeeded.set(false);
+                        service.heartbeat_failure_active.set(false);
                         *service.settings.borrow_mut() = settings;
                         *service.device_name.borrow_mut() = None;
                         match service.persist_settings().await {

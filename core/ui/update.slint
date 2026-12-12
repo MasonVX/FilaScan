@@ -1,0 +1,125 @@
+import { ReaderState } from "app.slint";
+import { ActionButton, Theme } from "components.slint";
+
+export component UpdateView inherits Rectangle {
+    background: Theme.canvas;
+
+    VerticalLayout {
+        padding: 18px;
+        spacing: 12px;
+
+        Text {
+            height: 38px;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            color: Theme.accent;
+            font-size: 28px;
+            font-weight: 700;
+            text: ReaderState.german ? "Firmware-Update" : "Firmware update";
+        }
+
+        Text {
+            height: 26px;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            color: Theme.muted;
+            font-size: 16px;
+            text: (ReaderState.german ? "Installierte Version: " : "Installed version: ") + ReaderState.current-version;
+        }
+
+        Rectangle {
+            height: 98px;
+            background: ReaderState.update-error ? #3a2026 : ReaderState.update-available ? #173629 : Theme.panel;
+            border-width: 1px;
+            border-color: ReaderState.update-error ? #d16a76 : ReaderState.update-available ? #5ee08a : Theme.line;
+            border-radius: 10px;
+
+            Text {
+                x: 12px;
+                y: 8px;
+                width: parent.width - 24px;
+                height: parent.height - 16px;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                wrap: word-wrap;
+                color: white;
+                font-size: 19px;
+                text: ReaderState.update-installing
+                    ? (ReaderState.german ? "Firmware-Update wird installiert…" : "Installing firmware update…")
+                    : ReaderState.update-confirming
+                        ? (ReaderState.german ? "Version " : "Install version ") + ReaderState.available-version
+                            + (ReaderState.german ? " installieren und neu starten?" : " and restart?")
+                    : ReaderState.update-checking
+                        ? (ReaderState.german ? "Neue Version wird gesucht…" : "Checking for a new version…")
+                        : ReaderState.update-error
+                            ? (ReaderState.german ? "Prüfung fehlgeschlagen\n" : "Update check failed\n") + ReaderState.update-error-text
+                            : ReaderState.update-available
+                                ? (ReaderState.german ? "Neue Version verfügbar: " : "New version available: ") + ReaderState.available-version
+                                : (ReaderState.german ? "Die Firmware ist aktuell." : "The firmware is up to date.");
+            }
+        }
+
+        if !ReaderState.update-available || ReaderState.update-confirming: HorizontalLayout {
+            spacing: 10px;
+
+            ActionButton {
+                label: ReaderState.update-confirming
+                    ? (ReaderState.german ? "Installieren" : "Install")
+                    : ReaderState.update-checking
+                        ? (ReaderState.german ? "Prüfe…" : "Checking…")
+                        : (ReaderState.german ? "Erneut prüfen" : "Check again");
+                enabled: !ReaderState.update-checking && !ReaderState.update-installing;
+                normal-color: ReaderState.update-confirming ? #235f3b : #24506a;
+                clicked => {
+                    if ReaderState.update-confirming {
+                        ReaderState.update-install-confirmed();
+                    } else {
+                        ReaderState.update-page-opened();
+                    }
+                }
+            }
+
+            ActionButton {
+                label: ReaderState.update-confirming
+                    ? (ReaderState.german ? "Abbrechen" : "Cancel")
+                    : (ReaderState.german ? "Zurück" : "Back");
+                enabled: !ReaderState.update-installing;
+                normal-color: #54343a;
+                clicked => {
+                    if ReaderState.update-confirming {
+                        ReaderState.update-confirming = false;
+                    } else {
+                        ReaderState.update-page-visible = false;
+                    }
+                }
+            }
+        }
+
+        if ReaderState.update-available && !ReaderState.update-confirming: HorizontalLayout {
+            spacing: 10px;
+
+            ActionButton {
+                label: ReaderState.german ? "Update installieren" : "Install update";
+                enabled: !ReaderState.update-installing;
+                normal-color: #235f3b;
+                clicked => { ReaderState.update-confirming = true; }
+            }
+
+            ActionButton {
+                label: ReaderState.german ? "Zurück" : "Back";
+                enabled: !ReaderState.update-installing;
+                normal-color: #54343a;
+                clicked => { ReaderState.update-page-visible = false; }
+            }
+        }
+
+        Text {
+            height: 22px;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            color: #8797a8;
+            font-size: 13px;
+            text: ReaderState.german ? "Vom oberen Rand nach unten wischen" : "Swipe down from the top edge";
+        }
+    }
+}

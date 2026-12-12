@@ -30,6 +30,7 @@ MAX_IMAGE = 512 * 1024
 MAX_BODY = 16 * 1024
 ALLOWED_ACTIONS = {
     "snapshot",
+    "language",
     "mode",
     "tag",
     "fault",
@@ -37,7 +38,8 @@ ALLOWED_ACTIONS = {
     "tap",
 }
 ALLOWED_VALUES = {
-    "mode": {"online", "legacy", "offline"},
+    "mode": {"online", "legacy", "offline", "basic", "checking", "nowifi", "denied"},
+    "language": {"de", "en"},
     "tag": {"none", "bambu", "prusament", "ntag", "locked"},
     "fault": {"none", "interrupted", "swap", "readback", "binding"},
 }

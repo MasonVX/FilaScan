@@ -14,6 +14,35 @@ fn displays_spool_details_and_completes_an_interrupted_nfc_write() {
     view.show().unwrap();
     let act = |action| apply_action(action, &view, &state, &model);
 
+    act(Action::Reset);
+    assert!(state.get_can_choose_tag_spool());
+    assert!(state.get_can_archive_spool());
+    act(Action::Tap { x: 410., y: 26. });
+    assert!(state.get_status_visible());
+    for (mode, link) in [
+        (Mode::Basic, LinkState::Basic),
+        (Mode::Checking, LinkState::Checking),
+        (Mode::Denied, LinkState::Denied),
+        (Mode::Offline, LinkState::Offline),
+        (Mode::Nowifi, LinkState::NoWifi),
+        (Mode::Legacy, LinkState::Plugin),
+    ] {
+        act(Action::Mode { value: mode });
+        assert_eq!(state.get_device().link, link);
+        assert!(state.get_status_visible());
+        assert!(!state.get_can_choose_tag_spool());
+        assert_eq!(state.get_can_archive_spool(), mode == Mode::Legacy);
+        assert!(state.get_reader_available());
+    }
+    act(Action::Tap { x: 410., y: 26. });
+    assert!(!state.get_status_visible());
+    act(Action::Tap { x: 220., y: 260. });
+    assert!(!state.get_spool_picker());
+    act(Action::Language {
+        value: Language::En,
+    });
+    assert!(state.get_status_text().contains("Place a spool"));
+    act(Action::Reset);
     act(Action::Tag { value: Tag::Bambu });
     assert!(state.get_has_spool());
     assert_eq!(state.get_material_name(), "PLA Basic");
@@ -50,9 +79,18 @@ fn displays_spool_details_and_completes_an_interrupted_nfc_write() {
     assert!(!state.get_can_choose_tag_spool());
     assert!(!state.get_can_write_spool());
 
+    state.invoke_manage_location();
+    state.invoke_location_selected(1);
+    assert_eq!(state.get_device().pending, 1);
+    act(Action::Mode {
+        value: Mode::Checking,
+    });
+    assert_eq!(state.get_device().pending, 1);
+    assert!(!state.get_has_location_action());
     act(Action::Mode {
         value: Mode::Online,
     });
+    assert_eq!(state.get_device().pending, 0);
     act(Action::Tag { value: Tag::None });
     state.invoke_choose_tag_spool();
     assert!(state.get_spool_picker());

@@ -47,6 +47,38 @@ endet mit Strg+C im Terminal.
    denselben NTAG erneut auflegen. **Simulation zurücksetzen** stellt den
    leeren Sticker wieder her.
 
+## Ansichten vergleichen
+
+Starte die gewünschten Worktrees jeweils mit `./scripts/run-simulator.sh --port PORT`.
+Starte anschließend einmal `python3 scripts/compare-simulator.py` und öffne
+[den Vergleich](http://127.0.0.1:8790/). Die Seite liest beim Öffnen die
+aktuellen 480 × 320-Displays. Ein Klick bedient nur das jeweilige Display.
+Verbindung, Tag, Sprache und Zurücksetzen gelten für alle eingeblendeten
+Simulatoren. Zurücksetzen leert auch deren virtuelle Sticker.
+
+| Port | Ansicht |
+| --- | --- |
+| 8787 | Bisherige Oberfläche auf `feature/desktop-simulator` |
+| 8781 | Start |
+| 8782 | Gerätestatus |
+| 8783 | Spulendetails |
+| 8784 | Lagerort |
+| 8785 | NFC-Schreibdialog |
+| 8786 | Import und Archivierung |
+| 8788 | Einstellungen und Updates |
+
+Jeder Port zeigt die gesamte Anwendung des jeweiligen Worktrees.
+Öffne den Gerätestatus mit **Status** und die Spulendetails durch Auflegen
+von Bambu oder Prusament. Die Referenz unterstützt Deutsch und die bisherigen
+drei Betriebsarten. Bei neueren Szenarien zeigt die Vergleichsseite unter
+jedem Display den dort aktiven Zustand.
+
+Die neuen Szenarien umfassen den Basismodus, die laufende Verbindungsprüfung,
+fehlendes WLAN und einen abgewiesenen Gerätezugriff. Offline und ohne WLAN
+simuliert der Scanner eine SD-Karte mit gespeicherten Plugin-Funktionen und
+Lagerorten. Vorgemerkte Lagerorte werden erst beim Wechsel in einen verbundenen
+Modus synchronisiert. Die Archivbestätigung ist im Simulator eine Vorschau.
+
 ## Schnelltest
 
 ```sh

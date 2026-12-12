@@ -80,7 +80,16 @@
         <select id="mode">
           <option value="online">Online · Plugin mit NFC</option>
           <option value="legacy">Online · Plugin ohne NFC</option>
-          <option value="offline">Offline</option>
+          <option value="basic">Online · Basismodus</option>
+          <option value="checking">Verbindung wird geprüft</option>
+          <option value="offline">Offline · SD-Cache</option>
+          <option value="nowifi">Kein WLAN · SD-Cache</option>
+          <option value="denied">Zugriff verweigert</option>
+        </select>
+        <label for="language">Displaysprache</label>
+        <select id="language">
+          <option value="de">Deutsch</option>
+          <option value="en">Englisch</option>
         </select>
         <label for="fault">Nächster Schreibfehler</label>
         <select id="fault">
@@ -106,7 +115,7 @@
     const statusBox = document.querySelector('#status');
     const selects = [...document.querySelectorAll('select')];
     const resetButton = document.querySelector('#reset');
-    const modeNames = { online: 'Online', legacy: 'Online ohne NFC', offline: 'Offline' };
+    const modeNames = { online: 'Online', legacy: 'Online ohne NFC', offline: 'Offline', basic: 'Basis', checking: 'Prüfung', nowifi: 'Kein WLAN', denied: 'Zugriff verweigert' };
     const tagNames = { none: 'Kein Tag', bambu: 'Bambu Lab', prusament: 'Prusament', ntag: 'NTAG', locked: 'Gesperrt' };
     let busy = false;
 
@@ -147,9 +156,9 @@
       }
     }
 
-    document.querySelector('#mode').addEventListener('change', event => action({ action: 'mode', value: event.target.value }));
-    document.querySelector('#tag').addEventListener('change', event => action({ action: 'tag', value: event.target.value }));
-    document.querySelector('#fault').addEventListener('change', event => action({ action: 'fault', value: event.target.value }));
+    for (const control of selects) {
+      control.addEventListener('change', () => action({ action: control.id, value: control.value }));
+    }
     resetButton.addEventListener('click', () => action({ action: 'reset' }));
     screen.addEventListener('pointerup', event => {
       const bounds = screen.getBoundingClientRect();

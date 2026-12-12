@@ -30,6 +30,36 @@ mod spool_view;
 
 slint::include_modules!();
 
+fn device_status(service: &FilaManService) -> DeviceStatus {
+    let link = if !service.integration_enabled() {
+        LinkState::Disabled
+    } else if !service.has_network() {
+        LinkState::NoWifi
+    } else if service.checking_connection() {
+        LinkState::Checking
+    } else if service.access_denied() {
+        LinkState::Denied
+    } else if service.is_offline() {
+        LinkState::Offline
+    } else {
+        match service.integration_mode() {
+            "plugin" => LinkState::Plugin,
+            "native" => LinkState::Basic,
+            _ => LinkState::Checking,
+        }
+    };
+    DeviceStatus {
+        link,
+        has_inventory: service.has_inventory(),
+        can_queue: service.can_queue_location(),
+        import_enabled: service.can_import(),
+        archive_enabled: service.can_archive(),
+        move_enabled: service.plugin_moves(),
+        binding_enabled: service.can_write_tags(),
+        pending: service.pending_count() as i32,
+    }
+}
+
 pub fn create_slint_app() -> AppWindow {
     AppWindow::new().expect("Failed to load FilaScan UI")
 }
@@ -109,16 +139,14 @@ pub fn init_app(
         let service = controller.borrow().filaman.clone();
         let weak_ui = ui.clone();
         let weak_controller = Rc::downgrade(&controller);
-        initial_state.set_filaman_offline(service.is_offline());
+        initial_state.set_device(device_status(&service));
         controller.borrow().connectivity_timer.start(
             slint::TimerMode::Repeated,
             core::time::Duration::from_millis(500),
             move || {
                 if let Some(window) = weak_ui.upgrade() {
                     let state = window.global::<ReaderState>();
-                    state.set_filaman_offline(service.is_offline());
-                    state.set_can_choose_tag_spool(service.can_write_tags() && !service.is_offline() && state.get_reader_available());
-                    state.set_can_archive_spool(service.can_archive());
+                    state.set_device(device_status(&service));
                     if let Some(controller) = weak_controller.upgrade() {
                         let mut controller = controller.borrow_mut();
                         let scope_is_current = controller.inventory_scope.is_some()
@@ -127,7 +155,7 @@ pub fn init_app(
                             controller.reset_filaman_context();
                         }
                         state.set_can_write_spool(scope_is_current && controller.registered_spool_id.is_some()
-                            && !controller.offline_pending && !service.is_offline() && service.can_write_tags());
+                            && !controller.offline_pending && state.get_can_choose_tag_spool());
                     }
                 }
             },

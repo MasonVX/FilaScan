@@ -8,7 +8,28 @@ export struct SpoolChoice {
     name: string,
 }
 
+export enum LinkState { checking, disabled, no-wifi, offline, denied, basic, plugin }
+
+export struct DeviceStatus {
+    link: LinkState,
+    has-inventory: bool,
+    can-queue: bool,
+    import-enabled: bool,
+    archive-enabled: bool,
+    move-enabled: bool,
+    binding-enabled: bool,
+    pending: int,
+}
+
 export global ReaderState {
+    in-out property <DeviceStatus> device;
+    in-out property <bool> status-visible: false;
+    out property <bool> filaman-offline: root.device.link == LinkState.offline
+        || root.device.link == LinkState.no-wifi || root.device.link == LinkState.denied;
+    out property <bool> plugin-online: root.device.link == LinkState.plugin;
+    out property <bool> can-archive-spool: root.plugin-online && root.device.archive-enabled;
+    out property <bool> can-choose-tag-spool: root.reader-available && root.plugin-online && root.device.binding-enabled;
+
     in-out property <bool> german: false;
     in-out property <bool> reader-available: false;
     in-out property <bool> reading: false;
@@ -39,7 +60,6 @@ export global ReaderState {
     in-out property <bool> confirming-archive: false;
     in-out property <bool> filaman-busy: false;
     in-out property <bool> offline-pending: false;
-    in-out property <bool> filaman-offline: false;
     in-out property <string> location-prompt: "";
     in-out property <[LocationChoice]> locations: [];
     in-out property <bool> has-location-action: false;
@@ -49,9 +69,7 @@ export global ReaderState {
     callback manage-location();
     callback archive-spool();
 
-    in-out property <bool> can-archive-spool: false;
     in-out property <bool> can-write-spool: false;
-    in-out property <bool> can-choose-tag-spool: false;
     in-out property <bool> tag-dialog: false;
     in-out property <bool> spool-picker: false;
     in-out property <bool> tag-busy: false;

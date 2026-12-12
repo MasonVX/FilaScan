@@ -1,0 +1,124 @@
+import { ReaderState, LinkState } from "app.slint";
+
+export global Theme {
+    out property <color> canvas: #0c151e;
+    out property <color> panel: #172633;
+    out property <color> line: #2b3d4b;
+    out property <color> ink: #f3f8fc;
+    out property <color> muted: #aec1cf;
+    out property <color> accent: #62e2cf;
+    out property <color> caution: #ffc370;
+    out property <color> danger: #ff9097;
+    out property <length> margin: 16px;
+    out property <length> gap: 8px;
+    out property <length> title: 22px;
+    out property <length> body: 16px;
+    out property <length> caption: 14px;
+}
+
+export global ConnectionText {
+    private property <bool> de: ReaderState.german;
+    private property <LinkState> link: ReaderState.device.link;
+    out property <string> label: link == LinkState.plugin ? "FilaMan online"
+        : link == LinkState.basic ? (de ? "FilaMan Basis" : "FilaMan basic")
+        : link == LinkState.no-wifi ? (de ? "Kein WLAN" : "No Wi-Fi")
+        : link == LinkState.offline ? "FilaMan offline"
+        : link == LinkState.denied ? (de ? "Zugriff verweigert" : "Access denied")
+        : link == LinkState.disabled ? (de ? "FilaMan inaktiv" : "FilaMan inactive")
+        : (de ? "Prüfe FilaMan…" : "Checking FilaMan…");
+    out property <color> tone: link == LinkState.plugin || link == LinkState.basic
+        ? Theme.accent : link == LinkState.denied ? Theme.danger : Theme.caution;
+    out property <string> write-reason: !ReaderState.reader-available
+        ? (de ? "NFC-Leser nicht bereit" : "NFC reader not ready")
+        : link == LinkState.basic ? (de ? "FilaScan Import erforderlich" : "Requires FilaScan Import")
+        : link == LinkState.plugin && !ReaderState.device.binding-enabled
+            ? (de ? "Plugin meldet keine Schreibfunktion" : "Plugin reports no write support")
+        : ReaderState.can-choose-tag-spool ? "" : label;
+}
+
+export component ActionButton inherits Rectangle {
+    in property <string> label;
+    in property <bool> enabled: true;
+    in property <bool> primary: false;
+    in property <color> normal-color: Theme.panel;
+    callback clicked();
+    height: 42px;
+    background: !enabled ? #1a2834 : touch.pressed ? #469e98 : primary ? Theme.accent : normal-color;
+    border-radius: 9px;
+    Text {
+        x: 8px;
+        width: parent.width - 16px;
+        height: parent.height;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        overflow: elide;
+        color: !root.enabled ? #8da1af : root.primary ? Theme.canvas : Theme.ink;
+        font-size: Theme.body;
+        font-weight: 600;
+        text: root.label;
+    }
+    touch := TouchArea {
+        enabled: root.enabled;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component DeviceBar inherits Rectangle {
+    in property <string> title: "FilaScan";
+    in property <string> action;
+    callback clicked();
+    height: 58px;
+    HorizontalLayout {
+        padding-left: Theme.margin;
+        padding-right: Theme.margin;
+        spacing: 9px;
+        Text {
+            text: root.title;
+            font-size: Theme.title;
+            font-weight: 700;
+            color: Theme.ink;
+            vertical-alignment: center;
+        }
+        Rectangle { horizontal-stretch: 1; }
+        Rectangle {
+            width: 9px;
+            Rectangle {
+                y: (parent.height - self.height) / 2;
+                height: 9px;
+                border-radius: 5px;
+                background: ConnectionText.tone;
+            }
+        }
+        Text {
+            text: ConnectionText.label;
+            color: ConnectionText.tone;
+            font-size: Theme.caption;
+            vertical-alignment: center;
+        }
+        Rectangle {
+            width: 100px;
+            ActionButton {
+                y: (parent.height - self.height) / 2;
+                label: root.action;
+                clicked => { root.clicked(); }
+            }
+        }
+    }
+    Rectangle { y: parent.height - 1px; height: 1px; background: Theme.line; }
+}
+
+export component OfflineBadge inherits Rectangle {
+    width: 62px;
+    height: 22px;
+    background: transparent;
+    border-width: 1px;
+    border-color: Theme.caution;
+    border-radius: 4px;
+    Text {
+        text: "Offline";
+        color: Theme.caution;
+        font-size: 13px;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}

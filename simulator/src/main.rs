@@ -49,6 +49,7 @@ impl Platform for SoftwarePlatform {
 #[derive(Deserialize)]
 #[serde(tag = "action", rename_all = "lowercase")]
 enum Action {
+    Language { value: Language },
     Snapshot,
     Tag { value: Tag },
     Mode { value: Mode },
@@ -57,8 +58,16 @@ enum Action {
     Reset,
 }
 
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum Language {
+    De,
+    En,
+}
+
 #[derive(Serialize)]
 struct Snapshot {
+    language: Language,
     frame: String,
     message: String,
     mode: Mode,
@@ -115,6 +124,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 serde_json::to_writer(
                     &mut output,
                     &Snapshot {
+                        language: if state.get_german() {
+                            Language::De
+                        } else {
+                            Language::En
+                        },
                         frame: encode_frame(&pixels)?,
                         message: message.to_string(),
                         mode: model.mode,
@@ -153,12 +167,19 @@ fn encode_frame(pixels: &SharedPixelBuffer<Rgb8Pixel>) -> Result<String, png::En
 fn apply_action(action: Action, view: &AppWindow, state: &ReaderState, model: &RefCell<Model>) {
     match action {
         Action::Snapshot => {}
+        Action::Language { value } => {
+            state.set_german(matches!(value, Language::De));
+            scan(state, &mut model.borrow_mut());
+        }
         Action::Fault { value } => model.borrow_mut().fault = value,
         Action::Mode { value } => {
             let mut model = model.borrow_mut();
             model.mode = value;
-            if value != Mode::Offline {
+            if value.connected() {
                 model.sync_locations();
+            }
+            if !value.connected() && !value.offline() {
+                state.set_choosing_location(false);
             }
             if value != Mode::Online {
                 state.set_spool_picker(false);
@@ -189,6 +210,8 @@ fn apply_action(action: Action, view: &AppWindow, state: &ReaderState, model: &R
         Action::Reset => {
             let mut model = model.borrow_mut();
             *model = Model::default();
+            state.set_german(true);
+            state.set_status_visible(false);
             state.set_choosing_location(false);
             state.set_update_page_visible(false);
             close_dialog(state, &mut model);
@@ -197,10 +220,49 @@ fn apply_action(action: Action, view: &AppWindow, state: &ReaderState, model: &R
 }
 
 fn scan(state: &ReaderState, model: &mut Model) {
-    let nfc = model.mode == Mode::Online;
-    state.set_filaman_offline(model.mode == Mode::Offline);
-    state.set_can_choose_tag_spool(nfc);
-    state.set_can_write_spool(nfc);
+    let de = state.get_german();
+    let mode = model.mode;
+    let plugin = matches!(mode, Mode::Online | Mode::Legacy);
+    let cached = mode.offline();
+    state.set_device(DeviceStatus {
+        link: match mode {
+            Mode::Online | Mode::Legacy => LinkState::Plugin,
+            Mode::Basic => LinkState::Basic,
+            Mode::Checking => LinkState::Checking,
+            Mode::Offline => LinkState::Offline,
+            Mode::Nowifi => LinkState::NoWifi,
+            Mode::Denied => LinkState::Denied,
+        },
+        has_inventory: cached,
+        can_queue: cached,
+        import_enabled: plugin || cached,
+        archive_enabled: plugin,
+        move_enabled: plugin,
+        binding_enabled: mode == Mode::Online,
+        pending: model.pending_count(),
+    });
+    if !state.get_can_archive_spool() || !state.get_choosing_location() {
+        state.set_confirming_archive(false);
+    }
+    state.set_can_write_spool(false);
+    state.set_location_prompt(
+        if de {
+            "Neuen Lagerort auswählen"
+        } else {
+            "Select a new location"
+        }
+        .into(),
+    );
+    if state.get_spool_picker() {
+        state.set_tag_prompt(
+            if de {
+                "Vorhandene FilaMan-Spule auswählen"
+            } else {
+                "Select a FilaMan spool"
+            }
+            .into(),
+        );
+    }
     if state.get_tag_dialog() {
         let (message, confirm) = model.preview();
         state.set_tag_prompt(message.into());
@@ -208,7 +270,7 @@ fn scan(state: &ReaderState, model: &mut Model) {
     } else if !state.get_spool_picker() {
         let spool = model.scanned_spool();
         state.set_has_spool(spool.is_some());
-        state.set_has_location_action(spool.is_some());
+        state.set_has_location_action(spool.is_some() && (mode.connected() || cached));
         state.set_offline_pending(false);
         if let Some(spool) = spool {
             spool_view::render(state, &fixtures::spool_data(spool), state.get_german());
@@ -217,30 +279,86 @@ fn scan(state: &ReaderState, model: &mut Model) {
             state.set_spool_image(image.unwrap_or_default());
             let (location_id, pending) = model.location(spool);
             state.set_offline_pending(pending);
+            state.set_can_write_spool(state.get_can_choose_tag_spool() && !pending);
             let location = if location_id == 1 {
                 "Regal A2"
             } else {
                 "Regal C1"
             };
-            let prefix = if pending {
-                "Auf SD vorgemerkt"
-            } else {
-                "Standort"
+            let prefix = match (pending, de) {
+                (true, true) => "Auf SD vorgemerkt",
+                (true, false) => "Queued on SD",
+                (false, true) => "Standort",
+                (false, false) => "Location",
             };
             state.set_current_location_label(format!("{prefix}: {location}").into());
         }
-        let message = if spool.is_some() {
-            if model.mode == Mode::Offline {
-                "Spule aus dem SD-Cache"
+        let message = if let Some(spool) = spool {
+            let source = match mode {
+                Mode::Offline | Mode::Nowifi => {
+                    if de {
+                        "SD-Cache"
+                    } else {
+                        "SD cache"
+                    }
+                }
+                Mode::Checking => {
+                    if de {
+                        "FilaMan wird geprüft"
+                    } else {
+                        "Checking FilaMan"
+                    }
+                }
+                Mode::Denied => {
+                    if de {
+                        "Zugriff verweigert"
+                    } else {
+                        "Access denied"
+                    }
+                }
+                Mode::Basic => {
+                    if de {
+                        "FilaMan Basis"
+                    } else {
+                        "FilaMan basic"
+                    }
+                }
+                _ => "FilaMan",
+            };
+            if state.get_has_location_action() {
+                format!(
+                    "{source} · {} #{}",
+                    if de { "Spule" } else { "Spool" },
+                    spool.id()
+                )
             } else {
-                "Spule in FilaMan zugeordnet"
+                source.to_owned()
             }
         } else {
             match model.tag {
-                Tag::Ntag if model.written() => "Sticker ist in FilaMan noch nicht zugeordnet",
-                Tag::Ntag | Tag::Locked => "Leerer NFC-Sticker",
-                _ => "Spule oder NFC-Tag auflegen",
+                Tag::Ntag if model.written() => {
+                    if de {
+                        "Sticker noch nicht zugeordnet"
+                    } else {
+                        "Sticker not assigned yet"
+                    }
+                }
+                Tag::Ntag | Tag::Locked => {
+                    if de {
+                        "Leerer NFC-Sticker"
+                    } else {
+                        "Blank NFC sticker"
+                    }
+                }
+                _ => {
+                    if de {
+                        "Spule oder NFC-Tag auflegen"
+                    } else {
+                        "Place a spool or NFC tag on the reader"
+                    }
+                }
             }
+            .to_owned()
         };
         state.set_status_text(message.into());
     }
@@ -282,7 +400,14 @@ fn connect(view: &AppWindow, model: &Rc<RefCell<Model>>) {
                 })
                 .to_vec(),
         )));
-        state.set_tag_prompt("Vorhandene FilaMan-Spule auswählen".into());
+        state.set_tag_prompt(
+            if state.get_german() {
+                "Vorhandene FilaMan-Spule auswählen"
+            } else {
+                "Select a FilaMan spool"
+            }
+            .into(),
+        );
     });
 
     let (weak, model_ref) = (view.as_weak(), model.clone());
@@ -326,9 +451,11 @@ fn connect(view: &AppWindow, model: &Rc<RefCell<Model>>) {
     state.on_manage_location(move || {
         let view = weak.unwrap();
         let state = view.global::<ReaderState>();
+        if !state.get_has_location_action() {
+            return;
+        }
         state.set_choosing_location(true);
         state.set_moving_existing_spool(true);
-        state.set_location_prompt("Neuen Lagerort auswählen".into());
     });
     let (weak, model_ref) = (view.as_weak(), model.clone());
     state.on_location_selected(move |id| {
@@ -344,10 +471,37 @@ fn connect(view: &AppWindow, model: &Rc<RefCell<Model>>) {
         }
     });
     let weak = view.as_weak();
+    state.on_archive_spool(move || {
+        let view = weak.unwrap();
+        let state = view.global::<ReaderState>();
+        if !state.get_can_archive_spool() {
+            return;
+        }
+        if !state.get_confirming_archive() {
+            state.set_confirming_archive(true);
+            return;
+        }
+        // The simulator has a fixed inventory. Keep the confirmation reversible.
+        state.set_confirming_archive(false);
+        state.set_choosing_location(false);
+        state.set_status_text(
+            if state.get_german() {
+                "Archivierung nur als Vorschau"
+            } else {
+                "Archive preview only"
+            }
+            .into(),
+        );
+    });
+    let weak = view.as_weak();
     state.on_cancel_import(move || {
-        weak.unwrap()
-            .global::<ReaderState>()
-            .set_choosing_location(false);
+        let view = weak.unwrap();
+        let state = view.global::<ReaderState>();
+        if state.get_confirming_archive() {
+            state.set_confirming_archive(false);
+        } else {
+            state.set_choosing_location(false);
+        }
     });
     let weak = view.as_weak();
     state.on_update_page_opened(move || {

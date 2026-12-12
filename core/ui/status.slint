@@ -1,0 +1,79 @@
+import { ReaderState, LinkState } from "app.slint";
+import { Theme, DeviceBar, ConnectionText } from "components.slint";
+
+component FeatureRow inherits Rectangle {
+    in property <string> label;
+    in property <string> value;
+    in property <color> tone: Theme.muted;
+    HorizontalLayout {
+        padding-left: Theme.margin;
+        padding-right: Theme.margin;
+        spacing: 8px;
+        Text { text: root.label; font-size: Theme.body; color: Theme.ink; vertical-alignment: center; }
+        Text {
+            text: root.value;
+            horizontal-alignment: right;
+            vertical-alignment: center;
+            font-size: Theme.caption;
+            color: root.tone;
+        }
+    }
+    Rectangle { x: Theme.margin; width: parent.width - 2 * Theme.margin; y: parent.height - 1px; height: 1px; background: Theme.line; }
+}
+
+export component DeviceStatusView inherits Rectangle {
+    background: Theme.canvas;
+    private property <bool> de: ReaderState.german;
+    private property <bool> online: ReaderState.plugin-online || ReaderState.device.link == LinkState.basic;
+    private property <bool> cached: ReaderState.filaman-offline && ReaderState.device.has-inventory;
+    private property <bool> queue: cached && ReaderState.device.can-queue;
+    private property <string> available: de ? "Verfügbar" : "Available";
+    private property <string> later: de ? "Auf SD vormerken" : "Queue on SD";
+    private property <string> unavailable: online ? (de ? "Nicht freigegeben" : "Not enabled") : ConnectionText.label;
+    VerticalLayout {
+        DeviceBar {
+            title: root.de ? "Gerätestatus" : "Device status";
+            action: root.de ? "Zurück" : "Back";
+            clicked => { ReaderState.status-visible = false; }
+        }
+        FeatureRow {
+            label: root.de ? "Tags lesen" : "Read tags";
+            value: ReaderState.reader-available ? (root.de ? "Lokal bereit" : "Ready locally") : (root.de ? "Leser nicht bereit" : "Reader not ready");
+            tone: ReaderState.reader-available ? Theme.accent : Theme.caution;
+        }
+        FeatureRow {
+            label: root.de ? "Spulenbestand" : "Inventory";
+            value: root.cached ? (root.de ? "SD-Cache" : "SD cache")
+                : root.online ? "FilaMan" : root.unavailable;
+            tone: root.cached ? Theme.caution : root.online ? Theme.accent : Theme.muted;
+        }
+        FeatureRow {
+            label: root.de ? "Lagerort ändern" : "Change location";
+            value: root.queue ? root.later : !root.online ? root.unavailable
+                : ReaderState.device.move-enabled ? root.available : (root.de ? "Rechteprüfung beim Speichern" : "Permission checked on save");
+            tone: root.queue ? Theme.caution : root.online && ReaderState.device.move-enabled ? Theme.accent : Theme.muted;
+        }
+        FeatureRow {
+            label: root.de ? "Spulen importieren" : "Import spools";
+            value: !ReaderState.device.import-enabled ? root.unavailable : root.queue ? root.later : root.online ? root.available : root.unavailable;
+            tone: !ReaderState.device.import-enabled ? Theme.muted : root.queue ? Theme.caution : root.online ? Theme.accent : Theme.muted;
+        }
+        FeatureRow {
+            label: root.de ? "Spulen archivieren" : "Archive spools";
+            value: ReaderState.can-archive-spool ? root.available : root.unavailable;
+            tone: ReaderState.can-archive-spool ? Theme.accent : Theme.muted;
+        }
+        FeatureRow {
+            label: root.de ? "NFC-Sticker schreiben" : "Write NFC sticker";
+            value: ReaderState.can-choose-tag-spool ? root.available : ConnectionText.write-reason;
+            tone: ReaderState.can-choose-tag-spool ? Theme.accent : Theme.muted;
+        }
+        if ReaderState.device.pending > 0: Text {
+            height: 28px;
+            text: (root.de ? "Synchronisierung ausstehend · " : "Pending sync · ") + ReaderState.device.pending;
+            color: Theme.caution;
+            horizontal-alignment: center;
+            font-size: Theme.caption;
+        }
+    }
+}
