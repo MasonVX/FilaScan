@@ -110,6 +110,7 @@ pub struct Model {
     pub mode: Mode,
     pub tag: Tag,
     pub fault: Fault,
+    last_connected: Mode,
     target: Spool,
     bound: Option<Spool>,
     locations: [(i32, bool); 2],
@@ -131,6 +132,7 @@ impl Default for Model {
             write_result: None,
             tag: Tag::None,
             fault: Fault::None,
+            last_connected: Mode::Online,
             target: Spool::default(),
             bound: None,
             locations: [(1, false), (2, false)],
@@ -142,6 +144,26 @@ impl Default for Model {
 }
 
 impl Model {
+    pub fn plugin_version(&self) -> Option<&'static str> {
+        let mode = if self.mode.offline() { self.last_connected } else { self.mode };
+        match mode {
+            Mode::Online => Some("0.3.0"),
+            Mode::Legacy => Some("0.2.1"),
+            _ => None,
+        }
+    }
+
+    pub fn set_mode(&mut self, mode: Mode) {
+        if mode.connected() {
+            self.last_connected = mode;
+        }
+        self.mode = mode;
+    }
+
+    pub fn cached_import(&self) -> bool {
+        self.mode.offline() && self.last_connected != Mode::Basic
+    }
+
     pub fn written(&self) -> bool {
         self.written_spool().is_some()
     }

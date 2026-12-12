@@ -108,6 +108,7 @@ struct Snapshot {
     frame: String,
     message: String,
     mode: Mode,
+    plugin_version: Option<&'static str>,
     fault: Fault,
     supports_swipe: bool,
     tag: Tag,
@@ -160,6 +161,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         frame: encode_frame(&pixels)?,
                         message: message.to_string(),
                         mode: model.mode,
+                        plugin_version: model.plugin_version(),
                         fault: model.fault,
                         supports_swipe: true,
                         tag: model.tag,
@@ -206,7 +208,7 @@ fn apply_action(action: Action, view: &AppWindow, state: &ReaderState, model: &R
         Action::Fault { value } => model.borrow_mut().fault = value,
         Action::Mode { value } => {
             let mut model = model.borrow_mut();
-            model.mode = value;
+            model.set_mode(value);
             if value.connected() {
                 model.sync_locations();
             }
@@ -295,11 +297,13 @@ fn scan(state: &ReaderState, model: &mut Model) {
         },
         has_inventory: cached,
         can_queue: cached,
-        import_enabled: plugin || cached,
+        import_enabled: plugin || model.cached_import(),
         archive_enabled: plugin,
         move_enabled: plugin,
         binding_enabled: mode == Mode::Online,
         pending: model.pending_count(),
+        plugin_version: model.plugin_version().unwrap_or_default().into(),
+        plugin_outdated: model.plugin_version() == Some("0.2.1"),
     });
     if !state.get_can_archive_spool() || !state.get_choosing_location() {
         state.set_confirming_archive(false);

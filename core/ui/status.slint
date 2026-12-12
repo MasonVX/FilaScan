@@ -25,6 +25,9 @@ component FeatureRow inherits Rectangle {
 export component DeviceStatusView inherits Rectangle {
     background: Theme.canvas;
     private property <bool> de: ReaderState.german;
+    private property <bool> basic: ReaderState.device.link == LinkState.basic;
+    private property <string> version: ReaderState.device.plugin-version;
+    private property <string> plugin-required: de ? "Plugin erforderlich" : "Plugin required";
     private property <bool> online: ReaderState.plugin-online || ReaderState.device.link == LinkState.basic;
     private property <bool> cached: ReaderState.filaman-offline && ReaderState.device.has-inventory;
     private property <bool> queue: cached && ReaderState.device.can-queue;
@@ -34,6 +37,37 @@ export component DeviceStatusView inherits Rectangle {
         ? (de ? "Wird geprüft" : "Checking") : (de ? "Nicht verfügbar" : "Unavailable");
     VerticalLayout {
         DeviceBar { }
+        if ReaderState.device.link != LinkState.disabled: Rectangle {
+            height: 32px;
+            background: Theme.panel;
+            HorizontalLayout {
+                padding-left: Theme.margin;
+                padding-right: Theme.margin;
+                spacing: Theme.gap;
+                Text {
+                    text: "FilaScan Import" + (ReaderState.plugin-online && root.version != "" ? " " + root.version : "");
+                    font-size: Theme.caption;
+                    font-weight: 600;
+                    color: Theme.ink;
+                    vertical-alignment: center;
+                    overflow: elide;
+                    horizontal-stretch: 1;
+                }
+                Text {
+                    text: root.basic ? (root.de ? "Installation und Freigabe prüfen" : "Check installation and access")
+                        : ConnectionText.needs-update ? (root.de ? "Für NFC auf 0.3.0+ aktualisieren" : "Update to 0.3.0+ for NFC")
+                        : ReaderState.plugin-online ? (root.de ? "Verbunden" : "Connected")
+                        : ReaderState.device.link == LinkState.denied ? (root.de ? "Freigabe prüfen" : "Check access")
+                        : ReaderState.filaman-offline && root.version != ""
+                            ? (root.de ? "Zuletzt " : "Last seen ") + root.version
+                        : root.unavailable;
+                    color: root.basic || ConnectionText.needs-update || ReaderState.device.link == LinkState.denied
+                        ? Theme.caution : ReaderState.plugin-online ? Theme.accent : Theme.muted;
+                    font-size: Theme.caption;
+                    vertical-alignment: center;
+                }
+            }
+        }
         FeatureRow {
             label: root.de ? "Tags lesen" : "Read tags";
             value: ReaderState.reader-available ? (root.de ? "Lokal bereit" : "Ready locally") : (root.de ? "Leser nicht bereit" : "Reader not ready");
@@ -53,18 +87,20 @@ export component DeviceStatusView inherits Rectangle {
         }
         FeatureRow {
             label: root.de ? "Spulen importieren" : "Import spools";
-            value: !ReaderState.device.import-enabled ? root.unavailable : root.queue ? root.later : root.online ? root.available : root.unavailable;
+            value: root.basic ? root.plugin-required : !ReaderState.device.import-enabled ? root.unavailable : root.queue ? root.later : root.online ? root.available : root.unavailable;
             tone: !ReaderState.device.import-enabled ? Theme.muted : root.queue ? Theme.caution : root.online ? Theme.accent : Theme.muted;
         }
         FeatureRow {
             label: root.de ? "Spulen archivieren" : "Archive spools";
-            value: ReaderState.can-archive-spool ? root.available : root.unavailable;
+            value: root.basic ? root.plugin-required : ReaderState.can-archive-spool ? root.available : root.unavailable;
             tone: ReaderState.can-archive-spool ? Theme.accent : Theme.muted;
         }
         FeatureRow {
             label: root.de ? "NFC-Sticker schreiben" : "Write NFC sticker";
             value: ReaderState.can-choose-tag-spool ? root.available
-                : root.online || !ReaderState.reader-available ? ConnectionText.write-reason : root.unavailable;
+                : !ReaderState.reader-available ? ConnectionText.write-reason
+                : root.basic || ConnectionText.needs-update ? (root.de ? "Plugin ab 0.3.0" : "Plugin 0.3.0+")
+                : ReaderState.plugin-online ? ConnectionText.write-reason : root.unavailable;
             tone: ReaderState.can-choose-tag-spool ? Theme.accent : Theme.muted;
         }
         if ReaderState.device.pending > 0: Text {

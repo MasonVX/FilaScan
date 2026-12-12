@@ -70,6 +70,7 @@ fn displays_spool_details_and_completes_an_interrupted_nfc_write() {
     assert!(!state.get_update_confirming());
     assert!(!state.get_update_page_visible());
     assert!(state.get_status_visible());
+    assert_eq!(model.borrow().plugin_version(), Some("0.3.0"));
     for (mode, link) in [
         (Mode::Basic, LinkState::Basic),
         (Mode::Checking, LinkState::Checking),
@@ -84,7 +85,21 @@ fn displays_spool_details_and_completes_an_interrupted_nfc_write() {
         assert!(!state.get_can_choose_tag_spool());
         assert_eq!(state.get_can_archive_spool(), mode == Mode::Legacy);
         assert!(state.get_reader_available());
+        let expected = match mode {
+            Mode::Legacy => Some("0.2.1"),
+            Mode::Offline | Mode::Nowifi => None,
+            Mode::Basic | Mode::Checking | Mode::Denied => None,
+            Mode::Online => Some("0.3.0"),
+        };
+        assert_eq!(model.borrow().plugin_version(), expected);
+        assert_eq!(state.get_device().plugin_version.as_str(), expected.unwrap_or(""));
+        assert_eq!(state.get_device().plugin_outdated, mode == Mode::Legacy);
     }
+    act(Action::Mode { value: Mode::Offline });
+    assert_eq!(model.borrow().plugin_version(), Some("0.2.1"));
+    assert_eq!(state.get_device().plugin_version.as_str(), "0.2.1");
+    assert!(state.get_device().import_enabled);
+    assert!(!state.get_can_choose_tag_spool());
     close_menu();
     open_menu();
     act(Action::Tap { x: 60., y: 18. });

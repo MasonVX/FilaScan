@@ -183,7 +183,7 @@
     ];
 
     const modes = {
-      online: 'Online', legacy: 'Plugin ohne NFC', offline: 'Offline', basic: 'Grundfunktionen',
+      online: 'Online · Plugin 0.3.0', legacy: 'Online · Plugin 0.2.1', offline: 'Offline', basic: 'Basismodus',
       checking: 'Verbindungsprüfung', nowifi: 'Ohne WLAN', denied: 'Zugriff verweigert',
     };
     const tags = {
@@ -288,7 +288,11 @@
       instance.supportsSwipe = state.supports_swipe === true;
       instance.image.src = `data:image/png;base64,${state.frame}`;
       const language = instance.id === 'reference' ? 'de' : state.language;
-      instance.details.textContent = [modes[state.mode], tags[state.tag], languages[language]]
+      const cached = ['offline', 'nowifi'].includes(state.mode) && state.plugin_version;
+      const status = instance.id === 'reference' && state.mode !== 'offline'
+        ? (state.mode === 'legacy' ? 'Plugin ohne NFC' : 'Online')
+        : modes[state.mode] + (cached ? ` · zuletzt Plugin ${state.plugin_version}` : '');
+      instance.details.textContent = [status, tags[state.tag], languages[language]]
         .filter(Boolean).join(' · ');
     }
 

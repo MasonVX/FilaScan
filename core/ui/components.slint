@@ -28,9 +28,13 @@ export global ConnectionText {
         : (de ? "Prüfe FilaMan…" : "Checking FilaMan…");
     out property <color> tone: link == LinkState.plugin || link == LinkState.basic
         ? Theme.accent : link == LinkState.denied ? Theme.danger : Theme.caution;
+    out property <bool> needs-update: link == LinkState.plugin
+        && !ReaderState.device.binding-enabled && ReaderState.device.plugin-outdated;
     out property <string> write-reason: !ReaderState.reader-available
         ? (de ? "NFC-Leser nicht bereit" : "NFC reader not ready")
-        : link == LinkState.basic ? (de ? "FilaScan Import erforderlich" : "Requires FilaScan Import")
+        : link == LinkState.basic ? (de ? "Benötigt FilaScan Import ab 0.3.0" : "Requires FilaScan Import 0.3.0 or later")
+        : needs-update ? (de ? "FilaScan Import auf 0.3.0 oder neuer aktualisieren" : "Update FilaScan Import to 0.3.0 or later")
+        : link == LinkState.offline ? (de ? "FilaMan-Verbindung erforderlich" : "Connect to FilaMan to write stickers")
         : link == LinkState.plugin && !ReaderState.device.binding-enabled
             ? (de ? "Plugin meldet keine Schreibfunktion" : "Plugin reports no write support")
         : ReaderState.can-choose-tag-spool ? "" : label;

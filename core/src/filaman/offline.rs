@@ -28,6 +28,8 @@ struct InventorySnapshot {
     scope: Option<FilaManScope>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     plugin: Option<PluginFeatures>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    plugin_version: Option<String>,
     locations: Vec<FilaManLocation>,
     spools: Vec<CachedSpool>,
 }
@@ -257,6 +259,12 @@ impl OfflineState {
             .and_then(|snapshot| snapshot.plugin)
     }
 
+    pub fn plugin_version(&self, scope: &FilaManScope) -> Option<String> {
+        self.inventory.borrow().as_ref()
+            .filter(|snapshot| snapshot.scope.as_ref() == Some(scope))
+            .and_then(|snapshot| snapshot.plugin_version.clone())
+    }
+
     pub fn update_location(&self, scope: &FilaManScope, spool_id: u64, location_id: u64) {
         let mut inventory = self.inventory.borrow_mut();
         let Some(snapshot) = inventory.as_mut().filter(|snapshot| snapshot.scope.as_ref() == Some(scope)) else {
@@ -271,7 +279,7 @@ impl OfflineState {
         }
     }
 
-    pub fn prepare_inventory(&self, scope: FilaManScope, plugin: Option<PluginFeatures>, mut locations: Vec<FilaManLocation>, mut spools: Vec<CachedSpool>) -> Result<PreparedInventory, String> {
+    pub fn prepare_inventory(&self, scope: FilaManScope, plugin: Option<PluginFeatures>, plugin_version: Option<String>, mut locations: Vec<FilaManLocation>, mut spools: Vec<CachedSpool>) -> Result<PreparedInventory, String> {
         locations.sort_by_key(|location| location.id);
         locations.dedup_by_key(|location| location.id);
         spools.sort_by_key(|spool| spool.spool_id);
@@ -280,6 +288,7 @@ impl OfflineState {
             schema: SCHEMA_VERSION,
             scope: Some(scope),
             plugin,
+            plugin_version,
             locations,
             spools,
         };

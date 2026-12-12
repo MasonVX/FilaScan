@@ -18,6 +18,8 @@ export enum LinkState { checking, disabled, no-wifi, offline, denied, basic, plu
 
 export struct DeviceStatus {
     link: LinkState,
+    plugin-version: string,
+    plugin-outdated: bool,
     has-inventory: bool,
     can-queue: bool,
     import-enabled: bool,

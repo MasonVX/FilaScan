@@ -111,6 +111,7 @@
           <button id="filaman-test" class="secondary" type="button" data-i18n="testConnection">Test connection</button>
         </div>
         <p id="filaman-status" class="status">FilaMan status unavailable.</p>
+        <p id="filaman-plugin" class="field-help"></p>
       </section>
 
       <section id="ota" hidden>
@@ -144,6 +145,7 @@
           autoUpdate: 'Update automatically every 24 hours', saveCatalog: 'Save catalog settings', updateNow: 'Update now',
           filamanIntegration: 'FilaMan integration',
           filamanDescription: "Basic mode shows and moves existing spools. FilaScan Import adds spool import, archiving, and NFC sticker assignment.",
+          pluginRelease: 'FilaScan Import releases', pluginVersion: 'FilaScan Import version',
           filamanUrl: 'FilaMan URL', httpHelp: 'HTTP is supported for trusted local networks but sends the device token and spool data without transport encryption.',
           caCertificate: 'TLS CA certificate (PEM, HTTPS only)', caHelp: 'Optional for HTTP. For HTTPS, use the CA certificate that issued the certificate for your FilaMan hostname.',
           deviceCode: 'Device registration code', deviceCodeHelp: 'Create a device in FilaMan and enter its 6-character one-time code. For plugin features, authorize the device on the FilaScan Import page.', registerDevice: 'Register device',
@@ -162,6 +164,7 @@
           autoUpdate: 'Alle 24 Stunden automatisch aktualisieren', saveCatalog: 'Katalogeinstellungen speichern', updateNow: 'Jetzt aktualisieren',
           filamanIntegration: 'FilaMan-Integration',
           filamanDescription: 'Im Basismodus kannst du vorhandene Spulen anzeigen und verschieben. FilaScan Import ergänzt Import, Archivierung und NFC-Sticker-Zuordnung.',
+          pluginRelease: 'FilaScan Import-Versionen', pluginVersion: 'FilaScan Import-Version',
           filamanUrl: 'FilaMan-URL', httpHelp: 'HTTP wird für vertrauenswürdige lokale Netzwerke unterstützt, überträgt Geräte-Token und Spulendaten jedoch unverschlüsselt.',
           caCertificate: 'TLS-CA-Zertifikat (PEM, nur HTTPS)', caHelp: 'Für HTTP optional. Verwende für HTTPS das CA-Zertifikat, das das Zertifikat des FilaMan-Hostnamens ausgestellt hat.',
           deviceCode: 'Geräte-Registrierungscode', deviceCodeHelp: 'Lege in FilaMan ein Gerät an und trage dessen sechsstelligen Einmalcode ein. Für Plugin-Funktionen autorisierst du das Gerät auf der FilaScan-Import-Seite.', registerDevice: 'Gerät registrieren',
@@ -361,6 +364,19 @@
           plugin: 'FilaScan Import'
         };
         filamanStatus.textContent = `${config.busy ? tr('Working', 'In Arbeit') : config.state} · ${connection} · ${cache} · ${pending} · ${modes[config.mode] || modes.checking}`;
+        const pluginInfo = document.querySelector('#filaman-plugin');
+        pluginInfo.replaceChildren();
+        if (config.plugin_version) {
+          const label = config.offline ? tr('Last known plugin version', 'Zuletzt bekannte Plugin-Version') : translations[currentLanguage].pluginVersion;
+          pluginInfo.append(`${label}: ${config.plugin_version} · `);
+        }
+        pluginInfo.append(tr('NFC stickers require version 0.3.0 or later. ', 'NFC-Sticker benötigen Version 0.3.0 oder neuer. '));
+        const releaseLink = document.createElement('a');
+        releaseLink.href = 'https://github.com/MasonVX/filascan-import/releases';
+        releaseLink.target = '_blank';
+        releaseLink.rel = 'noopener noreferrer';
+        releaseLink.textContent = translations[currentLanguage].pluginRelease;
+        pluginInfo.append(releaseLink);
         filamanRegistrationForm.hidden = config.registered === true;
         filamanRegistrationStatus.hidden = config.registered !== true;
         const fallbackIdentity = config.device_id ? `${translations[currentLanguage].deviceLabel} #${config.device_id}` : translations[currentLanguage].deviceLabel;

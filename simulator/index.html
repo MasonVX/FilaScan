@@ -78,9 +78,9 @@
         </select>
         <label for="mode">FilaMan-Verbindung</label>
         <select id="mode">
-          <option value="online">Online · Plugin mit NFC</option>
-          <option value="legacy">Online · Plugin ohne NFC</option>
-          <option value="basic">Online · Basismodus</option>
+          <option value="online">Plugin 0.3.0 · mit NFC-Schreiben</option>
+          <option value="legacy">Plugin 0.2.1 · ohne NFC-Schreiben</option>
+          <option value="basic">Basismodus · ohne Pluginzugriff</option>
           <option value="checking">Verbindung wird geprüft</option>
           <option value="offline">Offline · SD-Cache</option>
           <option value="nowifi">Kein WLAN · SD-Cache</option>
@@ -116,7 +116,7 @@
     const statusBox = document.querySelector('#status');
     const selects = [...document.querySelectorAll('select')];
     const resetButton = document.querySelector('#reset');
-    const modeNames = { online: 'Online', legacy: 'Online ohne NFC', offline: 'Offline', basic: 'Basis', checking: 'Prüfung', nowifi: 'Kein WLAN', denied: 'Zugriff verweigert' };
+    const modeNames = { online: 'Online', legacy: 'Online', offline: 'Offline', basic: 'Basismodus', checking: 'Verbindungsprüfung', nowifi: 'Ohne WLAN', denied: 'Zugriff verweigert' };
     const tagNames = { none: 'Kein Tag', bambu: 'Bambu Lab', prusament: 'Prusament', ntag: 'NTAG', locked: 'Gesperrt' };
     let busy = false;
 
@@ -142,7 +142,9 @@
         screen.src = `data:image/png;base64,${state.frame}`;
         statusBox.textContent = state.message || 'Bereit.';
         for (const control of selects) control.value = state[control.id];
-        document.querySelector('#mode-pill').textContent = `Verbindung: ${modeNames[state.mode] || state.mode || '—'}`;
+        const cached = ['offline', 'nowifi'].includes(state.mode);
+        const plugin = state.plugin_version ? ` · ${cached ? 'zuletzt ' : ''}Plugin ${state.plugin_version}` : '';
+        document.querySelector('#mode-pill').textContent = `Verbindung: ${modeNames[state.mode] || state.mode || '—'}${plugin}`;
         document.querySelector('#tag-pill').textContent = `Tag: ${tagNames[state.tag] || state.tag || '—'}`;
         document.querySelector('#write-pill').textContent = state.bound ? `Sticker → Spule #${state.bound_spool_id}`
           : state.written ? 'NDEF vorhanden · Zuordnung fehlt' : 'Kein vollständiger NDEF-Eintrag';

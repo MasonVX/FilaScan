@@ -186,6 +186,7 @@ pub struct FilaManService {
     heartbeat_failure_active: Cell<bool>,
     heartbeat_denied: Cell<bool>,
     plugin_features: Cell<Option<PluginFeatures>>,
+    plugin_version: RefCell<Option<String>>,
     offline: OfflineState,
     inventory_refresh_ticks: Cell<u16>,
     sdcard_available: bool,
@@ -204,6 +205,7 @@ impl FilaManService {
             heartbeat_failure_active: Cell::new(false),
             heartbeat_denied: Cell::new(false),
             plugin_features: Cell::new(None),
+            plugin_version: RefCell::new(None),
             offline: OfflineState::new(),
             inventory_refresh_ticks: Cell::new(0),
             sdcard_available,
@@ -216,6 +218,10 @@ impl FilaManService {
 
     pub fn scope(&self) -> Option<FilaManScope> {
         FilaManScope::from_settings(&self.settings.borrow())
+    }
+
+    pub fn plugin_version(&self) -> Option<String> {
+        self.plugin_version.borrow().clone()
     }
 
     pub fn status(&self) -> FilaManStatus {
@@ -332,6 +338,7 @@ impl FilaManService {
             self.offline.clear_inventory();
         }
         self.plugin_features.set(scope.as_ref().and_then(|scope| self.offline.plugin_features(scope)));
+        *self.plugin_version.borrow_mut() = scope.as_ref().and_then(|scope| self.offline.plugin_version(scope));
 
         for (slot, path) in QUEUE_PATHS.iter().enumerate() {
             if let Ok(bytes) = file_store.lock().await.read_file_bytes(path).await {
@@ -490,7 +497,7 @@ impl FilaManService {
             if self.scope().as_ref() != Some(&scope) {
                 return Err("FilaMan registration changed during refresh".into());
             }
-            let prepared = self.offline.prepare_inventory(scope, self.plugin_features.get(), locations, spools)?;
+            let prepared = self.offline.prepare_inventory(scope, self.plugin_features.get(), self.plugin_version(), locations, spools)?;
             let changed = prepared.changed;
             if changed && self.sdcard_available {
                 let file_store = self.framework.borrow().file_store();
@@ -622,6 +629,7 @@ impl FilaManService {
         if FilaManScope::from_settings(&settings) != self.scope() {
             self.offline.clear_inventory();
             self.plugin_features.set(None);
+            self.plugin_version.borrow_mut().take();
             self.device_name.borrow_mut().take();
             self.heartbeat_succeeded.set(false);
             self.heartbeat_failure_active.set(false);
@@ -734,16 +742,28 @@ impl FilaManService {
         if FilaManScope::from_settings(settings) != self.scope() {
             return Err("FilaMan registration changed while checking the connection".into());
         }
-        let (plugin, name) = match response {
-            Ok(response) => (
-                PluginFeatures::from_status(&response),
-                response.get("device_name").and_then(Value::as_str).map(str::trim)
-                    .filter(|name| !name.is_empty()).map(String::from),
-            ),
-            Err(error) if mode::plugin_unavailable(&error) => (PluginFeatures::default(), None),
+        let (plugin, name, version) = match response {
+            Ok(response) => {
+                let ready = response.get("status").and_then(Value::as_str) == Some("ready");
+                let version = if ready {
+                    response.get("version").and_then(Value::as_str).map(str::trim)
+                        .filter(|value| !value.is_empty() && value.len() <= 24
+                            && value.bytes().all(|b| b.is_ascii_alphanumeric() || b".-+".contains(&b)))
+                        .map(String::from)
+                } else { None };
+                (
+                    PluginFeatures::from_status(&response),
+                    response.get("device_name").and_then(Value::as_str).map(str::trim)
+                        .filter(|name| !name.is_empty()).map(String::from),
+                    version,
+                )
+            },
+            Err(error) if mode::plugin_unavailable(&error) => (PluginFeatures::default(), None, None),
             Err(error) => return Err(error),
         };
         *self.device_name.borrow_mut() = name;
+        let version_changed = self.plugin_version.borrow().as_ref() != version.as_ref();
+        *self.plugin_version.borrow_mut() = version;
         let changed = self.plugin_features.replace(Some(plugin)) != Some(plugin);
         if changed {
             self.log_info(match plugin.label() {
@@ -751,7 +771,7 @@ impl FilaManService {
                 _ => "FilaMan base mode active (native inventory and location API)",
             });
         }
-        Ok(changed)
+        Ok(changed || version_changed)
     }
 
     pub fn request_registration(
@@ -804,6 +824,7 @@ impl FilaManService {
                         };
                         service.offline.clear_inventory();
                         service.plugin_features.set(None);
+                        service.plugin_version.borrow_mut().take();
                         service.heartbeat_succeeded.set(false);
                         service.heartbeat_failure_active.set(false);
                         *service.settings.borrow_mut() = settings;

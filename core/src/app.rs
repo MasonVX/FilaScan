@@ -48,8 +48,16 @@ fn device_status(service: &FilaManService) -> DeviceStatus {
             _ => LinkState::Checking,
         }
     };
+    let version = service.plugin_version().unwrap_or_default();
+    // Only the advertised capabilities grant access. The version is a hint for older releases.
+    let outdated = version.strip_prefix("0.")
+        .and_then(|v| v.split_once('.'))
+        .and_then(|(minor, _)| minor.parse::<u32>().ok())
+        .is_some_and(|minor| minor < 3);
     DeviceStatus {
         link,
+        plugin_version: version.into(),
+        plugin_outdated: outdated,
         has_inventory: service.has_inventory(),
         can_queue: service.can_queue_location(),
         import_enabled: service.can_import(),

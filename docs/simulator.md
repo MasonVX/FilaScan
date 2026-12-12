@@ -80,10 +80,27 @@ Die Spulenübersicht öffnest du durch Auflegen von Bambu oder Prusament. Die Re
 drei Betriebsarten. Bei neueren Szenarien zeigt die Vergleichsseite unter
 jedem Display den dort aktiven Zustand.
 
-Die neuen Szenarien umfassen den Basismodus, die laufende Verbindungsprüfung,
-fehlendes WLAN und einen abgewiesenen Gerätezugriff. Offline und ohne WLAN
-simuliert der Scanner eine SD-Karte mit gespeicherten Plugin-Funktionen und
-Lagerorten. Vorgemerkte Lagerorte werden erst beim Wechsel in einen verbundenen
+## Plugin-Status prüfen
+
+Wähle **Kein Tag** und ziehe das Display vom unteren Rand nach oben.
+Wechsle bei geöffnetem Gerätestatus die **FilaMan-Verbindung**. Ziehe von
+oben nach unten, um den Hinweis auf dem Startbildschirm zu prüfen.
+
+| Szenario | Erwartete Anzeige |
+| --- | --- |
+| Plugin 0.3.0 | Verbunden, NFC-Schreiben verfügbar |
+| Plugin 0.2.1 | Import und Archivierung verfügbar, Updatehinweis für NFC |
+| Basismodus | Installation und Freigabe prüfen, keine Versionsangabe |
+| Offline oder kein WLAN | SD-Kopie, zuletzt bekannte Version, kein NFC-Schreiben |
+| Verbindungsprüfung | Prüfung läuft, keine Versionsangabe |
+| Zugriff verweigert | Freigabe prüfen |
+
+Der Offline-Modus übernimmt den zuletzt verbundenen Zustand. Nach dem
+Basismodus bleibt die Plugin-Version leer und ein Import wird nicht angeboten.
+Auf dem Gerät bestimmen die gemeldeten Funktionen die Freigabe.
+Die Versionsnummer dient nur als Hinweis.
+
+Vorgemerkte Lagerorte werden erst beim Wechsel in einen verbundenen
 Modus synchronisiert. Die Archivbestätigung ist im Simulator eine Vorschau.
 
 ## Schnelltest
