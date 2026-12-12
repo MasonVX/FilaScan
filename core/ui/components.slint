@@ -63,6 +63,15 @@ export component ActionButton inherits Rectangle {
     }
 }
 
+export component CloseButton inherits ActionButton {
+    label: ReaderState.german ? "Schließen" : "Close";
+    normal-color: #263745;
+    border-width: 1px;
+    border-color: Theme.muted;
+    accessible-role: button;
+    accessible-label: self.label;
+}
+
 export component DeviceBar inherits Rectangle {
     height: root.detail ? 48px : 58px;
     private property <bool> detail: ReaderState.status-visible;

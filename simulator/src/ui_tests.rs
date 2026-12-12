@@ -134,6 +134,9 @@ fn displays_spool_details_and_completes_an_interrupted_nfc_write() {
     assert_eq!(&zoom.as_bytes()[center..center + 3], &[240; 3]);
     tap(310., 185.);
     assert_eq!(pixels().as_bytes(), summary.as_bytes());
+    tap(100., 110.);
+    tap(412., 27.);
+    assert_eq!(pixels().as_bytes(), summary.as_bytes());
     state.set_has_spool_image(false);
     let missing = pixels();
     tap(100., 110.);
@@ -150,6 +153,15 @@ fn displays_spool_details_and_completes_an_interrupted_nfc_write() {
     let row = &preview.as_bytes()[150 * WIDTH as usize * 3..];
     assert_eq!(&row[300..303], &[255, 170, 0]);
     assert_eq!(&row[1080..1083], &[0, 85, 255]);
+    // The same opaque close control must be visible over either background.
+    let button = ((27 * WIDTH + 364) * 3) as usize;
+    assert_eq!(
+        &preview.as_bytes()[button..button + 3],
+        &zoom.as_bytes()[button..button + 3]
+    );
+    tap(412., 27.);
+    assert_eq!(pixels().as_bytes(), details.as_bytes());
+    tap(340., 95.);
     open_menu();
     close_menu();
     assert_eq!(pixels().as_bytes(), preview.as_bytes());
@@ -219,7 +231,11 @@ fn displays_spool_details_and_completes_an_interrupted_nfc_write() {
     assert_eq!(sample, &[0x3D, 0x3E, 0x3D]);
     assert!(uniform.as_bytes()[..(300 * WIDTH * 3) as usize]
         .chunks_exact(3)
-        .all(|rgb| rgb == sample));
+        .enumerate()
+        .all(|(i, rgb)| {
+            let (x, y) = (i % WIDTH as usize, i / WIDTH as usize);
+            rgb == sample || ((356..468).contains(&x) && (6..48).contains(&y))
+        }));
     tap(215., 100.);
     assert_eq!(pixels().as_bytes(), offline_summary.as_bytes());
     tap(440., 262.);

@@ -1,5 +1,5 @@
 import { ReaderState } from "app.slint";
-import { ActionButton, OfflineBadge, Theme } from "components.slint";
+import { ActionButton, CloseButton, OfflineBadge, Theme } from "components.slint";
 
 enum SpoolPage { overview, actions, details, photo, color-preview }
 
@@ -56,9 +56,8 @@ component SpoolDetails inherits Rectangle {
                 color: Theme.ink;
                 vertical-alignment: center;
             }
-            ActionButton {
+            CloseButton {
                 width: 112px;
-                label: root.de ? "Schließen" : "Close";
                 clicked => { root.close(); }
             }
         }
@@ -317,27 +316,20 @@ export component SpoolView inherits Rectangle {
     if root.page == SpoolPage.details: SpoolDetails {
         close => { root.page = SpoolPage.overview; }
     }
-    if root.page == SpoolPage.photo: Rectangle {
-        Image {
+    if root.page == SpoolPage.photo || root.page == SpoolPage.color-preview: Rectangle {
+        if root.page == SpoolPage.photo: Image {
             width: parent.width;
             height: parent.height;
             source: ReaderState.spool-image;
             image-fit: contain;
         }
-        Text {
-            x: parent.width - 48px;
-            y: 0px;
-            height: 46px;
-            width: 46px;
-            text: "×";
-            color: Theme.ink;
-            font-size: 28px;
-            horizontal-alignment: center;
-            vertical-alignment: center;
+        if root.page == SpoolPage.color-preview: Swatch { }
+        TouchArea { clicked => { root.page = SpoolPage.overview; } }
+        CloseButton {
+            x: parent.width - self.width - 12px;
+            y: 6px;
+            width: 112px;
+            clicked => { root.page = SpoolPage.overview; }
         }
-        TouchArea { clicked => { root.page = SpoolPage.overview; } }
-    }
-    if root.page == SpoolPage.color-preview: Swatch {
-        TouchArea { clicked => { root.page = SpoolPage.overview; } }
     }
 }
