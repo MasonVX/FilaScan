@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.0-beta.2 - 2026-12-12
+
+- Show the NFC write button on the start screen while web configuration is
+  available on the connected Wi-Fi network.
+
 ## 0.3.0-beta.1 - 2026-12-11
 
 - Add a native FilaMan mode for finding and moving existing spools without the import plugin.

@@ -82,7 +82,7 @@ component IdleView inherits Rectangle {
             text: ReaderState.status-text;
         }
 
-        if ReaderState.can-choose-tag-spool && !ReaderState.wifi-setup-active: ActionButton {
+        if ReaderState.can-choose-tag-spool: ActionButton {
             label: ReaderState.german ? "NFC-Sticker schreiben" : "Write NFC sticker";
             clicked => { ReaderState.choose-tag-spool(); }
         }
