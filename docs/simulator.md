@@ -28,8 +28,8 @@ Voraussetzungen sind ein stabiles Rust-Toolchain ab 1.90 und Python 3.
 ./scripts/run-simulator.sh
 ```
 
-Die Oberfläche läuft standardmäßig auf [127.0.0.1:8787](http://127.0.0.1:8787/).
-Mit `--port 8788` lässt sich ein anderer lokaler Port wählen. Der Simulator
+Die aktuelle Oberfläche läuft auf [127.0.0.1:8788](http://127.0.0.1:8788/).
+Mit `--port PORT` lässt sich ein anderer lokaler Port wählen. Der Simulator
 endet mit Strg+C im Terminal.
 
 1. Im angezeigten Touchscreen **NFC-Sticker schreiben** antippen und die
@@ -50,30 +50,29 @@ endet mit Strg+C im Terminal.
    denselben NTAG erneut auflegen. **Simulation zurücksetzen** stellt den
    leeren Sticker wieder her.
 
-## Ansichten vergleichen
+## Referenz und aktuelle Version vergleichen
 
-Starte die gewünschten Worktrees jeweils mit `./scripts/run-simulator.sh --port PORT`.
-Starte anschließend einmal `python3 scripts/compare-simulator.py` und öffne
-[den Vergleich](http://127.0.0.1:8790/). Die Seite liest beim Öffnen die
-aktuellen 480 × 320-Displays. Ein Klick bedient nur das jeweilige Display.
-Verbindung, Tag, Sprache und Zurücksetzen gelten für alle eingeblendeten
-Simulatoren. Zurücksetzen leert auch deren virtuelle Sticker.
+Alle Ansichten werden gemeinsam auf `feature/ui-review` entwickelt. Für einen
+Vergleich starte die folgenden Befehle im selben Checkout in jeweils einem
+eigenen Terminal. Bereits laufende Dienste kannst du weiterverwenden.
 
-| Port | Ansicht |
+| Oberfläche | Befehl |
 | --- | --- |
-| 8787 | Bisherige Oberfläche auf `feature/desktop-simulator` |
-| 8781 | Start |
-| 8782 | Gerätestatus |
-| 8783 | Bisherige Spulendetails |
-| 8784 | Lagerort, Import und Archivierung |
-| 8785 | NFC-Schreibdialog |
-| 8786 | Firmware-Update |
-| 8788 | Gesamtansicht mit Spulenmenü und Farbvorschau |
+| [Aktuelle Version · 8788](http://127.0.0.1:8788/) | `./scripts/run-simulator.sh` |
+| [Referenz · 8787](http://127.0.0.1:8787/) | `./scripts/run-simulator.sh --reference` |
+| [Vergleich · 8790](http://127.0.0.1:8790/) | `python3 scripts/compare-simulator.py` |
 
-Jeder Port zeigt die gesamte Anwendung. Für den gemeinsamen Review kannst du
-den Branch `feature/ui-review` auf den Ports 8784, 8785, 8786 und 8788
-parallel starten und in jeder Instanz eine andere Ansicht öffnen.
-In der Gesamtansicht ziehst du vom unteren Displayrand nach oben.
+Die Referenz nutzt den Stand vor der Überarbeitung (`4ab4499`). Das Skript
+entpackt die benötigten Dateien aus der lokalen Git-Historie nach
+`simulator/target/reference` und baut die Referenz separat. Der aktuelle
+Branch bleibt dabei ausgecheckt.
+
+Der Vergleich zeigt beim Öffnen die beiden aktuellen Displayzustände.
+Mit Tippen und Ziehen bedienst du jeweils ein Display. Die Szenarioauswahl wirkt
+auf die sichtbaren Versionen, soweit sie das Szenario unterstützen.
+**Zurücksetzen** leert auch deren virtuelle Sticker.
+
+In der aktuellen Version ziehst du vom unteren Displayrand nach oben.
 Die Geste funktioniert auch in den Spulendetails und in Dialogen. **Updates**
 öffnet die Update-Seite. Ziehe vom oberen Rand nach unten, um eine Ebene
 zurückzugehen. Die Vorschau simuliert die Navigation ohne Firmware-Download.

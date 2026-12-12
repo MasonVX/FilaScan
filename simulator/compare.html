@@ -114,18 +114,12 @@
       .heading { display: flex; align-items: baseline; gap: 10px; }
       .brand { margin: 0; }
       button, select { min-height: 28px; }
-      .toolbar { display: grid; grid-template-columns: minmax(0, 45%) minmax(0, 1fr); gap: 10px; }
-      .choices { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+      .toolbar { display: grid; grid-template-columns: minmax(0, 31%) minmax(0, 1fr); gap: 10px; }
+      .choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .choices button { padding-inline: 3px; }
       .scenarios { margin-top: 0; padding-left: 9px; border-left: 1px solid var(--line); }
       .scenarios legend { float: left; width: 100%; }
       .controls { grid-template-columns: repeat(3, minmax(0, 1fr)) auto; clear: both; }
-    }
-    @media (min-width: 1540px) {
-      main:has(.displays:is([data-count="3"], [data-count="5"], [data-count="6"], [data-count="7"], [data-count="8"])) { --columns: 3; }
-    }
-    @media (min-width: 2050px) {
-      main:has(.displays:is([data-count="4"], [data-count="7"], [data-count="8"])) { --columns: 4; }
     }
     @media (max-width: 330px) {
       header { align-items: start; flex-direction: column; }
@@ -147,11 +141,11 @@
 
     <section class="toolbar" aria-label="Vergleich steuern">
       <fieldset>
-        <legend>Ansichten</legend>
+        <legend>Versionen</legend>
         <div class="choices" id="choices"></div>
       </fieldset>
       <fieldset class="scenarios">
-        <legend>Szenario für sichtbare Ansichten</legend>
+        <legend>Szenario für sichtbare Versionen</legend>
         <div class="controls">
           <label>Verbindung<select id="mode" disabled></select></label>
           <label>Tag am Leser<select id="tag" disabled></select></label>
@@ -163,7 +157,7 @@
     </section>
 
     <section class="displays" id="displays" aria-label="Displays"></section>
-    <p class="empty" id="empty" hidden>Wähle mindestens eine Ansicht für den Vergleich.</p>
+    <p class="empty" id="empty" hidden>Wähle mindestens eine Version für den Vergleich.</p>
     <noscript><p>Für die Verbindung zu den lokalen Simulatoren wird JavaScript benötigt.</p></noscript>
   </main>
 
@@ -185,13 +179,7 @@
   <script>
     const instances = [
       { id: 'reference', name: 'Referenz', port: 8787 },
-      { id: 'home', name: 'Start', port: 8781 },
-      { id: 'status', name: 'Status', port: 8782 },
-      { id: 'spool', name: 'Spule bisher', port: 8783 },
-      { id: 'location', name: 'Lagerort', port: 8784 },
-      { id: 'nfc', name: 'NFC', port: 8785 },
-      { id: 'update', name: 'Updates', port: 8786 },
-      { id: 'settings', name: 'Gesamtansicht', port: 8788 },
+      { id: 'current', name: 'Aktuelle Version', port: 8788 },
     ];
 
     const modes = {
@@ -204,7 +192,7 @@
     };
     const languages = { de: 'Deutsch', en: 'Englisch' };
     const referenceModes = new Set(['online', 'legacy', 'offline']);
-    const storageKey = 'filascan-compare-views';
+    const storageKey = 'filascan-compare-versions';
     const choices = document.querySelector('#choices');
     const displays = document.querySelector('#displays');
     const notice = document.querySelector('#notice');
@@ -223,7 +211,7 @@
       } catch {
         // The comparison remains available when browser storage is disabled.
       }
-      return ['location', 'nfc', 'update', 'settings'];
+      return instances.map(instance => instance.id);
     }
 
     const selected = new Set(savedViews());
@@ -257,7 +245,7 @@
       image.alt = `FilaScan-Display · ${instance.name}`;
       bindDisplay(image, () => busy, command => {
         if (command.action === 'swipe' && !instance.supportsSwipe) {
-          notice.textContent = `${instance.name} unterstützt diese Geste noch nicht. Wähle die Gesamtansicht.`;
+          notice.textContent = `${instance.name} unterstützt diese Geste noch nicht. Verwende die aktuelle Version.`;
           return;
         }
         run(command, [instance]);

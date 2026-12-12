@@ -12,16 +12,7 @@ from pathlib import Path
 
 
 PAGE = Path(__file__).resolve().parents[1] / "simulator" / "compare.html"
-INSTANCES = {
-    "reference": 8787,
-    "home": 8781,
-    "status": 8782,
-    "spool": 8783,
-    "location": 8784,
-    "nfc": 8785,
-    "update": 8786,
-    "settings": 8788,
-}
+INSTANCES = {"reference": 8787, "current": 8788}
 REFERENCE_MODES = {"online", "legacy", "offline"}
 VALUES = {
     "mode": REFERENCE_MODES | {"basic", "checking", "nowifi", "denied"},
@@ -57,7 +48,7 @@ def validate_command(body: object) -> dict:
 
 def reference_supports(command: dict) -> bool:
     action = command["action"]
-    return action != "language" and (action != "mode" or command["value"] in REFERENCE_MODES)
+    return action not in {"language", "swipe"} and (action != "mode" or command["value"] in REFERENCE_MODES)
 
 
 def simulator_action(port: int, command: dict) -> dict:

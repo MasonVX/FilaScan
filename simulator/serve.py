@@ -109,7 +109,7 @@ class SimulatorBridge:
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--binary", required=True, type=Path, help="Pfad zum Rust-Simulator")
-    parser.add_argument("--port", type=int, default=8787, help="HTTP-Port (Standard: 8787)")
+    parser.add_argument("--port", type=int, default=8788, help="HTTP-Port (Standard: 8788)")
     return parser.parse_args()
 
 
