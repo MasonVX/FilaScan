@@ -1,5 +1,5 @@
 import { ReaderState, LinkState } from "app.slint";
-import { Theme, DeviceBar } from "components.slint";
+import { Theme, DeviceBar, ConnectionText } from "components.slint";
 
 component FeatureRow inherits Rectangle {
     in property <string> label;
@@ -29,18 +29,19 @@ export component DeviceStatusView inherits Rectangle {
     private property <bool> queue: cached && ReaderState.device.can-queue;
     private property <string> available: de ? "Verfügbar" : "Available";
     private property <string> later: de ? "Auf SD vormerken" : "Queue on SD";
-    private property <string> unavailable: de ? "Nicht verfügbar" : "Unavailable";
+    private property <string> unavailable: ReaderState.device.link == LinkState.checking
+        ? (de ? "Wird geprüft" : "Checking") : (de ? "Nicht verfügbar" : "Unavailable");
     VerticalLayout {
         DeviceBar { }
         FeatureRow {
             label: root.de ? "Tags lesen" : "Read tags";
-            value: ReaderState.reader-available ? (root.de ? "Bereit" : "Ready") : (root.de ? "Leser nicht bereit" : "Reader not ready");
+            value: ReaderState.reader-available ? (root.de ? "Lokal bereit" : "Ready locally") : (root.de ? "Leser nicht bereit" : "Reader not ready");
             tone: ReaderState.reader-available ? Theme.accent : Theme.caution;
         }
         FeatureRow {
             label: root.de ? "Spulenbestand" : "Inventory";
             value: root.cached ? (root.de ? "SD-Kopie" : "SD copy")
-                : root.online ? (root.de ? "Live aus FilaMan" : "Live from FilaMan") : root.unavailable;
+                : root.online ? "FilaMan" : root.unavailable;
             tone: root.cached ? Theme.caution : root.online ? Theme.accent : Theme.muted;
         }
         FeatureRow {
@@ -62,9 +63,7 @@ export component DeviceStatusView inherits Rectangle {
         FeatureRow {
             label: root.de ? "NFC-Sticker schreiben" : "Write NFC sticker";
             value: ReaderState.can-choose-tag-spool ? root.available
-                : ReaderState.reader-available && ReaderState.plugin-online && !ReaderState.device.binding-enabled
-                    ? (root.de ? "Plugin ohne NFC-Schreibfunktion" : "Plugin lacks NFC write support")
-                    : root.unavailable;
+                : root.online || !ReaderState.reader-available ? ConnectionText.write-reason : root.unavailable;
             tone: ReaderState.can-choose-tag-spool ? Theme.accent : Theme.muted;
         }
         if ReaderState.device.pending > 0: Text {
