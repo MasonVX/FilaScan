@@ -3,7 +3,6 @@ use serde::{Deserialize, Serialize};
 
 use crate::type2::{self, PreviewError, SpoolWritePreview};
 
-pub const SPOOL_ID: u64 = 42;
 const NTAG_UID: [u8; 7] = [4, 0x21, 0x32, 0x43, 0x54, 0x65, 0x76];
 const LOCKED_UID: [u8; 7] = [4, 0x76, 0x65, 0x54, 0x43, 0x32, 0x21];
 
@@ -32,9 +31,60 @@ pub enum Fault {
 pub enum Tag {
     #[default]
     None,
-    Spool,
+    Bambu,
+    Prusament,
     Ntag,
     Locked,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Spool {
+    #[default]
+    Bambu,
+    Prusament,
+}
+
+impl Spool {
+    pub const ALL: [Self; 2] = [Self::Bambu, Self::Prusament];
+
+    pub fn id(self) -> u64 {
+        match self {
+            Self::Bambu => 42,
+            Self::Prusament => 73,
+        }
+    }
+
+    pub fn by_id(id: u64) -> Option<Self> {
+        Self::ALL.into_iter().find(|spool| spool.id() == id)
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Bambu => "Bambu Lab PLA Basic · Schwarz",
+            Self::Prusament => "Prusament PLA · Galaxy Black",
+        }
+    }
+
+    pub fn material(self) -> &'static str {
+        match self {
+            Self::Bambu => "PLA Basic",
+            Self::Prusament => "Prusament PLA",
+        }
+    }
+
+    pub fn tag_format(self) -> &'static str {
+        match self {
+            Self::Bambu => "Bambu Lab · RFID",
+            Self::Prusament => "Prusament · OpenPrintTag",
+        }
+    }
+
+    pub fn color(self) -> (&'static str, [u8; 3]) {
+        match self {
+            Self::Bambu => ("Schwarz", [36, 38, 41]),
+            Self::Prusament => ("Galaxy Black", [61, 62, 61]),
+        }
+    }
 }
 
 impl Tag {
@@ -57,9 +107,9 @@ pub struct Model {
     pub mode: Mode,
     pub tag: Tag,
     pub fault: Fault,
-    pub bound: bool,
-    pub location: i32,
-    pub pending_location: bool,
+    target: Spool,
+    bound: Option<Spool>,
+    locations: [(i32, bool); 2],
     memory: Vec<u8>,
     candidate: Option<Candidate>,
     retry_blank: Option<Vec<u8>>,
@@ -77,9 +127,9 @@ impl Default for Model {
             mode: Mode::Online,
             tag: Tag::None,
             fault: Fault::None,
-            bound: false,
-            location: 1,
-            pending_location: false,
+            target: Spool::default(),
+            bound: None,
+            locations: [(1, false), (2, false)],
             memory: blank_ntag(),
             candidate: None,
             retry_blank: None,
@@ -89,8 +139,47 @@ impl Default for Model {
 
 impl Model {
     pub fn written(&self) -> bool {
-        matches!(decode_user_memory(&self.memory), ReadResult::Found(tag)
-            if tag.spool_id.as_deref().and_then(|id| id.parse().ok()) == Some(SPOOL_ID))
+        self.written_spool().is_some()
+    }
+
+    fn written_spool(&self) -> Option<Spool> {
+        let ReadResult::Found(tag) = decode_user_memory(&self.memory) else {
+            return None;
+        };
+        Spool::by_id(tag.spool_id?.parse().ok()?)
+    }
+
+    pub fn bound_spool(&self) -> Option<Spool> {
+        self.bound
+            .filter(|spool| self.written_spool() == Some(*spool))
+    }
+
+    pub fn scanned_spool(&self) -> Option<Spool> {
+        match self.tag {
+            Tag::Bambu => Some(Spool::Bambu),
+            Tag::Prusament => Some(Spool::Prusament),
+            Tag::Ntag => self.bound_spool(),
+            _ => None,
+        }
+    }
+
+    pub fn location(&self, spool: Spool) -> (i32, bool) {
+        self.locations[spool as usize]
+    }
+
+    pub fn set_location(&mut self, spool: Spool, id: i32) {
+        self.locations[spool as usize] = (id, self.mode == Mode::Offline);
+    }
+
+    pub fn sync_locations(&mut self) {
+        for (_, pending) in &mut self.locations {
+            *pending = false;
+        }
+    }
+
+    pub fn start_session(&mut self, target: Spool) {
+        self.reset_session();
+        self.target = target;
     }
 
     pub fn reset_session(&mut self) {
@@ -122,7 +211,7 @@ impl Model {
             memory,
             memory.len(),
             self.tag == Tag::Ntag,
-            SPOOL_ID,
+            self.target.id(),
             retry,
         ) {
             Ok(preview) => preview,
@@ -206,7 +295,7 @@ impl Model {
                 "Sticker verifiziert. FilaMan-Zuordnung fehlgeschlagen. Sticker erneut auflegen.",
             );
         }
-        self.bound = true;
+        self.bound = Some(self.target);
         self.reset_session();
         Ok(())
     }
@@ -233,7 +322,7 @@ mod tests {
         let mut sim = presented();
         assert!(sim.preview().1);
         sim.confirm().unwrap();
-        assert!(sim.written() && sim.bound);
+        assert_eq!(sim.bound_spool(), Some(Spool::Bambu));
         assert_eq!(&sim.memory[..5], &blank_ntag()[..5]);
     }
 
@@ -243,13 +332,13 @@ mod tests {
         sim.fault = Fault::Interrupted;
         assert!(sim.preview().1);
         assert!(sim.confirm().is_err());
-        assert!(!sim.written() && !sim.bound);
+        assert!(!sim.written() && sim.bound_spool().is_none());
         sim.tag = Tag::Locked;
         assert!(!sim.preview().1);
         sim.tag = Tag::Ntag;
         assert!(sim.preview().0.contains("fortsetzen"));
         sim.confirm().unwrap();
-        assert!(sim.written() && sim.bound);
+        assert_eq!(sim.bound_spool(), Some(Spool::Bambu));
     }
 
     #[test]
@@ -259,11 +348,11 @@ mod tests {
             sim.fault = fault;
             sim.preview();
             assert!(sim.confirm().is_err());
-            assert!(sim.written() && !sim.bound);
+            assert!(sim.written() && sim.bound_spool().is_none());
             sim.tag = Tag::Ntag;
             assert!(sim.preview().0.contains("zuordnen"));
             sim.confirm().unwrap();
-            assert!(sim.bound);
+            assert_eq!(sim.bound_spool(), Some(Spool::Bambu));
         }
     }
 
@@ -281,5 +370,23 @@ mod tests {
             assert!(sim.confirm().is_err());
         }
         assert_eq!(sim.memory, blank_ntag());
+    }
+
+    #[test]
+    fn original_tags_and_written_sticker_resolve_to_distinct_spools() {
+        let mut sim = presented();
+        sim.tag = Tag::Bambu;
+        assert_eq!(sim.scanned_spool(), Some(Spool::Bambu));
+        sim.tag = Tag::Prusament;
+        assert_eq!(sim.scanned_spool(), Some(Spool::Prusament));
+        sim.start_session(Spool::Prusament);
+        sim.tag = Tag::Ntag;
+        assert!(sim.preview().1);
+        sim.confirm().unwrap();
+        assert_eq!(sim.scanned_spool(), Some(Spool::Prusament));
+        sim.start_session(Spool::Bambu);
+        assert!(!sim.preview().1);
+        assert!(sim.confirm().is_err());
+        assert_eq!(sim.scanned_spool(), Some(Spool::Prusament));
     }
 }

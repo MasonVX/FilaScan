@@ -25,7 +25,7 @@ ALLOWED_ACTIONS = {
 }
 ALLOWED_VALUES = {
     "mode": {"online", "legacy", "offline"},
-    "tag": {"none", "spool", "ntag", "locked"},
+    "tag": {"none", "bambu", "prusament", "ntag", "locked"},
     "fault": {"none", "interrupted", "swap", "readback", "binding"},
 }
 

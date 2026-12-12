@@ -71,7 +71,8 @@
         <label for="tag">Tag am Lesegerät</label>
         <select id="tag">
           <option value="none">Kein Tag</option>
-          <option value="spool">FilaMan-Spule</option>
+          <option value="bambu">Bambu Lab · PLA Basic Schwarz</option>
+          <option value="prusament">Prusament · PLA Galaxy Black</option>
           <option value="ntag">NTAG-Sticker</option>
           <option value="locked">Gesperrter Sticker</option>
         </select>
@@ -106,7 +107,7 @@
     const selects = [...document.querySelectorAll('select')];
     const resetButton = document.querySelector('#reset');
     const modeNames = { online: 'Online', legacy: 'Online ohne NFC', offline: 'Offline' };
-    const tagNames = { none: 'Kein Tag', spool: 'Spule', ntag: 'NTAG', locked: 'Gesperrt' };
+    const tagNames = { none: 'Kein Tag', bambu: 'Bambu Lab', prusament: 'Prusament', ntag: 'NTAG', locked: 'Gesperrt' };
     let busy = false;
 
     async function action(payload) {
@@ -133,7 +134,7 @@
         for (const control of selects) control.value = state[control.id];
         document.querySelector('#mode-pill').textContent = `Verbindung: ${modeNames[state.mode] || state.mode || '—'}`;
         document.querySelector('#tag-pill').textContent = `Tag: ${tagNames[state.tag] || state.tag || '—'}`;
-        document.querySelector('#write-pill').textContent = state.bound ? 'Geschrieben und zugeordnet'
+        document.querySelector('#write-pill').textContent = state.bound ? `Sticker → Spule #${state.bound_spool_id}`
           : state.written ? 'NDEF vorhanden · Zuordnung fehlt' : 'Kein vollständiger NDEF-Eintrag';
       } catch (error) {
         statusBox.textContent = `Verbindung zum Simulator fehlgeschlagen: ${error.message}`;

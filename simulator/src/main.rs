@@ -23,13 +23,12 @@ mod model;
 #[allow(dead_code)]
 mod type2;
 
-use model::{Fault, Mode, Model, SPOOL_ID, Tag};
+use model::{Fault, Mode, Model, Spool, Tag};
 
 slint::include_modules!();
 
 const WIDTH: u32 = 480;
 const HEIGHT: u32 = 320;
-const SPOOL_NAME: &str = "PLA Basic · Schwarz";
 
 struct SoftwarePlatform(Rc<MinimalSoftwareWindow>);
 
@@ -59,6 +58,8 @@ struct Snapshot {
     tag: Tag,
     written: bool,
     bound: bool,
+    scanned_spool_id: Option<u64>,
+    bound_spool_id: Option<u64>,
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -111,7 +112,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         fault: model.fault,
                         tag: model.tag,
                         written: model.written(),
-                        bound: model.bound,
+                        bound: model.bound_spool().is_some(),
+                        scanned_spool_id: model.scanned_spool().map(Spool::id),
+                        bound_spool_id: model.bound_spool().map(Spool::id),
                     },
                 )?;
             }
@@ -145,7 +148,7 @@ fn apply_action(action: Action, view: &AppWindow, state: &ReaderState, model: &R
             let mut model = model.borrow_mut();
             model.mode = value;
             if value != Mode::Offline {
-                model.pending_location = false;
+                model.sync_locations();
             }
             if value != Mode::Online {
                 state.set_spool_picker(false);
@@ -154,6 +157,9 @@ fn apply_action(action: Action, view: &AppWindow, state: &ReaderState, model: &R
         }
         Action::Tag { value } => {
             let mut model = model.borrow_mut();
+            if model.tag != value {
+                state.set_choosing_location(false);
+            }
             model.tag = value;
             scan(state, &mut model);
         }
@@ -185,37 +191,39 @@ fn scan(state: &ReaderState, model: &mut Model) {
     state.set_filaman_offline(model.mode == Mode::Offline);
     state.set_can_choose_tag_spool(nfc);
     state.set_can_write_spool(nfc);
-    state.set_offline_pending(model.pending_location);
     if state.get_tag_dialog() {
         let (message, confirm) = model.preview();
         state.set_tag_prompt(message.into());
         state.set_tag_can_confirm(confirm);
     } else if !state.get_spool_picker() {
-        let known_spool =
-            model.tag == Tag::Spool || model.tag == Tag::Ntag && model.bound && model.written();
-        state.set_has_spool(known_spool);
-        state.set_has_location_action(known_spool);
-        if known_spool {
-            state.set_material_name("PLA Basic".into());
-            state.set_material_detail("Bambu Lab · PLA".into());
-            state.set_color_name("Schwarz".into());
-            state.set_color_code("#242629".into());
-            state.set_primary_color(Color::from_rgb_u8(36, 38, 41));
+        let spool = model.scanned_spool();
+        state.set_has_spool(spool.is_some());
+        state.set_has_location_action(spool.is_some());
+        state.set_offline_pending(false);
+        if let Some(spool) = spool {
+            let (color, [r, g, b]) = spool.color();
+            state.set_material_name(spool.material().into());
+            state.set_material_detail(spool.tag_format().into());
+            state.set_color_name(color.into());
+            state.set_color_code(format!("#{r:02X}{g:02X}{b:02X}").into());
+            state.set_primary_color(Color::from_rgb_u8(r, g, b));
             state.set_physical_parameters("1,75 mm · 1.000 g".into());
-            state.set_identifier_parameters(format!("FilaMan-Spule #{SPOOL_ID}").into());
-            let location = if model.location == 1 {
+            state.set_identifier_parameters(format!("FilaMan-Spule #{}", spool.id()).into());
+            let (location_id, pending) = model.location(spool);
+            state.set_offline_pending(pending);
+            let location = if location_id == 1 {
                 "Regal A2"
             } else {
                 "Regal C1"
             };
-            let prefix = if model.pending_location {
+            let prefix = if pending {
                 "Auf SD vorgemerkt"
             } else {
                 "Standort"
             };
             state.set_current_location_label(format!("{prefix}: {location}").into());
         }
-        let message = if known_spool {
+        let message = if spool.is_some() {
             if model.mode == Mode::Offline {
                 "Spule aus dem SD-Cache"
             } else {
@@ -232,15 +240,15 @@ fn scan(state: &ReaderState, model: &mut Model) {
     }
 }
 
-fn open_write(state: &ReaderState, model: &mut Model) {
+fn open_write(state: &ReaderState, model: &mut Model, spool: Spool) {
     if model.mode != Mode::Online {
         return;
     }
-    model.reset_session();
+    model.start_session(spool);
     state.set_choosing_location(false);
     state.set_spool_picker(false);
     state.set_tag_dialog(true);
-    state.set_tag_target(format!("FilaMan #{SPOOL_ID} · {SPOOL_NAME}").into());
+    state.set_tag_target(format!("FilaMan #{} · {}", spool.id(), spool.name()).into());
     scan(state, model);
 }
 
@@ -260,28 +268,33 @@ fn connect(view: &AppWindow, model: &Rc<RefCell<Model>>) {
         let state = view.global::<ReaderState>();
         state.set_tag_dialog(false);
         state.set_spool_picker(true);
-        state.set_spool_choices(ModelRc::new(VecModel::from(vec![SpoolChoice {
-            id: SPOOL_ID as i32,
-            name: format!("#{SPOOL_ID} · {SPOOL_NAME}").into(),
-        }])));
+        state.set_spool_choices(ModelRc::new(VecModel::from(
+            Spool::ALL
+                .map(|spool| SpoolChoice {
+                    id: spool.id() as i32,
+                    name: format!("#{} · {}", spool.id(), spool.name()).into(),
+                })
+                .to_vec(),
+        )));
         state.set_tag_prompt("Vorhandene FilaMan-Spule auswählen".into());
     });
 
     let (weak, model_ref) = (view.as_weak(), model.clone());
     state.on_tag_spool_selected(move |id, _| {
-        if u64::try_from(id) == Ok(SPOOL_ID) {
+        if let Some(spool) = u64::try_from(id).ok().and_then(Spool::by_id) {
             open_write(
                 &weak.unwrap().global::<ReaderState>(),
                 &mut model_ref.borrow_mut(),
+                spool,
             );
         }
     });
     let (weak, model_ref) = (view.as_weak(), model.clone());
     state.on_begin_tag_write(move || {
-        open_write(
-            &weak.unwrap().global::<ReaderState>(),
-            &mut model_ref.borrow_mut(),
-        );
+        let mut model = model_ref.borrow_mut();
+        if let Some(spool) = model.scanned_spool() {
+            open_write(&weak.unwrap().global::<ReaderState>(), &mut model, spool);
+        }
     });
     let (weak, model_ref) = (view.as_weak(), model.clone());
     state.on_cancel_tag_write(move || {
@@ -317,8 +330,9 @@ fn connect(view: &AppWindow, model: &Rc<RefCell<Model>>) {
             let view = weak.unwrap();
             let state = view.global::<ReaderState>();
             let mut model = model_ref.borrow_mut();
-            model.location = id;
-            model.pending_location = model.mode == Mode::Offline;
+            if let Some(spool) = model.scanned_spool() {
+                model.set_location(spool, id);
+            }
             state.set_choosing_location(false);
             scan(&state, &mut model);
         }

@@ -9,7 +9,7 @@
 2. Einen virtuellen Leser mit wiederverwendbarem NTAG-Speicher anlegen.
    FilaScan verwendet in Firmware und Simulator denselben NDEF-Codec, dieselbe
    Sticker-Prüfung und dieselbe Reihenfolge für die Schreibseiten.
-3. Eine lokale FilaMan-Spule und ihre UID-Zuordnung simulieren. Online, Plugin
+3. Lokale FilaMan-Spulen und ihre UID-Zuordnung simulieren. Online, Plugin
    ohne NFC und offline auswählbar machen. Eine Unterbrechung, einen UID-Wechsel
    und fehlerhaftes Rücklesen reproduzierbar auslösen.
 4. Den kompletten Ablauf vom Öffnen des Slint-Schreibdialogs bis zum erneuten
@@ -33,8 +33,10 @@ Mit `--port 8788` lässt sich ein anderer lokaler Port wählen. Der Simulator
 endet mit Strg+C im Terminal.
 
 1. Im angezeigten Touchscreen **NFC-Sticker schreiben** antippen und die
-   Beispielspule wählen. Alternativ die Spule über **Tag am Lesegerät** auflegen
-   und den Schreibdialog über ihren Standort öffnen.
+   gewünschte Spule wählen. Alternativ unter **Tag am Lesegerät** Bambu Lab PLA
+   Basic Schwarz (RFID, FilaMan #42) oder Prusament PLA Galaxy Black
+   (OpenPrintTag, FilaMan #73) auflegen und den Schreibdialog über ihren Standort
+   öffnen. Die Originaltags liefern im Simulator vorbereitete Spulendaten.
 2. Unter **Tag am Lesegerät** den **NTAG-Sticker** auflegen und auf dem
    Display bestätigen. Der Status neben dem Display unterscheidet zwischen
    geschriebenem NDEF und erfolgreicher Zuordnung.
