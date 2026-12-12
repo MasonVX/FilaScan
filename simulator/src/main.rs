@@ -1,4 +1,5 @@
 extern crate alloc;
+extern crate filascan_formats as formats;
 
 use std::{
     cell::RefCell,
@@ -9,7 +10,7 @@ use std::{
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use serde::{Deserialize, Serialize};
 use slint::{
-    Color, ComponentHandle, LogicalPosition, ModelRc, PhysicalSize, PlatformError, Rgb8Pixel,
+    ComponentHandle, LogicalPosition, ModelRc, PhysicalSize, PlatformError, Rgb8Pixel,
     SharedPixelBuffer, VecModel,
     platform::{
         self, Platform, PointerEventButton, WindowAdapter, WindowEvent,
@@ -17,7 +18,12 @@ use slint::{
     },
 };
 
+mod fixtures;
 mod model;
+#[path = "../../core/src/spool.rs"]
+mod spool;
+#[path = "../../core/src/app/spool_view.rs"]
+mod spool_view;
 // This module is independent of the embedded reader drivers.
 #[path = "../../shared/src/type2.rs"]
 #[allow(dead_code)]
@@ -60,6 +66,7 @@ struct Snapshot {
     bound: bool,
     scanned_spool_id: Option<u64>,
     bound_spool_id: Option<u64>,
+    image_loaded: bool,
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -115,6 +122,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         bound: model.bound_spool().is_some(),
                         scanned_spool_id: model.scanned_spool().map(Spool::id),
                         bound_spool_id: model.bound_spool().map(Spool::id),
+                        image_loaded: state.get_has_spool() && state.get_has_spool_image(),
                     },
                 )?;
             }
@@ -201,14 +209,10 @@ fn scan(state: &ReaderState, model: &mut Model) {
         state.set_has_location_action(spool.is_some());
         state.set_offline_pending(false);
         if let Some(spool) = spool {
-            let (color, [r, g, b]) = spool.color();
-            state.set_material_name(spool.material().into());
-            state.set_material_detail(spool.tag_format().into());
-            state.set_color_name(color.into());
-            state.set_color_code(format!("#{r:02X}{g:02X}{b:02X}").into());
-            state.set_primary_color(Color::from_rgb_u8(r, g, b));
-            state.set_physical_parameters("1,75 mm · 1.000 g".into());
-            state.set_identifier_parameters(format!("FilaMan-Spule #{}", spool.id()).into());
+            spool_view::render(state, &fixtures::spool_data(spool), state.get_german());
+            let image = fixtures::spool_image(spool);
+            state.set_has_spool_image(image.is_some());
+            state.set_spool_image(image.unwrap_or_default());
             let (location_id, pending) = model.location(spool);
             state.set_offline_pending(pending);
             let location = if location_id == 1 {

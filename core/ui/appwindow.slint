@@ -106,6 +106,13 @@ component IdleView inherits Rectangle {
 component SpoolView inherits Rectangle {
     background: #10151d;
 
+    // The bitmap font compiler collects literals from Slint. These symbols
+    // occur in spool values set by Rust at runtime.
+    Text {
+        visible: false;
+        text: "Ø°–";
+    }
+
     VerticalLayout {
         padding: 10px;
         spacing: 8px;

@@ -1,0 +1,36 @@
+{
+  "source": "BambuLab",
+  "external_id": "102132435465768798A9BACBDCEDFE0F",
+  "tag_uid": "04213243",
+  "brand": "Bambu Lab",
+  "material_name": "PLA Basic",
+  "material_type": "PLA",
+  "source_detail": "GFA00 · A00-K0",
+  "color_name": "Schwarz",
+  "colors": [[0, 0, 0, 255]],
+  "nominal_weight_g": 1000,
+  "diameter_mm": 1.75,
+  "length_m": 330,
+  "nozzle_min_c": 190,
+  "nozzle_max_c": 230,
+  "bed_min_c": 55,
+  "bed_max_c": 55,
+  "drying_temperature_c": 55,
+  "drying_time_h": 8,
+  "additional_details": [
+    "Produced 2026-03-15",
+    "Tag type PLA Basic",
+    "Spool width 68.00 mm"
+  ],
+  "product_reference": {
+    "Bambu": {
+      "color_code": "10101",
+      "color_name": "Black",
+      "material_id": "GFA00",
+      "variant_id": "A00-K0",
+      "detailed_filament_type": "PLA Basic",
+      "spool_width_mm": 68,
+      "production_date": "2026-03-15"
+    }
+  }
+}

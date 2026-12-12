@@ -64,27 +64,6 @@ impl Spool {
             Self::Prusament => "Prusament PLA · Galaxy Black",
         }
     }
-
-    pub fn material(self) -> &'static str {
-        match self {
-            Self::Bambu => "PLA Basic",
-            Self::Prusament => "Prusament PLA",
-        }
-    }
-
-    pub fn tag_format(self) -> &'static str {
-        match self {
-            Self::Bambu => "Bambu Lab · RFID",
-            Self::Prusament => "Prusament · OpenPrintTag",
-        }
-    }
-
-    pub fn color(self) -> (&'static str, [u8; 3]) {
-        match self {
-            Self::Bambu => ("Schwarz", [36, 38, 41]),
-            Self::Prusament => ("Galaxy Black", [61, 62, 61]),
-        }
-    }
 }
 
 impl Tag {

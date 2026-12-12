@@ -11,9 +11,22 @@ import subprocess
 import sys
 from threading import Lock
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.request import Request, urlopen
 
 
 SIMULATOR_DIR = Path(__file__).resolve().parent
+IMAGE_DIR = SIMULATOR_DIR / ".images"
+PRODUCT_IMAGES = {
+    "bambu.jpg": (
+        "https://bambu-lab-jp.myshopify.com/cdn/shop/products/"
+        "PLA-Basic_Black_e33768fd-c87a-4b2d-a3f7-0b3afc81f13f_240x.png?v=1770630026"
+    ),
+    "prusament.jpg": (
+        "https://www.prusa3d.com/cdn-cgi/image/width=400,format=auto,quality=85/"
+        "content/images/product/c05d2e52-b362-4c8e-847a-6615aec730b3.jpg"
+    ),
+}
+MAX_IMAGE = 512 * 1024
 MAX_BODY = 16 * 1024
 ALLOWED_ACTIONS = {
     "snapshot",
@@ -30,6 +43,23 @@ ALLOWED_VALUES = {
 }
 
 
+def cache_product_images() -> None:
+    for name, url in PRODUCT_IMAGES.items():
+        path = IMAGE_DIR / name
+        if path.is_file():
+            continue
+        try:
+            request = Request(url, headers={"Accept": "image/jpeg", "User-Agent": "FilaScan-Simulator/1.0"})
+            with urlopen(request, timeout=4) as response:
+                data = response.read(MAX_IMAGE + 1)
+            if len(data) > MAX_IMAGE or not data.startswith(b"\xff\xd8"):
+                raise ValueError("kein unterstütztes JPEG-Produktbild")
+            IMAGE_DIR.mkdir(exist_ok=True)
+            path.write_bytes(data)
+        except (OSError, ValueError) as error:
+            print(f"Produktbild {name} nicht verfügbar: {error}", file=sys.stderr)
+
+
 class SimulatorBridge:
     def __init__(self, binary: Path) -> None:
         self.process = subprocess.Popen(
@@ -40,6 +70,7 @@ class SimulatorBridge:
             text=True,
             encoding="utf-8",
             bufsize=1,
+            env={**os.environ, "FILASCAN_SIMULATOR_IMAGES": str(IMAGE_DIR)},
         )
         self.lock = Lock()
 
@@ -89,6 +120,7 @@ def main() -> int:
         print("Port muss zwischen 1 und 65535 liegen", file=sys.stderr)
         return 2
 
+    cache_product_images()
     bridge = SimulatorBridge(binary)
 
     class Handler(BaseHTTPRequestHandler):

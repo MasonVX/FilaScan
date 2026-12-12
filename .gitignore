@@ -4,6 +4,7 @@ shared/target/
 formats/target/
 simulator/target/
 simulator/__pycache__/
+simulator/.images/
 .DS_Store
 
 # Generated firmware artifacts (built by CI, not committed)

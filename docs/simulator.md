@@ -36,7 +36,9 @@ endet mit Strg+C im Terminal.
    gewünschte Spule wählen. Alternativ unter **Tag am Lesegerät** Bambu Lab PLA
    Basic Schwarz (RFID, FilaMan #42) oder Prusament PLA Galaxy Black
    (OpenPrintTag, FilaMan #73) auflegen und den Schreibdialog über ihren Standort
-   öffnen. Die Originaltags liefern im Simulator vorbereitete Spulendaten.
+   öffnen. Die Spulendaten verwenden dieselbe Anzeigeformatierung wie die
+   Firmware. Das Prusament-Beispiel wird aus einem OpenPrintTag-Beispieldatensatz
+   dekodiert. Bambu verwendet vorbereitete Daten einer Beispielspule.
 2. Unter **Tag am Lesegerät** den **NTAG-Sticker** auflegen und auf dem
    Display bestätigen. Der Status neben dem Display unterscheidet zwischen
    geschriebenem NDEF und erfolgreicher Zuordnung.
@@ -46,3 +48,8 @@ endet mit Strg+C im Terminal.
    leeren Sticker wieder her.
 
 Die Host-Tests laufen mit `cargo +stable test --locked --manifest-path simulator/Cargo.toml`.
+
+Die Herstellerfotos werden beim ersten Start lokal unter `simulator/.images/`
+zwischengespeichert. Die technischen Details bleiben verfügbar, wenn ein Foto
+offline fehlt. [Bambu Lab PLA Basic](https://bambu-lab-jp.myshopify.com/products/pla-basic-filament?variant=45285045109028) ·
+[Prusament PLA Galaxy Black](https://www.prusa3d.com/en/product/prusament-pla-prusa-galaxy-black-1kg-nfc/)

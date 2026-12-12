@@ -477,7 +477,7 @@ impl ReaderController {
         state.set_color_name("".into());
         state.set_color_code("".into());
         state.set_show_bambu_color_code(false);
-        state.set_primary_color(to_slint_color([51, 59, 69, 255]));
+        state.set_primary_color(slint::Color::from_rgb_u8(51, 59, 69));
         state.set_has_secondary_color(false);
         state.set_spool_image(Image::default());
         state.set_has_spool_image(false);
