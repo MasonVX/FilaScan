@@ -2,6 +2,11 @@
 
 ## 0.3.0-beta.2 - 2026-12-12
 
+- Choose Stable or Beta directly in the firmware update menu.
+- Swipe up for device status, available FilaMan features and plugin guidance.
+- Review larger spool photos, full-screen colors, technical details and
+  revised location, archive and NFC dialogs.
+
 - Show the NFC write button on the start screen while web configuration is
   available on the connected Wi-Fi network.
 

@@ -75,7 +75,10 @@ auf die sichtbaren Versionen, soweit sie das Szenario unterstützen.
 In der aktuellen Version ziehst du vom unteren Displayrand nach oben.
 Die Geste funktioniert auch in den Spulendetails und in Dialogen. **Updates**
 öffnet die Update-Seite. Ziehe vom oberen Rand nach unten, um eine Ebene
-zurückzugehen. Die Vorschau simuliert die Navigation ohne Firmware-Download.
+zurückzugehen. Im Simulator startet der Update-Kanal auf **Stabil**. **Beta** zeigt ein
+Demo-Angebot mit Bestätigungsdialog. Beim Wechsel zurück zu **Stabil**
+verschwindet das Angebot. Der Simulator lädt keine Firmware herunter und
+speichert den Kanal nur bis zum Zurücksetzen oder Neustart des Simulators.
 Die Spulenübersicht öffnest du durch Auflegen von Bambu oder Prusament. Die Referenz unterstützt Deutsch und die bisherigen
 drei Betriebsarten. Bei neueren Szenarien zeigt die Vergleichsseite unter
 jedem Display den dort aktiven Zustand.

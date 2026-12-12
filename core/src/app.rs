@@ -142,6 +142,7 @@ pub fn init_app(
     initial_state.set_german(initial_language == Language::German);
     initial_state.set_status_text(localization::text(initial_language, "Starting RFID reader…", "RFID-Leser wird gestartet…").into());
     initial_state.set_current_version(env!("CARGO_PKG_VERSION").into());
+    initial_state.set_update_beta(controller.borrow().ota.channel() == crate::ota::Channel::Beta);
 
     {
         let service = controller.borrow().filaman.clone();
@@ -204,6 +205,14 @@ pub fn init_app(
     }
     {
         let weak = Rc::downgrade(&controller);
+        ui.unwrap().global::<ReaderState>().on_select_update_channel(move |beta| {
+            if let Some(controller) = weak.upgrade() {
+                controller.borrow_mut().select_update_channel(beta);
+            }
+        });
+    }
+    {
+        let weak = Rc::downgrade(&controller);
         ui.unwrap().global::<ReaderState>().on_update_page_opened(move || {
             if let Some(controller) = weak.upgrade() {
                 controller.borrow_mut().check_for_firmware_update();
@@ -251,6 +260,29 @@ impl ReaderController {
     fn log_error(&self, message: &str) {
         error!("{}", message);
         self.diagnostics.borrow_mut().error(message);
+    }
+
+    fn select_update_channel(&mut self, beta: bool) {
+        use crate::ota::Channel;
+        let window = self.ui.unwrap();
+        let state = window.global::<ReaderState>();
+        if state.get_update_checking() || state.get_update_installing() || state.get_update_confirming() {
+            return;
+        }
+        let channel = if beta { Channel::Beta } else { Channel::Stable };
+        if self.ota.channel() == channel {
+            return;
+        }
+        if let Err(error) = self.ota.set_channel(channel) {
+            self.log_warn(&error);
+            state.set_update_available(false);
+            state.set_available_version("".into());
+            state.set_update_error(true);
+            state.set_update_error_text(self.t("Could not change channel. Try again.", "Kanalwechsel fehlgeschlagen. Bitte erneut versuchen.").into());
+            return;
+        }
+        state.set_update_beta(beta);
+        self.check_for_firmware_update();
     }
 
     fn check_for_firmware_update(&mut self) {

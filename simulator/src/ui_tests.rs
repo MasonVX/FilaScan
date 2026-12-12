@@ -48,18 +48,40 @@ fn displays_spool_details_and_completes_an_interrupted_nfc_write() {
     );
     act(Action::Tap { x: 424., y: 292. });
     assert!(state.get_update_page_visible());
-    assert!(
-        state.get_update_error(),
-        "simulated update check did not run"
-    );
-    state.set_update_error(false);
-    state.set_update_available(true);
-    state.set_available_version("Demo".into());
+    assert!(!state.get_update_beta());
+    assert!(!state.get_update_available());
+    assert_eq!(state.get_available_version(), "0.2.11 (Demo)");
+    tap(389., 119.);
+    assert!(state.get_update_beta());
+    assert!(state.get_update_available());
+    assert_eq!(state.get_available_version(), "0.3.0-beta.2 (Demo)");
+    assert!(!state.get_update_confirming());
+    assert!(!state.get_update_installing());
+    tap(50., 28.);
+    tap(424., 292.);
+    assert!(state.get_update_beta());
+    state.set_update_checking(true);
+    tap(235., 119.);
+    assert!(state.get_update_beta());
+    state.set_update_checking(false);
+    tap(235., 119.);
+    assert!(!state.get_update_beta());
+    assert!(!state.get_update_available());
+    assert_eq!(state.get_available_version(), "0.2.11 (Demo)");
+    tap(389., 119.);
     tap(100., 280.);
     assert!(state.get_update_confirming());
+    tap(235., 119.);
+    assert!(state.get_update_beta());
     tap(100., 280.);
     assert!(!state.get_update_confirming());
+    tap(100., 280.);
+    tap(345., 280.);
+    assert!(state.get_update_error());
+    assert!(!state.get_update_installing());
     state.set_update_installing(true);
+    tap(235., 119.);
+    assert!(state.get_update_beta());
     tap(50., 28.);
     assert!(state.get_update_page_visible());
     swipe(12., 150.);

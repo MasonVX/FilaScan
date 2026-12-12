@@ -238,6 +238,10 @@ fn apply_action(action: Action, view: &AppWindow, state: &ReaderState, model: &R
             state.set_status_visible(false);
             state.set_choosing_location(false);
             state.set_update_page_visible(false);
+            state.set_update_beta(false);
+            state.set_update_confirming(false);
+            state.set_update_available(false);
+            state.set_available_version("".into());
             state.set_update_error(false);
             state.set_update_error_text("".into());
             close_dialog(state, &mut model);
@@ -559,9 +563,29 @@ fn connect(view: &AppWindow, model: &Rc<RefCell<Model>>) {
         }
     });
     let weak = view.as_weak();
+    state.on_select_update_channel(move |beta| {
+        let view = weak.unwrap();
+        let state = view.global::<ReaderState>();
+        state.set_update_beta(beta);
+        state.invoke_update_page_opened();
+    });
+    let weak = view.as_weak();
     state.on_update_page_opened(move || {
         let view = weak.unwrap();
         let state = view.global::<ReaderState>();
+        let beta = state.get_update_beta();
+        state.set_update_available(beta);
+        state.set_available_version(if beta { "0.3.0-beta.2 (Demo)" } else { "0.2.11 (Demo)" }.into());
+        state.set_update_confirming(false);
+        state.set_update_error(false);
+        state.set_update_error_text("".into());
+    });
+    let weak = view.as_weak();
+    state.on_update_install_confirmed(move || {
+        let view = weak.unwrap();
+        let state = view.global::<ReaderState>();
+        state.set_update_confirming(false);
+        state.set_update_available(false);
         state.set_update_error(true);
         state.set_update_error_text(simulated_update_error(state.get_german()).into());
     });

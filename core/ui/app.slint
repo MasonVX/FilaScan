@@ -111,6 +111,8 @@ export global ReaderState {
     in-out property <bool> update-confirming: false;
     in-out property <string> available-version: "";
     in-out property <string> update-error-text: "";
+    in-out property <bool> update-beta: false;
+    callback select-update-channel(bool);
     callback update-page-opened();
     callback update-install-confirmed();
 }
