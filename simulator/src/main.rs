@@ -28,6 +28,8 @@ mod spool_view;
 #[path = "../../shared/src/type2.rs"]
 #[allow(dead_code)]
 mod type2;
+#[cfg(test)]
+mod ui_tests;
 
 use model::{Fault, Mode, Model, Spool, Tag};
 

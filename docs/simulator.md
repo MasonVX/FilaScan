@@ -47,7 +47,16 @@ endet mit Strg+C im Terminal.
    denselben NTAG erneut auflegen. **Simulation zurücksetzen** stellt den
    leeren Sticker wieder her.
 
-Die Host-Tests laufen mit `cargo +stable test --locked --manifest-path simulator/Cargo.toml`.
+## Schnelltest
+
+```sh
+./scripts/test-simulator.sh
+```
+
+Der Befehl prüft die Tag-Formate und die Slint-Zustände beim Bambu- und
+Prusament-Scan, im Offline-Modus sowie beim Schreiben, Rücklesen und erneuten
+Scannen eines Stickers. Er benötigt weder einen laufenden Simulatorserver noch
+einen Leser oder heruntergeladene Produktbilder.
 
 Die Herstellerfotos werden beim ersten Start lokal unter `simulator/.images/`
 zwischengespeichert. Die technischen Details bleiben verfügbar, wenn ein Foto
