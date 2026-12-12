@@ -5,6 +5,7 @@ component FeatureRow inherits Rectangle {
     in property <string> label;
     in property <string> value;
     in property <color> tone: Theme.muted;
+    vertical-stretch: 1;
     HorizontalLayout {
         padding-left: Theme.margin;
         padding-right: Theme.margin;
@@ -67,12 +68,50 @@ export component DeviceStatusView inherits Rectangle {
             tone: ReaderState.can-choose-tag-spool ? Theme.accent : Theme.muted;
         }
         if ReaderState.device.pending > 0: Text {
-            height: 28px;
+            height: 24px;
             text: (root.de ? "Synchronisierung ausstehend · " : "Pending sync · ") + ReaderState.device.pending;
             color: Theme.caution;
             horizontal-alignment: center;
             vertical-alignment: center;
             font-size: Theme.caption;
+        }
+        Rectangle {
+            height: 52px;
+            background: update-touch.pressed ? Theme.panel : #203643;
+            border-radius: 8px;
+            HorizontalLayout {
+                padding-left: Theme.margin;
+                padding-right: Theme.margin;
+                spacing: 8px;
+                Text {
+                    text: "Firmware";
+                    color: Theme.ink;
+                    font-size: Theme.body;
+                    font-weight: 600;
+                    vertical-alignment: center;
+                }
+                Text {
+                    text: ReaderState.current-version;
+                    color: Theme.muted;
+                    font-size: Theme.caption;
+                    horizontal-stretch: 1;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+                Text {
+                    text: "Updates ›";
+                    color: Theme.accent;
+                    font-size: Theme.body;
+                    vertical-alignment: center;
+                }
+            }
+            update-touch := TouchArea {
+                enabled: !ReaderState.update-installing && !ReaderState.tag-busy;
+                clicked => {
+                    ReaderState.update-page-visible = true;
+                    if !ReaderState.update-checking { ReaderState.update-page-opened(); }
+                }
+            }
         }
     }
 }

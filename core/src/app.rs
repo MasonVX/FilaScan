@@ -1196,11 +1196,8 @@ impl FrameworkObserver for ReaderController {
         state.set_update_error(false);
         state.set_update_installing(true);
         state.set_update_confirming(false);
+        state.set_update_page_visible(true);
         self.log_info("Firmware update started");
-        // Framework OTA notifications are delivered while Framework is mutably borrowed.
-        // Updating Slint is safe here, but borrowing Framework again to wake the display
-        // would panic at runtime.
-        self.render_status(self.t("Installing firmware update…", "Firmware-Update wird installiert…"));
     }
 
     fn on_ota_status(&mut self, text: &str) {
@@ -1216,7 +1213,7 @@ impl FrameworkObserver for ReaderController {
         state.set_update_confirming(false);
         state.set_update_error_text(text.into());
         self.log_error(&format!("Firmware update failed: {}", text.replace('\n', " ")));
-        self.render_status(self.t("Firmware update failed", "Firmware-Update fehlgeschlagen"));
+        // UpdateView owns the error. A late check must not replace the scan underneath.
     }
 
     fn on_ota_completed(&mut self, text: &str) {

@@ -103,7 +103,7 @@
       display: grid;
       place-items: center;
     }
-    .display img { display: block; width: 100%; height: auto; cursor: crosshair; touch-action: manipulation; }
+    .display img { display: block; width: 100%; height: auto; cursor: crosshair; touch-action: none; user-select: none; -webkit-user-drag: none; }
     .display img[aria-disabled="true"] { cursor: wait; }
     .placeholder { margin: 12px; text-align: center; font-size: .85rem; }
     .details { min-height: 1.45em; margin: 4px 0 0; color: var(--muted); font-size: .76rem; }
@@ -181,6 +181,7 @@
     </article>
   </template>
 
+  <script src="/display.js"></script>
   <script>
     const instances = [
       { id: 'reference', name: 'Referenz', port: 8787 },
@@ -190,7 +191,7 @@
       { id: 'location', name: 'Lagerort', port: 8784 },
       { id: 'nfc', name: 'NFC', port: 8785 },
       { id: 'import', name: 'Import', port: 8786 },
-      { id: 'settings', name: 'Einstellungen', port: 8788 },
+      { id: 'settings', name: 'Gerätemenü', port: 8788 },
     ];
 
     const modes = {
@@ -254,12 +255,12 @@
       link.setAttribute('aria-label', `${instance.name} auf Port ${instance.port} öffnen`);
       const image = card.querySelector('img');
       image.alt = `FilaScan-Display · ${instance.name}`;
-      image.addEventListener('pointerup', event => {
-        if (busy || !event.isPrimary || event.button !== 0) return;
-        const bounds = image.getBoundingClientRect();
-        const x = Math.max(0, Math.min(479, Math.floor((event.clientX - bounds.left) * 480 / bounds.width)));
-        const y = Math.max(0, Math.min(319, Math.floor((event.clientY - bounds.top) * 320 / bounds.height)));
-        run({ action: 'tap', x, y }, [instance]);
+      bindDisplay(image, () => busy, command => {
+        if (command.action === 'swipe' && !instance.supportsSwipe) {
+          notice.textContent = `${instance.name} unterstützt diese Geste noch nicht. Wähle das Gerätemenü.`;
+          return;
+        }
+        run(command, [instance]);
       });
       const toggle = document.createElement('button');
       toggle.type = 'button';
@@ -291,10 +292,12 @@
       instance.placeholder.hidden = !error;
       instance.details.toggleAttribute('data-error', Boolean(error));
       if (error) {
+        instance.supportsSwipe = false;
         instance.placeholder.textContent = 'Kein aktuelles Display';
         instance.details.textContent = error;
         return;
       }
+      instance.supportsSwipe = state.supports_swipe === true;
       instance.image.src = `data:image/png;base64,${state.frame}`;
       const language = instance.id === 'reference' ? 'de' : state.language;
       instance.details.textContent = [modes[state.mode], tags[state.tag], languages[language]]

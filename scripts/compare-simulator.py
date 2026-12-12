@@ -41,11 +41,15 @@ def validate_command(body: object) -> dict:
         if isinstance(value, str) and value in VALUES[action]:
             return {"action": action, "value": value}
         raise ValueError("Ungültiger Szenariowert")
-    if action == "tap":
-        x, y = body.get("x"), body.get("y")
-        if type(x) is int and type(y) is int and 0 <= x < 480 and 0 <= y < 320:
-            return {"action": action, "x": x, "y": y}
-        raise ValueError("Touch-Koordinaten müssen innerhalb von 480 × 320 liegen")
+    if action in {"tap", "swipe"}:
+        coordinates = ("x", "y") if action == "tap" else ("x", "y", "end_x", "end_y")
+        command = {"action": action}
+        for key, limit in zip(coordinates, (480, 320, 480, 320)):
+            value = body.get(key)
+            if type(value) is not int or not 0 <= value < limit:
+                raise ValueError("Touch-Koordinaten müssen innerhalb von 480 × 320 liegen")
+            command[key] = value
+        return command
     if action in {"snapshot", "reset"}:
         return {"action": action}
     raise ValueError("Unbekannte Aktion")
@@ -104,7 +108,7 @@ class ComparisonHandler(BaseHTTPRequestHandler):
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header(
             "Content-Security-Policy",
-            "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; "
+            "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; "
             "connect-src 'self'; img-src data:; base-uri 'none'; form-action 'none'",
         )
         self.end_headers()
@@ -117,15 +121,17 @@ class ComparisonHandler(BaseHTTPRequestHandler):
     def do_GET(self) -> None:
         if not self.local_request():
             return
-        if self.path not in {"/", "/compare.html"}:
+        if self.path not in {"/", "/compare.html", "/display.js"}:
             self.send_error(404)
             return
         try:
-            page = PAGE.read_bytes()
+            javascript = self.path == "/display.js"
+            page = (PAGE.with_name("display.js") if javascript else PAGE).read_bytes()
         except OSError:
             self.send_error(500, "Vergleichsseite konnte nicht gelesen werden")
             return
-        self.send_payload(200, "text/html; charset=utf-8", page)
+        content_type = "text/javascript" if javascript else "text/html"
+        self.send_payload(200, f"{content_type}; charset=utf-8", page)
 
     def do_POST(self) -> None:
         if not self.local_request():

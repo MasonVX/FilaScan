@@ -49,12 +49,29 @@ impl Platform for SoftwarePlatform {
 #[derive(Deserialize)]
 #[serde(tag = "action", rename_all = "lowercase")]
 enum Action {
-    Language { value: Language },
+    Language {
+        value: Language,
+    },
     Snapshot,
-    Tag { value: Tag },
-    Mode { value: Mode },
-    Fault { value: Fault },
-    Tap { x: f32, y: f32 },
+    Tag {
+        value: Tag,
+    },
+    Mode {
+        value: Mode,
+    },
+    Fault {
+        value: Fault,
+    },
+    Tap {
+        x: f32,
+        y: f32,
+    },
+    Swipe {
+        x: f32,
+        y: f32,
+        end_x: f32,
+        end_y: f32,
+    },
     Reset,
 }
 
@@ -72,6 +89,7 @@ struct Snapshot {
     message: String,
     mode: Mode,
     fault: Fault,
+    supports_swipe: bool,
     tag: Tag,
     written: bool,
     bound: bool,
@@ -133,6 +151,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         message: message.to_string(),
                         mode: model.mode,
                         fault: model.fault,
+                        supports_swipe: true,
                         tag: model.tag,
                         written: model.written(),
                         bound: model.bound_spool().is_some(),
@@ -169,6 +188,9 @@ fn apply_action(action: Action, view: &AppWindow, state: &ReaderState, model: &R
         Action::Snapshot => {}
         Action::Language { value } => {
             state.set_german(matches!(value, Language::De));
+            if state.get_update_error() {
+                state.set_update_error_text(simulated_update_error(state.get_german()).into());
+            }
             scan(state, &mut model.borrow_mut());
         }
         Action::Fault { value } => model.borrow_mut().fault = value,
@@ -195,19 +217,8 @@ fn apply_action(action: Action, view: &AppWindow, state: &ReaderState, model: &R
             model.tag = value;
             scan(state, &mut model);
         }
-        Action::Tap { x, y }
-            if (0.0..WIDTH as f32).contains(&x) && (0.0..HEIGHT as f32).contains(&y) =>
-        {
-            let position = LogicalPosition::new(x, y);
-            let button = PointerEventButton::Left;
-            view.window()
-                .dispatch_event(WindowEvent::PointerMoved { position });
-            view.window()
-                .dispatch_event(WindowEvent::PointerPressed { position, button });
-            view.window()
-                .dispatch_event(WindowEvent::PointerReleased { position, button });
-        }
-        Action::Tap { .. } => {}
+        Action::Tap { x, y } => dispatch_pointer_path(view, x, y, x, y),
+        Action::Swipe { x, y, end_x, end_y } => dispatch_pointer_path(view, x, y, end_x, end_y),
         Action::Reset => {
             let mut model = model.borrow_mut();
             *model = Model::default();
@@ -215,9 +226,43 @@ fn apply_action(action: Action, view: &AppWindow, state: &ReaderState, model: &R
             state.set_status_visible(false);
             state.set_choosing_location(false);
             state.set_update_page_visible(false);
+            state.set_update_error(false);
+            state.set_update_error_text("".into());
             close_dialog(state, &mut model);
         }
     }
+}
+
+fn in_bounds(x: f32, y: f32) -> bool {
+    (0.0..WIDTH as f32).contains(&x) && (0.0..HEIGHT as f32).contains(&y)
+}
+
+fn dispatch_pointer_path(view: &AppWindow, x: f32, y: f32, end_x: f32, end_y: f32) {
+    if !in_bounds(x, y) || !in_bounds(end_x, end_y) {
+        return;
+    }
+    let window = view.window();
+    let button = PointerEventButton::Left;
+    let position = LogicalPosition::new(x, y);
+    window.dispatch_event(WindowEvent::PointerMoved { position });
+    window.dispatch_event(WindowEvent::PointerPressed { position, button });
+    let end = LogicalPosition::new(end_x, end_y);
+    if position != end {
+        window.dispatch_event(WindowEvent::PointerMoved { position: end });
+    }
+    window.dispatch_event(WindowEvent::PointerReleased {
+        position: end,
+        button,
+    });
+    window.dispatch_event(WindowEvent::PointerExited);
+}
+
+fn simulated_update_error(german: bool) -> &'static str {
+    Message(
+        "Keine Updates im Simulator.",
+        "Updates unavailable in the simulator.",
+    )
+    .text(german)
 }
 
 fn scan(state: &ReaderState, model: &mut Model) {
@@ -469,6 +514,6 @@ fn connect(view: &AppWindow, model: &Rc<RefCell<Model>>) {
         let view = weak.unwrap();
         let state = view.global::<ReaderState>();
         state.set_update_error(true);
-        state.set_update_error_text("Firmware-Updates sind im Simulator nicht verfügbar.".into());
+        state.set_update_error_text(simulated_update_error(state.get_german()).into());
     });
 }

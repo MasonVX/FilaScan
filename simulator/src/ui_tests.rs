@@ -14,10 +14,50 @@ fn displays_spool_details_and_completes_an_interrupted_nfc_write() {
     view.show().unwrap();
     let act = |action| apply_action(action, &view, &state, &model);
 
+    let swipe = |y, end_y| {
+        act(Action::Swipe {
+            x: 240.,
+            y,
+            end_x: 240.,
+            end_y,
+        })
+    };
+    let open_menu = || {
+        swipe(315., 145.);
+        assert!(state.get_status_visible());
+        assert!(!state.get_update_page_visible());
+    };
+    let close_menu = || {
+        swipe(10., 155.);
+        assert!(!state.get_status_visible());
+    };
+
     act(Action::Reset);
     assert!(state.get_can_choose_tag_spool());
     assert!(state.get_can_archive_spool());
     act(Action::Tap { x: 410., y: 26. });
+    swipe(200., 55.);
+    swipe(313., 295.);
+    assert!(!state.get_status_visible());
+    open_menu();
+    assert!(
+        !state.get_update_error(),
+        "status alone started an OTA check"
+    );
+    act(Action::Tap { x: 424., y: 292. });
+    assert!(state.get_update_page_visible());
+    assert!(
+        state.get_update_error(),
+        "simulated update check did not run"
+    );
+    state.set_update_installing(true);
+    swipe(12., 150.);
+    assert!(state.get_update_page_visible());
+    state.set_update_installing(false);
+    state.set_update_confirming(true);
+    swipe(12., 150.);
+    assert!(!state.get_update_confirming());
+    assert!(!state.get_update_page_visible());
     assert!(state.get_status_visible());
     for (mode, link) in [
         (Mode::Basic, LinkState::Basic),
@@ -34,14 +74,9 @@ fn displays_spool_details_and_completes_an_interrupted_nfc_write() {
         assert_eq!(state.get_can_archive_spool(), mode == Mode::Legacy);
         assert!(state.get_reader_available());
     }
-    // The connection stays in place on the detail page. Only the left side goes back.
-    act(Action::Tap { x: 410., y: 26. });
-    assert!(state.get_status_visible());
-    act(Action::Tap { x: 20., y: 28. });
-    assert!(!state.get_status_visible());
-    act(Action::Tap { x: 337., y: 42. });
-    assert!(state.get_status_visible());
-    act(Action::Tap { x: 125., y: 19. });
+    close_menu();
+    open_menu();
+    act(Action::Tap { x: 60., y: 18. });
     assert!(!state.get_status_visible());
     act(Action::Tap { x: 220., y: 260. });
     assert!(!state.get_spool_picker());
@@ -51,6 +86,8 @@ fn displays_spool_details_and_completes_an_interrupted_nfc_write() {
     assert!(state.get_status_text().contains("Place a spool"));
     act(Action::Reset);
     act(Action::Tag { value: Tag::Bambu });
+    open_menu();
+    close_menu();
     assert!(state.get_has_spool());
     assert_eq!(state.get_material_name(), "PLA Basic");
     assert!(state.get_show_bambu_color_code());
@@ -87,6 +124,9 @@ fn displays_spool_details_and_completes_an_interrupted_nfc_write() {
     assert!(!state.get_can_write_spool());
 
     state.invoke_manage_location();
+    open_menu();
+    close_menu();
+    assert!(state.get_choosing_location());
     state.invoke_location_selected(1);
     assert_eq!(state.get_device().pending, 1);
     act(Action::Mode {
@@ -100,12 +140,22 @@ fn displays_spool_details_and_completes_an_interrupted_nfc_write() {
     assert_eq!(state.get_device().pending, 0);
     act(Action::Tag { value: Tag::None });
     state.invoke_choose_tag_spool();
+    open_menu();
+    close_menu();
     assert!(state.get_spool_picker());
     state.invoke_tag_spool_selected(73, "Prusament PLA Galaxy Black".into());
     assert!(state.get_tag_dialog());
     assert!(!state.get_tag_can_confirm());
 
     act(Action::Tag { value: Tag::Ntag });
+    state.set_tag_busy(true);
+    swipe(312., 125.);
+    assert!(!state.get_status_visible());
+    state.set_tag_busy(false);
+    open_menu();
+    close_menu();
+    assert!(state.get_tag_dialog());
+    assert!(!model.borrow().written());
     assert!(state.get_tag_can_confirm());
     act(Action::Fault {
         value: Fault::Interrupted,

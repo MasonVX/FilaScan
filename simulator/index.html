@@ -31,7 +31,7 @@
     .device-panel, .controls { border: 1px solid var(--line); background: color-mix(in srgb, var(--panel) 95%, transparent); border-radius: 12px; }
     .device-panel { padding: clamp(10px, 2vw, 18px); }
     .bezel { width: 100%; max-width: 720px; margin: auto; padding: 9px; border-radius: 12px; background: #070b0f; box-shadow: 0 14px 36px #0007, inset 0 0 0 1px #43515a; }
-    #screen { display: block; width: 100%; aspect-ratio: 3 / 2; background: #10151d; border-radius: 5px; image-rendering: auto; cursor: crosshair; touch-action: manipulation; }
+    #screen { display: block; width: 100%; aspect-ratio: 3 / 2; background: #10151d; border-radius: 5px; image-rendering: auto; cursor: crosshair; touch-action: none; user-select: none; -webkit-user-drag: none; }
     .screen-label { display: flex; justify-content: space-between; gap: 12px; margin: 10px 2px 0; color: var(--muted); font-size: 12px; }
     .controls { padding: 16px; }
     .controls h2 { margin: 0 0 14px; font-size: 14px; font-weight: 650; }
@@ -106,10 +106,11 @@
           <span class="pill" id="tag-pill">Tag: —</span>
           <span class="pill" id="write-pill">Noch nichts geschrieben</span>
         </div>
-        <p class="help">Tippe direkt auf das Display. Szenarioänderungen gelten sofort.</p>
+        <p class="help">Für den Gerätestatus vom unteren Displayrand nach oben ziehen. Vom oberen Rand nach unten geht es zurück.</p>
       </aside>
     </div>
   </main>
+  <script src="/display.js"></script>
   <script>
     const screen = document.querySelector('#screen');
     const statusBox = document.querySelector('#status');
@@ -160,12 +161,7 @@
       control.addEventListener('change', () => action({ action: control.id, value: control.value }));
     }
     resetButton.addEventListener('click', () => action({ action: 'reset' }));
-    screen.addEventListener('pointerup', event => {
-      const bounds = screen.getBoundingClientRect();
-      const x = Math.max(0, Math.min(479, Math.floor((event.clientX - bounds.left) * 480 / bounds.width)));
-      const y = Math.max(0, Math.min(319, Math.floor((event.clientY - bounds.top) * 320 / bounds.height)));
-      action({ action: 'tap', x, y });
-    });
+    bindDisplay(screen, () => busy, action);
     action({ action: 'snapshot' });
   </script>
 </body>

@@ -64,31 +64,29 @@ export component ActionButton inherits Rectangle {
 }
 
 export component DeviceBar inherits Rectangle {
-    height: 58px;
+    height: root.detail ? 48px : 58px;
     private property <bool> detail: ReaderState.status-visible;
     private property <bool> de: ReaderState.german;
 
-    // Give each navigation target the full height of the bar.
     Rectangle {
         x: 0px;
-        width: title.preferred-width + 2 * Theme.margin + (root.detail ? 24px : 0px);
+        width: title.preferred-width + 2 * Theme.margin + (root.detail ? 20px : 0px);
         background: back.pressed ? Theme.panel : transparent;
-        if root.detail: Text {
-            x: Theme.margin;
-            y: -3px;
-            height: parent.height;
-            text: "‹";
-            color: Theme.accent;
-            font-size: 34px;
-            vertical-alignment: center;
-        }
         title := Text {
-            x: Theme.margin + (root.detail ? 24px : 0px);
+            x: Theme.margin;
             width: self.preferred-width;
             text: root.detail ? (root.de ? "Gerätestatus" : "Device status") : "FilaScan";
             font-size: Theme.title;
             font-weight: 700;
             color: Theme.ink;
+            vertical-alignment: center;
+        }
+        if root.detail: Text {
+            x: title.x + title.width + 6px;
+            height: parent.height;
+            text: "↓";
+            color: Theme.accent;
+            font-size: 22px;
             vertical-alignment: center;
         }
         back := TouchArea {
@@ -101,8 +99,7 @@ export component DeviceBar inherits Rectangle {
 
     Rectangle {
         x: parent.width - self.width;
-        width: connection.preferred-width + 2 * Theme.margin + 17px + (root.detail ? 0px : 22px);
-        background: open.pressed ? Theme.panel : transparent;
+        width: connection.preferred-width + 2 * Theme.margin + 17px;
         Rectangle {
             x: Theme.margin;
             y: (parent.height - self.height) / 2;
@@ -116,24 +113,11 @@ export component DeviceBar inherits Rectangle {
             width: self.preferred-width;
             text: ConnectionText.label;
             color: ConnectionText.tone;
-            font-size: Theme.body;
+            font-size: Theme.caption;
+            overflow: elide;
             vertical-alignment: center;
         }
-        if !root.detail: Text {
-            x: connection.x + connection.width + 10px;
-            y: -2px;
-            height: parent.height;
-            text: "›";
-            color: Theme.accent;
-            font-size: 28px;
-            vertical-alignment: center;
-        }
-        open := TouchArea {
-            enabled: !root.detail;
-            accessible-role: button;
-            accessible-label: root.de ? "Gerätestatus" : "Device status";
-            clicked => { ReaderState.status-visible = true; }
-        }
+
     }
     Rectangle { y: parent.height - 1px; height: 1px; background: Theme.line; }
 }

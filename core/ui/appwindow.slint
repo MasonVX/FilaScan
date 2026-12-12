@@ -12,34 +12,48 @@ export component AppWindow inherits Window {
     width: 480px;
     height: 320px;
 
-    gestures := SwipeGestureHandler {
+    private property <bool> menu-locked: ReaderState.tag-busy || ReaderState.update-installing;
+    private property <bool> menu-open: ReaderState.status-visible || ReaderState.update-page-visible;
+
+    SwipeGestureHandler {
         width: parent.width;
         height: parent.height;
-        handle-swipe-up: !ReaderState.tag-dialog && !ReaderState.spool-picker && !ReaderState.update-page-visible && !ReaderState.choosing-location && !ReaderState.update-installing;
-        handle-swipe-down: ReaderState.update-page-visible && !ReaderState.update-installing;
+        // Only intercept gestures starting at the edge so scrollable lists keep their input.
+        handle-swipe-up: !root.menu-locked && !root.menu-open && self.pressed-position.y >= self.height - 48px;
+        handle-swipe-down: !root.menu-locked && root.menu-open && self.pressed-position.y <= 64px;
 
         swiped => {
-            if self.handle-swipe-up
-                    && self.pressed-position.y > self.height - 72px
-                    && self.current-position.y < self.pressed-position.y - self.height / 8 {
-                ReaderState.update-page-visible = true;
-                ReaderState.update-page-opened();
-            } else if self.handle-swipe-down
-                    && self.pressed-position.y < 72px
-                    && self.current-position.y > self.pressed-position.y + self.height / 8 {
-                ReaderState.update-page-visible = false;
+            if self.handle-swipe-up && self.current-position.y < self.pressed-position.y - 40px {
+                ReaderState.status-visible = true;
+            } else if self.handle-swipe-down && self.current-position.y > self.pressed-position.y + 40px {
+                if ReaderState.update-page-visible {
+                    ReaderState.update-confirming = false;
+                    ReaderState.update-page-visible = false;
+                } else {
+                    ReaderState.status-visible = false;
+                }
             }
         }
 
-        if ReaderState.update-page-visible: UpdateView { }
-        if !ReaderState.update-page-visible && (ReaderState.tag-dialog || ReaderState.spool-picker): NfcTagView { }
-        if !ReaderState.update-page-visible && !ReaderState.tag-dialog && !ReaderState.spool-picker: Rectangle {
-            if ReaderState.choosing-location: LocationSelectionView { }
-            if !ReaderState.choosing-location && ReaderState.has-spool: SpoolView { }
-            if !ReaderState.choosing-location && !ReaderState.has-spool: Rectangle {
-                if ReaderState.status-visible: DeviceStatusView { }
-                if !ReaderState.status-visible: IdleView { }
+        // Keep the underlying view alive, including list positions and pending dialogs.
+        Rectangle {
+            visible: !root.menu-open;
+            if ReaderState.tag-dialog || ReaderState.spool-picker: NfcTagView { }
+            if !ReaderState.tag-dialog && !ReaderState.spool-picker: Rectangle {
+                if ReaderState.choosing-location: LocationSelectionView { }
+                if !ReaderState.choosing-location && ReaderState.has-spool: SpoolView { }
+                if !ReaderState.choosing-location && !ReaderState.has-spool: IdleView { }
+            }
+            if !root.menu-locked: Rectangle {
+                x: (parent.width - self.width) / 2;
+                y: parent.height - 7px;
+                width: 68px;
+                height: 4px;
+                border-radius: 2px;
+                background: #738a9b;
             }
         }
+        if ReaderState.status-visible && !ReaderState.update-page-visible: DeviceStatusView { }
+        if ReaderState.update-page-visible: UpdateView { }
     }
 }

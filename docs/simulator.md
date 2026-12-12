@@ -65,11 +65,14 @@ Simulatoren. Zurücksetzen leert auch deren virtuelle Sticker.
 | 8784 | Lagerort |
 | 8785 | NFC-Schreibdialog |
 | 8786 | Import und Archivierung |
-| 8788 | Einstellungen und Updates |
+| 8788 | Gerätemenü und Updates |
 
 Jeder Port zeigt die gesamte Anwendung des jeweiligen Worktrees.
-Öffne den Gerätestatus mit **Status** und die Spulendetails durch Auflegen
-von Bambu oder Prusament. Die Referenz unterstützt Deutsch und die bisherigen
+In der Vorschau mit Gerätemenü ziehst du vom unteren Displayrand nach oben.
+Die Geste funktioniert auch in den Spulendetails und in Dialogen. **Updates**
+öffnet die Update-Seite. Ziehe vom oberen Rand nach unten, um eine Ebene
+zurückzugehen. Die Vorschau simuliert die Navigation ohne Firmware-Download.
+Die Spulendetails öffnest du durch Auflegen von Bambu oder Prusament. Die Referenz unterstützt Deutsch und die bisherigen
 drei Betriebsarten. Bei neueren Szenarien zeigt die Vergleichsseite unter
 jedem Display den dort aktiven Zustand.
 

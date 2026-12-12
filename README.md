@@ -84,12 +84,13 @@ language field from the downloaded BambuStudio catalog, with English as the
 fallback when a translation is missing. Bambu product and material names such
 as `PLA Matte` remain unchanged. Technical diagnostic logs remain in English.
 
-Swipe upward from the bottom edge of the device display to open the firmware
-page. It shows the installed version and immediately checks the GitHub-hosted
-OTA channel for a newer release. The page reports whether the firmware is
-current, an update is available or the check failed. Swipe down from the top
-edge or press **Back** to return to the spool reader. Firmware installation
-requires confirmation and can be started on this page or in the protected web interface.
+Swipe up from the bottom edge to open **Device status** from the reader,
+a spool or a dialog. The menu shows the available FilaMan features, queued
+changes and installed firmware version. Select **Updates** to check the
+configured GitHub OTA channel. Installation requires explicit confirmation
+on the device or in the protected web interface. Swipe down from the top
+edge to go back one level. The menu is locked during NFC writes and firmware
+installation.
 
 The web interface includes a live diagnostic log for RFID detection, retries,
 read failures and successful spool mappings. Every successful scan prints the

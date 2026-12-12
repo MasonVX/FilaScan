@@ -36,6 +36,7 @@ ALLOWED_ACTIONS = {
     "fault",
     "reset",
     "tap",
+    "swipe",
 }
 ALLOWED_VALUES = {
     "mode": {"online", "legacy", "offline", "basic", "checking", "nowifi", "denied"},
@@ -154,16 +155,18 @@ def main() -> int:
         def do_GET(self) -> None:
             if not self._local_request():
                 return
-            if self.path not in {"/", "/index.html"}:
+            if self.path not in {"/", "/index.html", "/display.js"}:
                 self.send_error(404)
                 return
             try:
-                payload = (SIMULATOR_DIR / "index.html").read_bytes()
+                javascript = self.path == "/display.js"
+                payload = (SIMULATOR_DIR / ("display.js" if javascript else "index.html")).read_bytes()
             except OSError:
                 self.send_error(500, "Simulator-Seite konnte nicht gelesen werden")
                 return
             self.send_response(200)
-            self.send_header("Content-Type", "text/html; charset=utf-8")
+            content_type = "text/javascript" if javascript else "text/html"
+            self.send_header("Content-Type", f"{content_type}; charset=utf-8")
             self.send_header("Content-Length", str(len(payload)))
             self.send_header("Cache-Control", "no-store")
             self.end_headers()
@@ -200,13 +203,13 @@ def main() -> int:
                 if not isinstance(value, str) or value not in ALLOWED_VALUES[action]:
                     self.send_error(400, "Ungültiger Szenariowert")
                     return
-            if action == "tap":
-                if any(type(command.get(key)) is not int for key in ("x", "y")):
-                    self.send_error(400, "Touch-Koordinaten müssen Ganzzahlen sein")
-                    return
-                if not (0 <= command["x"] < 480 and 0 <= command["y"] < 320):
-                    self.send_error(400, "Touch-Koordinaten außerhalb des Displays")
-                    return
+            if action in {"tap", "swipe"}:
+                coordinates = ("x", "y") if action == "tap" else ("x", "y", "end_x", "end_y")
+                for key, limit in zip(coordinates, (480, 320, 480, 320)):
+                    value = command.get(key)
+                    if type(value) is not int or not 0 <= value < limit:
+                        self.send_error(400, "Ungültige Touch-Koordinaten")
+                        return
             try:
                 self._send_json(200, bridge.command(command))
             except (BrokenPipeError, OSError, RuntimeError) as error:
