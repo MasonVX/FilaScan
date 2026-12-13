@@ -99,6 +99,11 @@
           <option value="readback">Prüfung fehlgeschlagen</option>
           <option value="binding">FilaMan-Verbindung weg</option>
         </select>
+        <label for="update-failure">OTA-Demo</label>
+        <select id="update-failure">
+          <option value="false">Update erfolgreich</option>
+          <option value="true">Nächstes Update abbrechen</option>
+        </select>
         <button id="reset" type="button">Simulation zurücksetzen</button>
         <div id="status" role="status" aria-live="polite">Simulator wird gestartet …</div>
         <div class="meta" aria-label="Aktueller Simulatorstatus">
@@ -114,17 +119,20 @@
   <script>
     const screen = document.querySelector('#screen');
     const statusBox = document.querySelector('#status');
-    const selects = [...document.querySelectorAll('select')];
+    const selects = [...document.querySelectorAll('select:not(#update-failure)')];
+    const failureSelect = document.querySelector('#update-failure');
     const resetButton = document.querySelector('#reset');
     const modeNames = { online: 'Online', legacy: 'Online', offline: 'Offline', basic: 'Basismodus', checking: 'Verbindungsprüfung', nowifi: 'Ohne WLAN', denied: 'Zugriff verweigert' };
     const tagNames = { none: 'Kein Tag', bambu: 'Bambu Lab', prusament: 'Prusament', ntag: 'NTAG', locked: 'Gesperrt' };
     let busy = false;
+    let updateInstalling = false;
 
     async function action(payload) {
       if (busy) return;
       busy = true;
-      document.body.classList.add('busy');
+      if (!updateInstalling) document.body.classList.add('busy');
       selects.forEach(control => control.disabled = true);
+      failureSelect.disabled = true;
       resetButton.disabled = true;
       statusBox.classList.remove('error');
       try {
@@ -140,8 +148,10 @@
           throw new Error('Simulator-Antwort enthält kein PNG-Displaybild');
         }
         screen.src = `data:image/png;base64,${state.frame}`;
-        statusBox.textContent = state.message || 'Bereit.';
+        updateInstalling = state.update_installing;
+        statusBox.textContent = updateInstalling ? 'Update-Simulation läuft …' : state.message || 'Bereit.';
         for (const control of selects) control.value = state[control.id];
+        failureSelect.value = String(state.update_failure);
         const cached = ['offline', 'nowifi'].includes(state.mode);
         const plugin = state.plugin_version ? ` · ${cached ? 'zuletzt ' : ''}Plugin ${state.plugin_version}` : '';
         document.querySelector('#mode-pill').textContent = `Verbindung: ${modeNames[state.mode] || state.mode || '—'}${plugin}`;
@@ -149,13 +159,16 @@
         document.querySelector('#write-pill').textContent = state.bound ? `Sticker → Spule #${state.bound_spool_id}`
           : state.written ? 'NDEF vorhanden · Zuordnung fehlt' : 'Kein vollständiger NDEF-Eintrag';
       } catch (error) {
+        updateInstalling = false;
         statusBox.textContent = `Verbindung zum Simulator fehlgeschlagen: ${error.message}`;
         statusBox.classList.add('error');
       } finally {
         busy = false;
         document.body.classList.remove('busy');
-        selects.forEach(control => control.disabled = false);
-        resetButton.disabled = false;
+        selects.forEach(control => control.disabled = updateInstalling);
+        resetButton.disabled = updateInstalling;
+        failureSelect.disabled = updateInstalling;
+        if (updateInstalling) setTimeout(() => action({ action: 'snapshot' }), 200);
       }
     }
 
@@ -163,7 +176,8 @@
       control.addEventListener('change', () => action({ action: control.id, value: control.value }));
     }
     resetButton.addEventListener('click', () => action({ action: 'reset' }));
-    bindDisplay(screen, () => busy, action);
+    failureSelect.addEventListener('change', () => action({ action: 'updatefailure', value: failureSelect.value === 'true' }));
+    bindDisplay(screen, () => busy || updateInstalling, action);
     action({ action: 'snapshot' });
   </script>
 </body>

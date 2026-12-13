@@ -20,6 +20,9 @@ use slint::{
 };
 
 mod fixtures;
+#[cfg(test)]
+#[path = "../../core/src/app/ota_progress.rs"]
+mod ota_progress;
 mod model;
 #[path = "../../core/src/spool.rs"]
 mod spool;
@@ -93,6 +96,7 @@ enum Action {
         end_y: f32,
     },
     Reset,
+    UpdateFailure { value: bool },
 }
 
 #[derive(Serialize, Deserialize)]
@@ -117,6 +121,11 @@ struct Snapshot {
     scanned_spool_id: Option<u64>,
     bound_spool_id: Option<u64>,
     image_loaded: bool,
+    update_installing: bool,
+    update_progress: i32,
+    update_countdown: i32,
+    current_version: String,
+    update_failure: bool,
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -139,6 +148,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         match serde_json::from_str::<Action>(&line?) {
             Ok(action) => {
                 apply_action(action, &view, &state, &model);
+                advance_update(&state, &mut model.borrow_mut(), Instant::now());
                 platform::update_timers_and_animations();
                 view.window().request_redraw();
                 display.draw_if_needed(|renderer| {
@@ -170,6 +180,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         scanned_spool_id: model.scanned_spool().map(Spool::id),
                         bound_spool_id: model.bound_spool().map(Spool::id),
                         image_loaded: state.get_has_spool() && state.get_has_spool_image(),
+                        update_installing: state.get_update_installing(),
+                        update_progress: state.get_update_progress(),
+                        update_countdown: state.get_update_countdown(),
+                        current_version: state.get_current_version().to_string(),
+                        update_failure: model.update_failure,
                     },
                 )?;
             }
@@ -198,6 +213,7 @@ fn encode_frame(pixels: &SharedPixelBuffer<Rgb8Pixel>) -> Result<String, png::En
 fn apply_action(action: Action, view: &AppWindow, state: &ReaderState, model: &RefCell<Model>) {
     match action {
         Action::Snapshot => {}
+        Action::UpdateFailure { value } => model.borrow_mut().update_failure = value,
         Action::Language { value } => {
             state.set_german(matches!(value, Language::De));
             if state.get_update_error() {
@@ -234,6 +250,7 @@ fn apply_action(action: Action, view: &AppWindow, state: &ReaderState, model: &R
         Action::Reset => {
             let mut model = model.borrow_mut();
             *model = Model::default();
+            state.set_current_version("Simulator".into());
             state.set_german(true);
             state.set_status_visible(false);
             state.set_choosing_location(false);
@@ -244,6 +261,9 @@ fn apply_action(action: Action, view: &AppWindow, state: &ReaderState, model: &R
             state.set_available_version("".into());
             state.set_update_error(false);
             state.set_update_error_text("".into());
+            state.set_update_installing(false);
+            state.set_update_progress(-1);
+            state.set_update_countdown(0);
             close_dialog(state, &mut model);
         }
     }
@@ -278,8 +298,8 @@ fn dispatch_pointer_path(view: &AppWindow, x: f32, y: f32, end_x: f32, end_y: f3
 
 fn simulated_update_error(german: bool) -> &'static str {
     Message(
-        "Keine Updates im Simulator.",
-        "Updates unavailable in the simulator.",
+        "Simulierter Abbruch. Bitte erneut prüfen.",
+        "Simulated interruption. Check for updates again.",
     )
     .text(german)
 }
@@ -574,19 +594,59 @@ fn connect(view: &AppWindow, model: &Rc<RefCell<Model>>) {
         let view = weak.unwrap();
         let state = view.global::<ReaderState>();
         let beta = state.get_update_beta();
-        state.set_update_available(beta);
-        state.set_available_version(if beta { "0.3.0-beta.2 (Demo)" } else { "0.2.11 (Demo)" }.into());
+        let version = if beta { "0.3.0-beta.3 (Demo)" } else { "0.2.11 (Demo)" };
+        state.set_update_available(beta && state.get_current_version() != version);
+        state.set_available_version(version.into());
         state.set_update_confirming(false);
         state.set_update_error(false);
         state.set_update_error_text("".into());
     });
     let weak = view.as_weak();
+    let model = model.clone();
     state.on_update_install_confirmed(move || {
         let view = weak.unwrap();
         let state = view.global::<ReaderState>();
         state.set_update_confirming(false);
         state.set_update_available(false);
-        state.set_update_error(true);
-        state.set_update_error_text(simulated_update_error(state.get_german()).into());
+        state.set_update_error(false);
+        state.set_update_installing(true);
+        state.set_update_progress(-1);
+        state.set_update_countdown(0);
+        model.borrow_mut().update_started = Some(Instant::now());
     });
+}
+
+fn advance_update(state: &ReaderState, model: &mut Model, now: Instant) {
+    let Some(started) = model.update_started else { return };
+    let elapsed = now.duration_since(started);
+    // One second of preparation, eight seconds writing, then a five-second countdown.
+    match elapsed.as_secs() {
+        0 => return,
+        1..=8 => {
+            state.set_update_progress(((elapsed.as_millis() - 1000) / 80) as i32);
+            return;
+        }
+        _ if model.update_failure => {
+            model.update_failure = false;
+            state.set_update_error(true);
+            state.set_update_error_text(simulated_update_error(state.get_german()).into());
+        }
+        9..=13 => {
+            state.set_update_progress(100);
+            state.set_update_countdown(14 - elapsed.as_secs() as i32);
+            return;
+        }
+        _ => {
+            state.set_current_version(state.get_available_version());
+            state.set_update_page_visible(false);
+            state.set_status_visible(false);
+            state.set_choosing_location(false);
+            close_dialog(state, model);
+        }
+    }
+    model.update_started = None;
+    state.set_available_version("".into());
+    state.set_update_countdown(0);
+    state.set_update_progress(-1);
+    state.set_update_installing(false);
 }

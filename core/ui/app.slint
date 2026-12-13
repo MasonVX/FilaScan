@@ -108,6 +108,9 @@ export global ReaderState {
     in-out property <bool> update-available: false;
     in-out property <bool> update-error: false;
     in-out property <bool> update-installing: false;
+    // -1 during preparation. Only a confirmed flash reaches 100.
+    in-out property <int> update-progress: -1;
+    in-out property <int> update-countdown: 0;
     in-out property <bool> update-confirming: false;
     in-out property <string> available-version: "";
     in-out property <string> update-error-text: "";

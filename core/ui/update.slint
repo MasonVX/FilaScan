@@ -2,13 +2,97 @@ import { ReaderState } from "app.slint";
 import { UpdateChannel } from "channel.slint";
 import { ActionButton, Theme } from "components.slint";
 
+component InstallationView inherits Rectangle {
+    private property <bool> de: ReaderState.german;
+    private property <bool> preparing: ReaderState.update-progress < 0;
+    private property <bool> done: ReaderState.update-progress == 100;
+    private property <color> tone: done ? #76e59a : Theme.accent;
+    background: Theme.canvas;
+
+    VerticalLayout {
+        padding-left: 32px;
+        padding-right: 32px;
+        padding-top: 26px;
+        padding-bottom: 26px;
+        Text {
+            height: 30px;
+            text: root.de ? "Firmware-Update" : "Firmware update";
+            color: Theme.ink;
+            font-size: Theme.title;
+            font-weight: 700;
+            horizontal-alignment: center;
+        }
+        Text {
+            height: 22px;
+            text: ReaderState.available-version == "" ? "" : "Version " + ReaderState.available-version;
+            font-size: Theme.body;
+            color: Theme.muted;
+            horizontal-alignment: center;
+            overflow: elide;
+        }
+        HorizontalLayout {
+            alignment: center;
+            spacing: 12px;
+            vertical-stretch: 1;
+            if root.done: Text {
+                text: "✓";
+                color: root.tone;
+                font-size: 40px;
+                vertical-alignment: center;
+            }
+            Text {
+                text: root.preparing ? (root.de ? "Bitte warten" : "Please wait") : ReaderState.update-progress + " %";
+                color: root.tone;
+                font-size: root.preparing ? 26px : 48px;
+                font-weight: 700;
+                vertical-alignment: center;
+            }
+        }
+        Rectangle {
+            height: 12px;
+            background: Theme.line;
+            border-radius: 6px;
+            clip: true;
+            Rectangle {
+                width: root.preparing ? parent.width / 4 : parent.width * ReaderState.update-progress / 100;
+                x: root.preparing ? (parent.width - self.width) * abs(mod(animation-tick(), 2s) / 1s - 1) : 0px;
+                height: parent.height;
+                background: root.tone;
+                border-radius: 6px;
+            }
+        }
+        Rectangle { height: 24px; }
+        Text {
+            height: 32px;
+            text: root.done ? (root.de ? "Firmware installiert" : "Firmware installed")
+                : root.preparing ? (root.de ? "Update wird vorbereitet" : "Preparing update")
+                : (root.de ? "Firmware wird installiert" : "Installing firmware");
+            font-size: 19px;
+            font-weight: 600;
+            color: Theme.ink;
+            horizontal-alignment: center;
+        }
+        Text {
+            height: 27px;
+            text: !root.done ? (root.de ? "Bitte Gerät eingeschaltet lassen." : "Keep the device powered on.")
+                : ReaderState.update-countdown > 0
+                    ? (root.de ? "Neustart in " : "Restarting in ") + ReaderState.update-countdown + " s"
+                    : (root.de ? "Neustart…" : "Restarting…");
+            font-size: Theme.body;
+            color: root.done ? root.tone : Theme.muted;
+            horizontal-alignment: center;
+        }
+    }
+}
+
 export component UpdateView inherits Rectangle {
     background: Theme.canvas;
     private property <bool> de: ReaderState.german;
     private property <color> state-tone: ReaderState.update-error ? Theme.danger
         : ReaderState.update-available ? Theme.accent : Theme.muted;
 
-    VerticalLayout {
+    if ReaderState.update-installing: InstallationView { }
+    if !ReaderState.update-installing: VerticalLayout {
         padding-left: Theme.margin;
         padding-right: Theme.margin;
         padding-top: 8px;
@@ -21,7 +105,6 @@ export component UpdateView inherits Rectangle {
                 spacing: 8px;
                 Rectangle {
                     width: 78px;
-                    visible: !ReaderState.update-installing;
                     background: back-touch.pressed ? Theme.panel : transparent;
                     Text {
                         text: de ? "‹ Zurück" : "‹ Back";
@@ -31,7 +114,6 @@ export component UpdateView inherits Rectangle {
                         vertical-alignment: center;
                     }
                     back-touch := TouchArea {
-                        enabled: !ReaderState.update-installing;
                         clicked => {
                             ReaderState.update-confirming = false;
                             ReaderState.update-page-visible = false;
@@ -100,17 +182,15 @@ export component UpdateView inherits Rectangle {
                         y: (parent.height - self.height) / 2;
                     }
                     Text {
-                        text: ReaderState.update-installing
-                            ? (de ? "Installation läuft" : "Installing update")
-                            : ReaderState.update-checking
-                                ? (de ? "Suche nach Updates" : "Checking for updates")
-                                : ReaderState.update-error
-                                    ? (de ? "Update nicht möglich" : "Update unavailable")
-                                    : ReaderState.update-available
-                                        ? (de ? "Neue Version verfügbar" : "Update available")
-                                        : ReaderState.available-version == ""
-                                            ? (de ? "Noch nicht geprüft" : "Not checked yet")
-                                            : (de ? "Kein neueres Update" : "No newer update");
+                        text: ReaderState.update-checking
+                            ? (de ? "Suche nach Updates" : "Checking for updates")
+                            : ReaderState.update-error
+                                ? (de ? "Update nicht möglich" : "Update unavailable")
+                                : ReaderState.update-available
+                                    ? (de ? "Neue Version verfügbar" : "Update available")
+                                    : ReaderState.available-version == ""
+                                        ? (de ? "Noch nicht geprüft" : "Not checked yet")
+                                        : (de ? "Kein neueres Update" : "No newer update");
                         color: root.state-tone;
                         font-size: Theme.body;
                         font-weight: 700;
@@ -124,25 +204,23 @@ export component UpdateView inherits Rectangle {
                     color: Theme.ink;
                     font-size: Theme.caption;
                     vertical-alignment: center;
-                    text: ReaderState.update-installing
-                        ? (de ? "Bitte Gerät eingeschaltet lassen." : "Keep the device powered on.")
-                        : ReaderState.update-confirming
-                            ? (de ? "Version " : "Install version ") + ReaderState.available-version
-                                + (de ? " installieren und neu starten?" : " and restart?")
-                            : ReaderState.update-checking
-                                ? (de ? "GitHub-Releases werden geprüft…" : "Checking GitHub releases…")
-                                : ReaderState.update-error
-                                    ? ReaderState.update-error-text
-                                    : ReaderState.update-available
-                                        ? (de ? "Verfügbar: " : "Available: ") + ReaderState.available-version
-                                        : ReaderState.available-version == ""
-                                            ? (de ? "Prüfe den gewählten Kanal." : "Check the selected channel.")
-                                            : (de ? "Keine neuere Version in diesem Kanal." : "No newer version on this channel.");
+                    text: ReaderState.update-confirming
+                        ? (de ? "Version " : "Install version ") + ReaderState.available-version
+                            + (de ? " installieren und neu starten?" : " and restart?")
+                        : ReaderState.update-checking
+                            ? (de ? "GitHub-Releases werden geprüft…" : "Checking GitHub releases…")
+                            : ReaderState.update-error
+                                ? ReaderState.update-error-text
+                                : ReaderState.update-available
+                                    ? (de ? "Verfügbar: " : "Available: ") + ReaderState.available-version
+                                    : ReaderState.available-version == ""
+                                        ? (de ? "Prüfe den gewählten Kanal." : "Check the selected channel.")
+                                        : (de ? "Keine neuere Version in diesem Kanal." : "No newer version on this channel.");
                 }
             }
         }
 
-        if !ReaderState.update-installing: HorizontalLayout {
+        HorizontalLayout {
             height: 42px;
             spacing: 8px;
             if ReaderState.update-confirming: ActionButton {

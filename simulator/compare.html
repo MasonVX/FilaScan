@@ -222,7 +222,8 @@
 
     function updateControls() {
       const visible = visibleInstances();
-      scenarioControls.forEach(control => control.disabled = busy || visible.length === 0);
+      const installing = visible.some(instance => instance.installing);
+      scenarioControls.forEach(control => control.disabled = busy || visible.length === 0 || installing);
       empty.hidden = visible.length > 0;
       displays.dataset.count = visible.length;
       for (const instance of instances) {
@@ -230,7 +231,7 @@
         instance.card.hidden = !active;
         instance.toggle.setAttribute('aria-pressed', active);
         instance.toggle.disabled = busy;
-        instance.image.setAttribute('aria-disabled', busy);
+        instance.image.setAttribute('aria-disabled', busy || Boolean(instance.installing));
       }
     }
 
@@ -243,7 +244,7 @@
       link.setAttribute('aria-label', `${instance.name} auf Port ${instance.port} öffnen`);
       const image = card.querySelector('img');
       image.alt = `FilaScan-Display · ${instance.name}`;
-      bindDisplay(image, () => busy, command => {
+      bindDisplay(image, () => busy || instance.installing, command => {
         if (command.action === 'swipe' && !instance.supportsSwipe) {
           notice.textContent = `${instance.name} unterstützt diese Geste noch nicht. Verwende die aktuelle Version.`;
           return;
@@ -257,6 +258,7 @@
         if (selected.has(instance.id)) {
           selected.delete(instance.id);
           updateControls();
+          scheduleFrame();
           notice.textContent = '';
         } else {
           selected.add(instance.id);
@@ -276,6 +278,7 @@
     }
 
     function paint(instance, state, error) {
+      instance.installing = state?.update_installing === true;
       instance.image.hidden = Boolean(error);
       instance.placeholder.hidden = !error;
       instance.details.toggleAttribute('data-error', Boolean(error));
@@ -322,11 +325,21 @@
       }
     }
 
-    async function run(command, targets = visibleInstances()) {
+    // Request frames only while a visible simulator is installing.
+    let frameTimer;
+    function scheduleFrame() {
+      clearTimeout(frameTimer);
+      const active = visibleInstances().filter(instance => instance.installing);
+      if (active.length) {
+        frameTimer = setTimeout(() => run({ action: 'snapshot' }, active, true), 200);
+      }
+    }
+
+    async function run(command, targets = visibleInstances(), frame = false) {
       if (busy || targets.length === 0) return;
       busy = true;
       updateControls();
-      notice.textContent = 'Displays werden aktualisiert …';
+      if (!frame) notice.textContent = 'Displays werden aktualisiert …';
       try {
         const supported = targets.filter(instance => supports(instance, command));
         const results = await Promise.all(supported.map(instance => apply(instance, command)));
@@ -338,10 +351,11 @@
         if (supported.length !== targets.length) {
           statuses.push(command.action === 'language' ? 'Referenz auf Deutsch' : 'Modus in der Referenz nicht verfügbar');
         }
-        notice.textContent = statuses.join(' · ');
+        notice.textContent = targets.some(instance => instance.installing) ? 'Update-Simulation läuft …' : statuses.join(' · ');
       } finally {
         busy = false;
         updateControls();
+        scheduleFrame();
       }
     }
 

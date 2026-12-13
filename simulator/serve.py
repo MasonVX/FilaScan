@@ -37,6 +37,7 @@ ALLOWED_ACTIONS = {
     "reset",
     "tap",
     "swipe",
+    "updatefailure",
 }
 ALLOWED_VALUES = {
     "mode": {"online", "legacy", "offline", "basic", "checking", "nowifi", "denied"},
@@ -203,6 +204,9 @@ def main() -> int:
                 if not isinstance(value, str) or value not in ALLOWED_VALUES[action]:
                     self.send_error(400, "Ungültiger Szenariowert")
                     return
+            if action == "updatefailure" and type(command.get("value")) is not bool:
+                self.send_error(400, "Update-Fehlersimulation muss boolesch sein")
+                return
             if action in {"tap", "swipe"}:
                 coordinates = ("x", "y") if action == "tap" else ("x", "y", "end_x", "end_y")
                 for key, limit in zip(coordinates, (480, 320, 480, 320)):

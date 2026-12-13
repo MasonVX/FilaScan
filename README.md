@@ -387,9 +387,12 @@ Switching never installs firmware. Select **Install update** and confirm the
 offered version to begin installation.
 An installation requires a newer version than the running firmware. After
 switching back to Stable, install the next newer stable release when available.
-Progress and failures are shown
-on the configuration page and written to the live diagnostic log. The device
-restarts after a successful installation.
+Whether you start the update on the device or on the web, the display
+shows the target version, preparation and download/flash progress. Keep
+the device powered on. A green check mark and 100% confirm the write,
+followed by a five-second restart countdown. If installation fails, check
+for updates again before retrying. The web interface and live diagnostic
+log also report progress and errors.
 
 OTA downloads use validated HTTPS and are written to the inactive application
 partition. Wi-Fi is required, but an SD card is not. Settings in flash and files

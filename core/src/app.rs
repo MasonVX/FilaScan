@@ -26,6 +26,7 @@ use crate::{
 };
 
 mod nfc;
+mod ota_progress;
 mod spool_view;
 
 slint::include_modules!();
@@ -295,6 +296,8 @@ impl ReaderController {
         state.set_update_confirming(false);
         state.set_available_version("".into());
         state.set_update_error_text("".into());
+        state.set_update_progress(-1);
+        state.set_update_countdown(0);
         self.log_info("Checking for a firmware update from the device display");
         if let Err(error) = self.ota.check() {
             self.on_ota_failed(&error);
@@ -311,6 +314,8 @@ impl ReaderController {
 
         state.set_update_confirming(false);
         state.set_update_installing(true);
+        state.set_update_progress(-1);
+        state.set_update_countdown(0);
         self.log_info("Firmware update confirmed from the device display");
         if let Err(error) = self.ota.install(state.get_available_version().as_str()) {
             self.on_ota_failed(&error);
@@ -1210,6 +1215,8 @@ impl FrameworkObserver for ReaderController {
         state.set_update_available(newer);
         state.set_update_error(false);
         state.set_update_confirming(false);
+        state.set_update_progress(-1);
+        state.set_update_countdown(0);
         state.set_available_version(version.into());
         if newer {
             self.log_info(&format!("Firmware update available: {version}"));
@@ -1226,21 +1233,38 @@ impl FrameworkObserver for ReaderController {
         state.set_update_installing(true);
         state.set_update_confirming(false);
         state.set_update_page_visible(true);
+        state.set_update_progress(-1);
+        state.set_update_countdown(0);
         self.log_info("Firmware update started");
     }
 
     fn on_ota_status(&mut self, text: &str) {
+        let window = self.ui.unwrap();
+        let state = window.global::<ReaderState>();
+        if let Some(progress) = ota_progress::percent(text) {
+            state.set_update_progress(progress);
+        }
         self.log_info(&format!("Firmware update: {}", text.replace('\n', " ")));
     }
 
     fn on_ota_failed(&mut self, text: &str) {
         let window = self.ui.unwrap();
         let state = window.global::<ReaderState>();
+        let was_installing = state.get_update_installing();
         state.set_update_checking(false);
         state.set_update_error(true);
         state.set_update_installing(false);
+        state.set_update_available(false);
+        state.set_available_version("".into());
+        state.set_update_progress(-1);
+        state.set_update_countdown(0);
         state.set_update_confirming(false);
-        state.set_update_error_text(text.into());
+        let display_error = if was_installing {
+            self.t("Installation failed. Check for updates again.", "Installation fehlgeschlagen. Bitte erneut prüfen.")
+        } else {
+            text
+        };
+        state.set_update_error_text(display_error.into());
         self.log_error(&format!("Firmware update failed: {}", text.replace('\n', " ")));
         // UpdateView owns the error. A late check must not replace the scan underneath.
     }
@@ -1250,6 +1274,9 @@ impl FrameworkObserver for ReaderController {
         let state = window.global::<ReaderState>();
         state.set_update_checking(false);
         state.set_update_error(false);
+        state.set_update_installing(true);
+        state.set_update_progress(100);
+        state.set_update_countdown(ota_progress::restart_seconds(text).unwrap_or_default());
         self.log_info(&format!("Firmware update completed: {}", text.replace('\n', " ")));
         self.render_status(self.t("Firmware updated. Restarting…", "Firmware aktualisiert. Neustart…"));
     }

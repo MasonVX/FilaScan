@@ -75,13 +75,25 @@ auf die sichtbaren Versionen, soweit sie das Szenario unterstützen.
 In der aktuellen Version ziehst du vom unteren Displayrand nach oben.
 Die Geste funktioniert auch in den Spulendetails und in Dialogen. **Updates**
 öffnet die Update-Seite. Ziehe vom oberen Rand nach unten, um eine Ebene
-zurückzugehen. Im Simulator startet der Update-Kanal auf **Stabil**. **Beta** zeigt ein
-Demo-Angebot mit Bestätigungsdialog. Beim Wechsel zurück zu **Stabil**
-verschwindet das Angebot. Der Simulator lädt keine Firmware herunter und
-speichert den Kanal nur bis zum Zurücksetzen oder Neustart des Simulators.
+zurückzugehen.
+
 Die Spulenübersicht öffnest du durch Auflegen von Bambu oder Prusament. Die Referenz unterstützt Deutsch und die bisherigen
 drei Betriebsarten. Bei neueren Szenarien zeigt die Vergleichsseite unter
 jedem Display den dort aktiven Zustand.
+
+## Firmware-Update simulieren
+
+1. Öffne **Gerätestatus → Updates** und wechsle von **Stabil** auf **Beta**.
+2. Wähle im Simulator unter **OTA-Demo** den gewünschten Ausgang.
+3. Tippe auf **Update installieren** und dann auf **Jetzt installieren**.
+   Während der Installation sind die Bedienelemente gesperrt.
+4. Bei Erfolg siehst du die Vorbereitung, den Fortschrittsbalken und den
+   fünfsekündigen Countdown. Danach zeigt der Simulator die Demo-Version als
+   installiert an. Bei einem Fehler kannst du mit **Erneut prüfen** neu starten.
+
+Der Simulator lädt keine Firmware herunter und greift auf kein Gerät zu.
+**Simulation zurücksetzen** stellt die ursprüngliche Version und den stabilen
+Kanal wieder her. Dabei wird auch der virtuelle NFC-Sticker geleert.
 
 ## Plugin-Status prüfen
 
