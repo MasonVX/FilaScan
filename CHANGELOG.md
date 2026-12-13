@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.0-beta.4 - 2026-12-13
+
+- Show full-screen progress for firmware updates started on the device or
+  from the web interface. Show 100% only after the write succeeds, followed
+  by the restart countdown.
+- Simulate successful and interrupted OTA updates in the desktop simulator.
+
 ## 0.3.0-beta.3 - 2026-12-13
 
 - Fix quick swipes in spool details. Dragging from the last row now scrolls
