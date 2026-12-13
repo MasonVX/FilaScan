@@ -87,7 +87,7 @@ language field from the downloaded BambuStudio catalog, with English as the
 fallback when a translation is missing. Bambu product and material names such
 as `PLA Matte` remain unchanged. Technical diagnostic logs remain in English.
 
-Swipe up from the bottom edge to open **Device status** from the reader,
+Swipe up from the handle at the bottom edge to open **Device status** from the reader,
 a spool or a dialog. The menu shows the available FilaMan features, queued
 changes and installed firmware version. Select **Updates** to check the
 configured GitHub OTA channel. Installation requires explicit confirmation

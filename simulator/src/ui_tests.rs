@@ -275,9 +275,38 @@ fn displays_spool_details_and_completes_an_interrupted_nfc_write() {
     tap(340., 162.);
     let table = pixels();
     assert!(table.as_bytes() != offline_summary.as_bytes());
-    swipe(240., 65.);
+    // The device can deliver a complete drag before Slint's delayed press fires.
+    let drag_table = |start: f32, end: f32| {
+        let window = view.window();
+        let button = PointerEventButton::Left;
+        let pos = |y| LogicalPosition::new(220., y);
+        window.dispatch_event(WindowEvent::PointerPressed { position: pos(start), button });
+        for i in 1..=4 {
+            DRAG_TIME.set(DRAG_TIME.get() + Duration::from_millis(18));
+            platform::update_timers_and_animations();
+            let position = pos(start + (end - start) * i as f32 / 4.);
+            window.dispatch_event(WindowEvent::PointerMoved { position });
+        }
+        window.dispatch_event(WindowEvent::PointerReleased { position: pos(end), button });
+        window.dispatch_event(WindowEvent::PointerExited);
+        DRAG_TIME.set(DRAG_TIME.get() + Duration::from_millis(500));
+        platform::update_timers_and_animations();
+    };
+    drag_table(240., 65.);
     let scrolled = pixels();
-    assert!(table.as_bytes() != scrolled.as_bytes());
+    let body = (54 * WIDTH * 3) as usize..(306 * WIDTH * 3) as usize;
+    assert!(!state.get_status_visible());
+    assert!(table.as_bytes()[body.clone()] != scrolled.as_bytes()[body.clone()], "fast swipe did not scroll");
+    drag_table(75., 250.);
+    assert!(pixels().as_bytes() == table.as_bytes(), "cannot return to first row");
+    swipe(240., 65.);
+    assert!(pixels().as_bytes() != table.as_bytes(), "slow swipe did not scroll");
+    drag_table(75., 250.);
+    assert!(pixels().as_bytes() == table.as_bytes());
+    drag_table(294., 95.);
+    assert!(!state.get_status_visible(), "list drag opened device status");
+    let scrolled = pixels();
+    assert!(table.as_bytes()[body.clone()] != scrolled.as_bytes()[body], "bottom row swipe did not scroll");
     open_menu();
     close_menu();
     assert_eq!(pixels().as_bytes(), scrolled.as_bytes());

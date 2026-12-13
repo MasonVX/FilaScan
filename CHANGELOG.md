@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.0-beta.3 - 2026-12-13
+
+- Fix quick swipes in spool details. Dragging from the last row now scrolls
+  the table. Swipe up from the bottom handle to open device status.
+
 ## 0.3.0-beta.2 - 2026-12-12
 
 - Choose Stable or Beta directly in the firmware update menu.

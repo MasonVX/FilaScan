@@ -18,14 +18,13 @@ export component AppWindow inherits Window {
     SwipeGestureHandler {
         width: parent.width;
         height: parent.height;
-        // Only intercept gestures starting at the edge so scrollable lists keep their input.
-        handle-swipe-up: !root.menu-locked && !root.menu-open && self.pressed-position.y >= self.height - 48px;
-        handle-swipe-down: !root.menu-locked && root.menu-open && self.pressed-position.y <= 64px;
+        // Slint delays presses inside an enabled gesture handler by 100 ms.
+        // Leave the reader's scrollable lists out of that gesture arbitration.
+        enabled: root.menu-open && !root.menu-locked;
+        handle-swipe-down: self.pressed-position.y <= 64px;
 
         swiped => {
-            if self.handle-swipe-up && self.current-position.y < self.pressed-position.y - 40px {
-                ReaderState.status-visible = true;
-            } else if self.handle-swipe-down && self.current-position.y > self.pressed-position.y + 40px {
+            if self.handle-swipe-down && self.current-position.y > self.pressed-position.y + 40px {
                 if ReaderState.update-page-visible {
                     ReaderState.update-confirming = false;
                     ReaderState.update-page-visible = false;
@@ -44,13 +43,24 @@ export component AppWindow inherits Window {
                 if !ReaderState.choosing-location && ReaderState.has-spool: SpoolView { }
                 if !ReaderState.choosing-location && !ReaderState.has-spool: IdleView { }
             }
-            if !root.menu-locked: Rectangle {
-                x: (parent.width - self.width) / 2;
-                y: parent.height - 7px;
-                width: 68px;
-                height: 4px;
-                border-radius: 2px;
-                background: #738a9b;
+            if !root.menu-locked: TouchArea {
+                y: parent.height - self.height;
+                height: 14px;
+                width: parent.width;
+                pointer-event(event) => {
+                    if event.kind == PointerEventKind.up && event.button == PointerEventButton.left
+                            && self.mouse-y < self.pressed-y - 40px {
+                        ReaderState.status-visible = true;
+                    }
+                }
+                Rectangle {
+                    x: (parent.width - self.width) / 2;
+                    y: parent.height - 7px;
+                    width: 68px;
+                    height: 4px;
+                    border-radius: 2px;
+                    background: #738a9b;
+                }
             }
         }
         if ReaderState.status-visible && !ReaderState.update-page-visible: DeviceStatusView { }
