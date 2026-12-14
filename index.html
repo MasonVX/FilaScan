@@ -221,7 +221,8 @@
       screen.replaceWith(canvas);
       screen = canvas;
     }
-    bindDisplay(screen, () => busy || updateInstalling, action);
+    bindDisplay(screen, () => busy || updateInstalling || (wasmBuild && !localAction),
+      action, wasmBuild ? payload => localAction(payload).changed : null);
     action({ action: 'snapshot' });
   </script>
 </body>
