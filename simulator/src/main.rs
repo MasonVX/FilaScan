@@ -95,6 +95,14 @@ enum Action {
     Fault {
         value: Fault,
     },
+    #[cfg(target_arch = "wasm32")]
+    Pointer {
+        phase: PointerPhase,
+        x: f32,
+        y: f32,
+        #[serde(default)]
+        delta: f32,
+    },
     Tap {
         x: f32,
         y: f32,
@@ -109,6 +117,17 @@ enum Action {
     UpdateFailure { value: bool },
 }
 
+#[cfg(target_arch = "wasm32")]
+#[derive(Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum PointerPhase {
+    Down,
+    Move,
+    Up,
+    Cancel,
+    Wheel,
+}
+
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 enum Language {
@@ -118,6 +137,10 @@ enum Language {
 
 #[derive(Serialize)]
 struct Snapshot {
+    #[cfg(target_arch = "wasm32")]
+    animating: bool,
+    #[cfg(target_arch = "wasm32")]
+    changed: bool,
     language: Language,
     #[cfg(not(target_arch = "wasm32"))]
     frame: String,
@@ -175,8 +198,9 @@ impl Simulator {
         apply_action(action, &self.view, &state, &self.model);
         advance_update(&state, &mut self.model.borrow_mut(), Instant::now());
         platform::update_timers_and_animations();
+        #[cfg(not(target_arch = "wasm32"))]
         self.view.window().request_redraw();
-        self.display.draw_if_needed(|renderer| {
+        let _changed = self.display.draw_if_needed(|renderer| {
             renderer.render(self.pixels.make_mut_slice(), WIDTH as usize);
         });
 
@@ -187,6 +211,10 @@ impl Simulator {
             state.get_status_text()
         };
         Ok(Snapshot {
+            #[cfg(target_arch = "wasm32")]
+            animating: self.view.window().has_active_animations(),
+            #[cfg(target_arch = "wasm32")]
+            changed: _changed,
             language: if state.get_german() {
                 Language::De
             } else {
@@ -281,6 +309,36 @@ fn apply_action(action: Action, view: &AppWindow, state: &ReaderState, model: &R
             model.write_result = None;
             model.tag = value;
             scan(state, &mut model);
+        }
+        #[cfg(target_arch = "wasm32")]
+        Action::Pointer { phase, x, y, delta } => {
+            platform::update_timers_and_animations();
+            let window = view.window();
+            let position = LogicalPosition::new(x, y);
+            let button = PointerEventButton::Left;
+            let send = |event| window.dispatch_event(event);
+            match phase {
+                PointerPhase::Down => {
+                    send(WindowEvent::PointerMoved { position });
+                    send(WindowEvent::PointerPressed { position, button });
+                }
+                PointerPhase::Move => send(WindowEvent::PointerMoved { position }),
+                PointerPhase::Up | PointerPhase::Cancel => {
+                    let position = if matches!(phase, PointerPhase::Cancel) {
+                        LogicalPosition::new(-1., HEIGHT as f32 + 1.)
+                    } else {
+                        position
+                    };
+                    send(WindowEvent::PointerMoved { position });
+                    send(WindowEvent::PointerReleased { position, button });
+                    send(WindowEvent::PointerExited);
+                }
+                PointerPhase::Wheel => send(WindowEvent::PointerScrolled {
+                    position,
+                    delta_x: 0.,
+                    delta_y: delta,
+                }),
+            }
         }
         Action::Tap { x, y } => dispatch_pointer_path(view, x, y, x, y),
         Action::Swipe { x, y, end_x, end_y } => dispatch_pointer_path(view, x, y, end_x, end_y),

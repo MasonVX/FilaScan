@@ -20,12 +20,22 @@ export async function connect(canvas) {
   await Promise.all(['bambu', 'prusament'].map(name =>
     loadPhoto(name).catch(error => console.warn(name, error))));
   const ctx = canvas.getContext('2d', { alpha: false });
-  return payload => {
+  let animation;
+  function render(payload) {
     const state = JSON.parse(dispatch(JSON.stringify(payload)));
     if (state.error) throw new Error(state.error);
-    const rgba = pixels();
-    const frame = new Uint8ClampedArray(rgba.buffer, rgba.byteOffset, rgba.length);
-    ctx.putImageData(new ImageData(frame, canvas.width, canvas.height), 0, 0);
+    if (state.changed) {
+      const rgba = pixels();
+      const frame = new Uint8ClampedArray(rgba.buffer, rgba.byteOffset, rgba.length);
+      ctx.putImageData(new ImageData(frame, canvas.width, canvas.height), 0, 0);
+    }
+    if (state.animating && !animation) {
+      animation = requestAnimationFrame(() => {
+        animation = null;
+        render({ action: 'snapshot' });
+      });
+    }
     return state;
-  };
+  }
+  return render;
 }

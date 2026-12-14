@@ -7,8 +7,9 @@ color, product image and spool parameters, and optionally manage it in FilaMan.
 The display and web interface support English and German. This README describes
 the **0.3.0 beta**. See [Installation](#installation) to switch from stable firmware.
 
-[Try the interactive beta demo](https://masonvx.github.io/FilaScan/demo/beta/) in your browser.
-Spools, NFC stickers and FilaMan are simulated in your tab.
+[Try the interactive beta demo](https://masonvx.github.io/FilaScan/demo/beta/) without hardware.
+The demo runs the beta firmware’s native Slint UI code in your browser via
+WebAssembly. NFC, FilaMan and firmware updates are simulated.
 
 ## Which features need FilaScan Import?
 
