@@ -6,7 +6,7 @@
   "material_name": "PLA Basic",
   "material_type": "PLA",
   "source_detail": "GFA00 · A00-K0",
-  "color_name": "Schwarz",
+  "color_name": "",
   "colors": [[0, 0, 0, 255]],
   "nominal_weight_g": 1000,
   "diameter_mm": 1.75,

@@ -19,6 +19,18 @@ def smoke(context, url, dev):
     expect(page.locator("#fault")).to_be_visible(visible=dev)
     expect(page.locator("#update-failure")).to_be_visible(visible=dev)
 
+    def place(tag):
+        if dev:
+            page.select_option("#tag", tag)
+            expect(page.locator("#tag")).to_have_value(tag)
+        elif tag == "none":
+            page.click("#sensor")
+            expect(page.locator("#sensor")).to_be_disabled()
+        else:
+            button = page.locator(f'[data-tag="{tag}"]')
+            button.click()
+            expect(button).to_have_attribute("aria-pressed", "true")
+
     def frame():
         assert not errors, errors
         assert not page.locator("#status.error").count(), page.inner_text("#status")
@@ -36,12 +48,17 @@ def smoke(context, url, dev):
     initial = frame()
     images = {initial}
     for tag in ("bambu", "prusament", "ntag"):
-        page.select_option("#tag", tag)
-        expect(page.locator("#tag")).to_have_value(tag)
+        place(tag)
         images.add(frame())
     assert len(images) == 4, "Expected distinct frames for idle and each virtual tag"
     page.click("#reset")
-    expect(page.locator("#tag")).to_have_value("none")
+    if dev:
+        expect(page.locator("#tag")).to_have_value("none")
+    else:
+        expect(page.locator("#sensor")).to_be_disabled()
+        page.click('[data-tag="bambu"]')
+        page.click('[data-tag="bambu"]')
+        expect(page.locator("#sensor")).to_be_disabled()
     assert frame() == initial, "Reset did not restore the idle display"
 
     canvas.scroll_into_view_if_needed()
@@ -52,12 +69,12 @@ def smoke(context, url, dev):
 
     tap(220, 285)  # Write sticker
     tap(235, 155)  # Prusament #73
-    page.select_option("#tag", "ntag")
+    place("ntag")
     tap(240, 235)
     expect(page.locator("#status")).to_contain_text("Sticker verifiziert und zugeordnet")
     tap(350, 285)  # Close the write dialog before scanning again
-    page.select_option("#tag", "none")
-    page.select_option("#tag", "ntag")
+    place("none")
+    place("ntag")
     expect(page.locator("#status")).to_contain_text("#73")
     page.click("#reset")
     x = box["x"] + box["width"] / 2
@@ -77,8 +94,12 @@ if __name__ == "__main__":
         url = sys.argv[1].rstrip("/") + "/"
         demo = smoke(context, url, False)
         demo.click("#reset")
-        demo.select_option("#tag", "bambu")
+        demo.set_viewport_size({"width": 375, "height": 812})
+        rows = demo.locator("[data-tag]").evaluate_all("items => items.map(i => i.offsetTop)")
+        assert len(rows) == 3 and len(set(rows)) == 1, "Mobile samples must share one row"
+        demo.click('[data-tag="bambu"]')
         smoke(context, url, True)
-        expect(demo.locator("#tag")).to_have_value("bambu")
+        expect(demo.locator('[data-tag="bambu"]')).to_have_attribute("aria-pressed", "true")
+        expect(demo.locator("#sensor span")).to_have_count(1)
         print("PASS independent tabs")
         chrome.close()

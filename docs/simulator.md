@@ -8,6 +8,13 @@ Die WebAssembly-Version rendert die Slint-Oberfläche des Geräts in einem
 480 × 320 Pixel großen Canvas. NFC, FilaMan und Updates sind simuliert.
 Jeder Tab hat einen eigenen Bestand und Sticker. Neuladen setzt beides zurück.
 
+Tippe oberhalb des Lesers auf Bambu Lab, Prusament oder den NFC-Sticker.
+Ein weiterer Tipp auf das Objekt oder den Sensor nimmt es vom Leser.
+Ein anderes Objekt ersetzt das vorherige direkt. Zum Schreiben auf dem
+Display **Write NFC sticker** wählen, die Spule auswählen, den Sticker
+auflegen und bestätigen. Nach dem Schließen des Dialogs den Sticker
+entfernen und erneut auflegen, um die Zuordnung zu prüfen.
+
 Einmalig mit Rustup und einer aktuellen stabilen Rust-Toolchain installieren:
 
 ```sh

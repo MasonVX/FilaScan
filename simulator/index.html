@@ -48,26 +48,14 @@
     .meta { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 9px; }
     .pill { border: 1px solid #334450; border-radius: 999px; padding: 3px 8px; color: #b9c8d4; font-size: 11px; }
     .help { margin: 13px 0 0; color: var(--muted); font-size: 12px; }
-    .demo .developer { display: none; }
-    .demo header span { color: #66e1d1; }
-    .demo #screen { cursor: pointer; }
-    .demo button { color: #092021; background: #66e1d1; border-color: transparent; }
-    .demo button:hover { background: #89efe1; }
-    .demo .help { font-size: 14px; color: #c0ced9; }
     .busy #screen { opacity: .78; }
     @media (max-width: 720px) {
       main { padding: 17px 12px 24px; }
       header { margin-bottom: 13px; }
       .layout { grid-template-columns: 1fr; }
       .controls { display: grid; grid-template-columns: 1fr 1fr; column-gap: 12px; }
-      .controls h2, #status, .meta, .help, button { grid-column: 1 / -1; }
+      .controls h2, #status, .meta, .help, .controls button { grid-column: 1 / -1; }
       label { margin-top: 9px; }
-    }
-    @media (max-width: 720px) {
-      .demo .controls { grid-template-columns: minmax(0,1fr) minmax(0,1fr); }
-      .demo label[for="tag"], .demo #tag { grid-column: 1 / -1; }
-      .demo label[for="language"] { grid-row: 4; grid-column: 2; }
-      .demo select { min-width: 0; font-size: 16px; }
     }
     @media (max-width: 390px) { .controls { grid-template-columns: 1fr; } }
   </style>
@@ -133,7 +121,10 @@
   <script>
     const wasmBuild = document.querySelector('meta[name="wasm-build"]');
     const demo = wasmBuild && new URLSearchParams(location.search).get('mode') !== 'dev';
-    if (demo) document.body.classList.add('demo');
+    if (demo) {
+      document.body.classList.add('demo');
+      document.querySelector('main').hidden = true;
+    }
     let screen = document.querySelector('#screen');
     const statusBox = document.querySelector('#status');
     const selects = [...document.querySelectorAll('select:not(#update-failure)')];
@@ -145,7 +136,7 @@
     let updateInstalling = false;
 
     let localAction;
-    let translate;
+    let renderDemo;
     async function nativeAction(payload) {
       const response = await fetch('/action', {
         method: 'POST',
@@ -174,9 +165,9 @@
         if (wasmBuild && !localAction) {
           const wasm = await import('./wasm.js');
           if (demo) {
-            translate = wasm.prepareDemo();
+            const { prepareDemo } = await import('./demo.js');
+            renderDemo = prepareDemo(action, screen, statusBox, resetButton);
             const language = 'en';
-            translate(language);
             payload = { action: 'language', value: language };
           }
           localAction = await wasm.connect(screen);
@@ -190,7 +181,8 @@
         statusBox.textContent = updateInstalling ? (english ? 'Simulating update…' : 'Update-Simulation läuft …') : state.message || (english ? 'Ready.' : 'Bereit.');
         for (const control of selects) control.value = state[control.id];
         if (demo) {
-          if (document.documentElement.lang !== state.language) translate(state.language);
+          renderDemo(state);
+          document.querySelector('main').hidden = false;
           return;
         }
         failureSelect.value = String(state.update_failure);
@@ -204,6 +196,7 @@
         updateInstalling = false;
         statusBox.textContent = `Simulator · ${error.message || error}`;
         statusBox.classList.add('error');
+        document.querySelector('main').hidden = false;
       } finally {
         busy = false;
         document.body.classList.remove('busy');
