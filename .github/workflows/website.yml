@@ -72,6 +72,16 @@ jobs:
             beta_args=(--beta-assets beta-assets)
           fi
           python3 scripts/prepare-web-installer.py stable-assets public "${beta_args[@]}"
+      - name: Fetch the published beta simulator
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/heads/demo-beta
+          path: browser-demo
+          persist-credentials: false
+      - name: Include the static demo without rebuilding firmware
+        run: |
+          mkdir -p public/demo/beta
+          git -C browser-demo archive HEAD | tar -x -C public/demo/beta
       - uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b # v5
       - uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b # v4
         id: pages-artifact
