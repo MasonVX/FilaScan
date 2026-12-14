@@ -1,0 +1,75 @@
+"""Run against the static demo directory with Chrome installed.
+
+uv run --with playwright python scripts/test-simulator-wasm.py http://127.0.0.1:8789/
+"""
+import sys
+
+from playwright.sync_api import expect, sync_playwright
+
+
+def smoke(context, url, dev):
+    page = context.new_page()
+    errors = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    page.on("request", lambda r: errors.append(r.url) if r.method != "GET" else None)
+    page.goto(url + ("?mode=dev" if dev else ""))
+    canvas = page.locator("canvas#screen")
+    expect(canvas).to_be_visible()
+    expect(page.locator("#reset")).to_be_enabled(timeout=15000)
+    expect(page.locator("#fault")).to_be_visible(visible=dev)
+    expect(page.locator("#update-failure")).to_be_visible(visible=dev)
+
+    def frame():
+        assert not errors, errors
+        assert not page.locator("#status.error").count(), page.inner_text("#status")
+        return canvas.evaluate("c => c.toDataURL()")
+
+    initial = frame()
+    images = {initial}
+    for tag in ("bambu", "prusament", "ntag"):
+        page.select_option("#tag", tag)
+        expect(page.locator("#tag")).to_have_value(tag)
+        images.add(frame())
+    assert len(images) == 4, "Expected distinct frames for idle and each virtual tag"
+    page.click("#reset")
+    expect(page.locator("#tag")).to_have_value("none")
+    assert frame() == initial, "Reset did not restore the idle display"
+
+    canvas.scroll_into_view_if_needed()
+    box = canvas.bounding_box()
+    def tap(x, y):
+        page.mouse.click(box["x"] + box["width"] * x / 480,
+                         box["y"] + box["height"] * y / 320)
+
+    tap(220, 285)  # Write sticker
+    tap(235, 155)  # Prusament #73
+    page.select_option("#tag", "ntag")
+    tap(240, 235)
+    expect(page.locator("#status")).to_contain_text("Sticker verifiziert und zugeordnet")
+    tap(350, 285)  # Close the write dialog before scanning again
+    page.select_option("#tag", "none")
+    page.select_option("#tag", "ntag")
+    expect(page.locator("#status")).to_contain_text("#73")
+    page.click("#reset")
+    x = box["x"] + box["width"] / 2
+    page.mouse.move(x, box["y"] + box["height"] * 0.98)
+    page.mouse.down()
+    page.mouse.move(x, box["y"] + box["height"] / 2, steps=5)
+    page.mouse.up()
+    assert frame() != initial, "Swipe up did not change the display"
+    print("PASS", page.url)
+    return page
+
+
+if __name__ == "__main__":
+    with sync_playwright() as playwright:
+        chrome = playwright.chromium.launch(channel="chrome")
+        context = chrome.new_context(locale="de-DE")
+        url = sys.argv[1].rstrip("/") + "/"
+        demo = smoke(context, url, False)
+        demo.click("#reset")
+        demo.select_option("#tag", "bambu")
+        smoke(context, url, True)
+        expect(demo.locator("#tag")).to_have_value("bambu")
+        print("PASS independent tabs")
+        chrome.close()

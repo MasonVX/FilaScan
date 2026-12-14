@@ -1,0 +1,47 @@
+name: Build browser simulator
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main, beta]
+    paths:
+      - simulator/**
+      - formats/**
+      - core/ui/**
+      - core/src/spool.rs
+      - core/src/app/spool_view.rs
+      - shared/src/type2.rs
+      - scripts/build-simulator-wasm.sh
+      - scripts/test-simulator-wasm.py
+      - .github/workflows/simulator.yml
+
+permissions:
+  contents: read
+
+jobs:
+  demo:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up WebAssembly
+        run: |
+          rustup target add wasm32-unknown-unknown --toolchain stable
+          cargo +stable install wasm-bindgen-cli --version 0.2.126 --locked
+      - name: Build static demo
+        run: ./scripts/build-simulator-wasm.sh
+      - name: Test the Pages subdirectory in Chrome
+        run: |
+          python3 -m venv "$RUNNER_TEMP/smoke"
+          "$RUNNER_TEMP/smoke/bin/pip" install playwright
+          python3 -m http.server 8789 --bind 127.0.0.1 --directory dist &
+          server=$!
+          trap 'kill "$server"' EXIT
+          "$RUNNER_TEMP/smoke/bin/python" scripts/test-simulator-wasm.py http://127.0.0.1:8789/demo/beta/
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: filascan-browser-demo
+          path: dist/demo/beta/
+          if-no-files-found: error

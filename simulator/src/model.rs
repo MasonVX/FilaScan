@@ -110,7 +110,7 @@ pub struct Model {
     pub mode: Mode,
     pub tag: Tag,
     pub fault: Fault,
-    pub update_started: Option<std::time::Instant>,
+    pub update_started: Option<crate::Instant>,
     pub update_failure: bool,
     last_connected: Mode,
     target: Spool,

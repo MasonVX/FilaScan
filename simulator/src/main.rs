@@ -3,11 +3,21 @@ extern crate filascan_formats as formats;
 
 use std::{
     cell::{Cell, RefCell},
-    io::{self, BufRead, Write},
     rc::Rc,
-    time::{Duration, Instant},
+    time::Duration,
 };
 
+#[cfg(not(target_arch = "wasm32"))]
+use std::{
+    io::{self, BufRead, Write},
+    time::Instant,
+};
+#[cfg(target_arch = "wasm32")]
+use web_time::Instant;
+#[cfg(target_arch = "wasm32")]
+mod browser;
+
+#[cfg(not(target_arch = "wasm32"))]
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use serde::{Deserialize, Serialize};
 use slint::{
@@ -109,6 +119,7 @@ enum Language {
 #[derive(Serialize)]
 struct Snapshot {
     language: Language,
+    #[cfg(not(target_arch = "wasm32"))]
     frame: String,
     message: String,
     mode: Mode,
@@ -128,77 +139,103 @@ struct Snapshot {
     update_failure: bool,
 }
 
-fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let display = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-    platform::set_platform(Box::new(SoftwarePlatform(display.clone())))?;
-    let view = AppWindow::new()?;
-    let model = Rc::new(RefCell::new(Model::default()));
-    connect(&view, &model);
-    let state = view.global::<ReaderState>();
-    state.set_german(true);
-    state.set_reader_available(true);
-    state.set_current_version("Simulator".into());
-    scan(&state, &mut model.borrow_mut());
-    display.set_size(PhysicalSize::new(WIDTH, HEIGHT));
-    view.show()?;
+struct Simulator {
+    display: Rc<MinimalSoftwareWindow>,
+    view: AppWindow,
+    model: Rc<RefCell<Model>>,
+    pixels: SharedPixelBuffer<Rgb8Pixel>,
+}
 
-    let mut output = io::stdout().lock();
-    let mut pixels = SharedPixelBuffer::<Rgb8Pixel>::new(WIDTH, HEIGHT);
-    for line in io::stdin().lock().lines() {
-        match serde_json::from_str::<Action>(&line?) {
-            Ok(action) => {
-                apply_action(action, &view, &state, &model);
-                advance_update(&state, &mut model.borrow_mut(), Instant::now());
-                platform::update_timers_and_animations();
-                view.window().request_redraw();
-                display.draw_if_needed(|renderer| {
-                    renderer.render(pixels.make_mut_slice(), WIDTH as usize);
-                });
-                let model = model.borrow();
-                let message = if state.get_tag_dialog() || state.get_spool_picker() {
-                    state.get_tag_prompt()
-                } else {
-                    state.get_status_text()
-                };
-                serde_json::to_writer(
-                    &mut output,
-                    &Snapshot {
-                        language: if state.get_german() {
-                            Language::De
-                        } else {
-                            Language::En
-                        },
-                        frame: encode_frame(&pixels)?,
-                        message: message.to_string(),
-                        mode: model.mode,
-                        plugin_version: model.plugin_version(),
-                        fault: model.fault,
-                        supports_swipe: true,
-                        tag: model.tag,
-                        written: model.written(),
-                        bound: model.bound_spool().is_some(),
-                        scanned_spool_id: model.scanned_spool().map(Spool::id),
-                        bound_spool_id: model.bound_spool().map(Spool::id),
-                        image_loaded: state.get_has_spool() && state.get_has_spool_image(),
-                        update_installing: state.get_update_installing(),
-                        update_progress: state.get_update_progress(),
-                        update_countdown: state.get_update_countdown(),
-                        current_version: state.get_current_version().to_string(),
-                        update_failure: model.update_failure,
-                    },
-                )?;
-            }
-            Err(error) => serde_json::to_writer(
-                &mut output,
-                &serde_json::json!({ "error": error.to_string() }),
-            )?,
+impl Simulator {
+    fn new() -> Result<Self, PlatformError> {
+        let display = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+        platform::set_platform(Box::new(SoftwarePlatform(display.clone())))
+            .map_err(|error| error.to_string())?;
+        let view = AppWindow::new()?;
+        let model = Rc::new(RefCell::new(Model::default()));
+        connect(&view, &model);
+        let state = view.global::<ReaderState>();
+        state.set_german(true);
+        state.set_reader_available(true);
+        state.set_current_version("Simulator".into());
+        scan(&state, &mut model.borrow_mut());
+        display.set_size(PhysicalSize::new(WIDTH, HEIGHT));
+        view.show()?;
+
+        Ok(Self {
+            display,
+            view,
+            model,
+            pixels: SharedPixelBuffer::new(WIDTH, HEIGHT),
+        })
+    }
+
+    fn execute(&mut self, action: Action) -> Result<Snapshot, Box<dyn std::error::Error>> {
+        let state = self.view.global::<ReaderState>();
+        apply_action(action, &self.view, &state, &self.model);
+        advance_update(&state, &mut self.model.borrow_mut(), Instant::now());
+        platform::update_timers_and_animations();
+        self.view.window().request_redraw();
+        self.display.draw_if_needed(|renderer| {
+            renderer.render(self.pixels.make_mut_slice(), WIDTH as usize);
+        });
+
+        let model = self.model.borrow();
+        let message = if state.get_tag_dialog() || state.get_spool_picker() {
+            state.get_tag_prompt()
+        } else {
+            state.get_status_text()
+        };
+        Ok(Snapshot {
+            language: if state.get_german() {
+                Language::De
+            } else {
+                Language::En
+            },
+            #[cfg(not(target_arch = "wasm32"))]
+            frame: encode_frame(&self.pixels)?,
+            message: message.to_string(),
+            mode: model.mode,
+            plugin_version: model.plugin_version(),
+            fault: model.fault,
+            supports_swipe: true,
+            tag: model.tag,
+            written: model.written(),
+            bound: model.bound_spool().is_some(),
+            scanned_spool_id: model.scanned_spool().map(Spool::id),
+            bound_spool_id: model.bound_spool().map(Spool::id),
+            image_loaded: state.get_has_spool() && state.get_has_spool_image(),
+            update_installing: state.get_update_installing(),
+            update_progress: state.get_update_progress(),
+            update_countdown: state.get_update_countdown(),
+            current_version: state.get_current_version().to_string(),
+            update_failure: model.update_failure,
+        })
+    }
+
+    fn dispatch(&mut self, input: &str) -> Result<String, Box<dyn std::error::Error>> {
+        match serde_json::from_str(input) {
+            Ok(action) => Ok(serde_json::to_string(&self.execute(action)?)?),
+            Err(error) => Ok(serde_json::json!({ "error": error.to_string() }).to_string()),
         }
-        writeln!(output)?;
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+fn main() {}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let mut simulator = Simulator::new()?;
+    let mut output = io::stdout().lock();
+    for line in io::stdin().lock().lines() {
+        writeln!(output, "{}", simulator.dispatch(&line?)?)?;
         output.flush()?;
     }
     Ok(())
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 fn encode_frame(pixels: &SharedPixelBuffer<Rgb8Pixel>) -> Result<String, png::EncodingError> {
     let mut png = Vec::new();
     let mut encoder = png::Encoder::new(&mut png, WIDTH, HEIGHT);

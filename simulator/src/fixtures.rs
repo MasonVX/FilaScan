@@ -1,5 +1,7 @@
+#[cfg(not(target_arch = "wasm32"))]
 use std::path::PathBuf;
 
+#[cfg(not(target_arch = "wasm32"))]
 use slint::Image;
 
 use crate::{model::Spool, spool::FilamentSpool};
@@ -19,6 +21,10 @@ pub fn spool_data(spool: Spool) -> FilamentSpool {
     }
 }
 
+#[cfg(target_arch = "wasm32")]
+pub use crate::browser::spool_image;
+
+#[cfg(not(target_arch = "wasm32"))]
 pub fn spool_image(spool: Spool) -> Option<Image> {
     let name = match spool {
         Spool::Bambu => "bambu.jpg",

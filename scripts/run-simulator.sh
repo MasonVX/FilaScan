@@ -2,6 +2,21 @@
 set -euo pipefail
 
 repo_dir="$(cd "$(dirname "$0")/.." && pwd)"
+if [[ "${1:-}" == "--wasm" ]]; then
+  shift
+  port=8789
+  if [[ $# == 2 && $1 == --port && $2 =~ ^[0-9]+$ ]]; then
+    port=$2
+  elif [[ $# != 0 ]]; then
+    echo "Usage: $0 --wasm [--port PORT]" >&2
+    exit 2
+  fi
+  "$repo_dir/scripts/build-simulator-wasm.sh"
+  echo "Demo: http://127.0.0.1:$port/"
+  echo "Developer: http://127.0.0.1:$port/?mode=dev"
+  exec python3 -m http.server "$port" --bind 127.0.0.1 --directory "$repo_dir/dist/demo/beta"
+fi
+
 if command -v brew >/dev/null 2>&1; then
   rustup_bin="$(brew --prefix rustup)/bin"
   export PATH="$rustup_bin:$PATH"

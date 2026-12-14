@@ -510,8 +510,11 @@ Attach the serial monitor without resetting the running device:
 
 ### Desktop simulator
 
-The [desktop simulator](docs/simulator.md) lets you try the touchscreen UI,
-virtual NFC tags and firmware update scenarios without flashing a device.
+The [simulator](docs/simulator.md) runs the device's Slint UI in a browser
+using WebAssembly. Try virtual spools, write a simulated NFC sticker or test
+an update without hardware. After the [one-time setup](docs/simulator.md#im-browser-ausprobieren),
+run `./scripts/run-simulator.sh --wasm` and open the [local demo](http://127.0.0.1:8789/).
+Use `?mode=dev` for additional connection states and error simulation.
 
 ## Codex development skills
 

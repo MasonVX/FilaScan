@@ -4,6 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark">
+  <link rel="icon" href="data:,">
+  <!--WASM_BUILD-->
   <title>FilaScan · UI-Simulator</title>
   <style>
     :root {
@@ -46,6 +48,12 @@
     .meta { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 9px; }
     .pill { border: 1px solid #334450; border-radius: 999px; padding: 3px 8px; color: #b9c8d4; font-size: 11px; }
     .help { margin: 13px 0 0; color: var(--muted); font-size: 12px; }
+    .demo .developer { display: none; }
+    .demo header span { color: #66e1d1; }
+    .demo #screen { cursor: pointer; }
+    .demo button { color: #092021; background: #66e1d1; border-color: transparent; }
+    .demo button:hover { background: #89efe1; }
+    .demo .help { font-size: 14px; color: #c0ced9; }
     .busy #screen { opacity: .78; }
     @media (max-width: 720px) {
       main { padding: 17px 12px 24px; }
@@ -54,6 +62,12 @@
       .controls { display: grid; grid-template-columns: 1fr 1fr; column-gap: 12px; }
       .controls h2, #status, .meta, .help, button { grid-column: 1 / -1; }
       label { margin-top: 9px; }
+    }
+    @media (max-width: 720px) {
+      .demo .controls { grid-template-columns: minmax(0,1fr) minmax(0,1fr); }
+      .demo label[for="tag"], .demo #tag { grid-column: 1 / -1; }
+      .demo label[for="language"] { grid-row: 4; grid-column: 2; }
+      .demo select { min-width: 0; font-size: 16px; }
     }
     @media (max-width: 390px) { .controls { grid-template-columns: 1fr; } }
   </style>
@@ -74,39 +88,39 @@
           <option value="bambu">Bambu Lab · PLA Basic Schwarz</option>
           <option value="prusament">Prusament · PLA Galaxy Black</option>
           <option value="ntag">NTAG-Sticker</option>
-          <option value="locked">Gesperrter Sticker</option>
+          <option class="developer" value="locked">Gesperrter Sticker</option>
         </select>
         <label for="mode">FilaMan-Verbindung</label>
         <select id="mode">
           <option value="online">Plugin 0.3.0 · mit NFC-Schreiben</option>
-          <option value="legacy">Plugin 0.2.1 · ohne NFC-Schreiben</option>
+          <option class="developer" value="legacy">Plugin 0.2.1 · ohne NFC-Schreiben</option>
           <option value="basic">Basismodus · ohne Pluginzugriff</option>
-          <option value="checking">Verbindung wird geprüft</option>
+          <option class="developer" value="checking">Verbindung wird geprüft</option>
           <option value="offline">Offline · SD-Cache</option>
-          <option value="nowifi">Kein WLAN · SD-Cache</option>
-          <option value="denied">Zugriff verweigert</option>
+          <option class="developer" value="nowifi">Kein WLAN · SD-Cache</option>
+          <option class="developer" value="denied">Zugriff verweigert</option>
         </select>
         <label for="language">Displaysprache</label>
         <select id="language">
           <option value="de">Deutsch</option>
           <option value="en">Englisch</option>
         </select>
-        <label for="fault">Nächster Schreibfehler</label>
-        <select id="fault">
+        <label class="developer" for="fault">Nächster Schreibfehler</label>
+        <select class="developer" id="fault">
           <option value="none">Keiner</option>
           <option value="interrupted">Schreiben unterbrochen</option>
           <option value="swap">Tag gewechselt</option>
           <option value="readback">Prüfung fehlgeschlagen</option>
           <option value="binding">FilaMan-Verbindung weg</option>
         </select>
-        <label for="update-failure">OTA-Demo</label>
-        <select id="update-failure">
+        <label class="developer" for="update-failure">OTA-Demo</label>
+        <select class="developer" id="update-failure">
           <option value="false">Update erfolgreich</option>
           <option value="true">Nächstes Update abbrechen</option>
         </select>
         <button id="reset" type="button">Simulation zurücksetzen</button>
         <div id="status" role="status" aria-live="polite">Simulator wird gestartet …</div>
-        <div class="meta" aria-label="Aktueller Simulatorstatus">
+        <div class="meta developer" aria-label="Aktueller Simulatorstatus">
           <span class="pill" id="mode-pill">Verbindung: —</span>
           <span class="pill" id="tag-pill">Tag: —</span>
           <span class="pill" id="write-pill">Noch nichts geschrieben</span>
@@ -115,9 +129,12 @@
       </aside>
     </div>
   </main>
-  <script src="/display.js"></script>
+  <script src="./display.js"></script>
   <script>
-    const screen = document.querySelector('#screen');
+    const wasmBuild = document.querySelector('meta[name="wasm-build"]');
+    const demo = wasmBuild && new URLSearchParams(location.search).get('mode') !== 'dev';
+    if (demo) document.body.classList.add('demo');
+    let screen = document.querySelector('#screen');
     const statusBox = document.querySelector('#status');
     const selects = [...document.querySelectorAll('select:not(#update-failure)')];
     const failureSelect = document.querySelector('#update-failure');
@@ -126,6 +143,24 @@
     const tagNames = { none: 'Kein Tag', bambu: 'Bambu Lab', prusament: 'Prusament', ntag: 'NTAG', locked: 'Gesperrt' };
     let busy = false;
     let updateInstalling = false;
+
+    let localAction;
+    let translate;
+    async function nativeAction(payload) {
+      const response = await fetch('/action', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+        cache: 'no-store'
+      });
+      const state = await response.json();
+      if (!response.ok || state.error) throw new Error(state.error || `HTTP ${response.status}`);
+      if (typeof state.frame !== 'string' || !state.frame.startsWith('iVBOR')) {
+        throw new Error('Simulator-Antwort enthält kein PNG-Displaybild');
+      }
+      screen.src = `data:image/png;base64,${state.frame}`;
+      return state;
+    }
 
     async function action(payload) {
       if (busy) return;
@@ -136,21 +171,28 @@
       resetButton.disabled = true;
       statusBox.classList.remove('error');
       try {
-        const response = await fetch('/action', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload),
-          cache: 'no-store'
-        });
-        const state = await response.json();
-        if (!response.ok || state.error) throw new Error(state.error || `HTTP ${response.status}`);
-        if (typeof state.frame !== 'string' || !state.frame.startsWith('iVBOR')) {
-          throw new Error('Simulator-Antwort enthält kein PNG-Displaybild');
+        if (wasmBuild && !localAction) {
+          const wasm = await import('./wasm.js');
+          if (demo) {
+            translate = wasm.prepareDemo();
+            const language = navigator.language.startsWith('de') ? 'de' : 'en';
+            translate(language);
+            payload = { action: 'language', value: language };
+          }
+          localAction = await wasm.connect(screen);
         }
-        screen.src = `data:image/png;base64,${state.frame}`;
+        let state = localAction ? localAction(payload) : await nativeAction(payload);
+        if (demo && payload.action === 'reset') {
+          state = localAction({ action: 'language', value: document.documentElement.lang });
+        }
         updateInstalling = state.update_installing;
-        statusBox.textContent = updateInstalling ? 'Update-Simulation läuft …' : state.message || 'Bereit.';
+        const english = demo && state.language === 'en';
+        statusBox.textContent = updateInstalling ? (english ? 'Simulating update…' : 'Update-Simulation läuft …') : state.message || (english ? 'Ready.' : 'Bereit.');
         for (const control of selects) control.value = state[control.id];
+        if (demo) {
+          if (document.documentElement.lang !== state.language) translate(state.language);
+          return;
+        }
         failureSelect.value = String(state.update_failure);
         const cached = ['offline', 'nowifi'].includes(state.mode);
         const plugin = state.plugin_version ? ` · ${cached ? 'zuletzt ' : ''}Plugin ${state.plugin_version}` : '';
@@ -160,7 +202,7 @@
           : state.written ? 'NDEF vorhanden · Zuordnung fehlt' : 'Kein vollständiger NDEF-Eintrag';
       } catch (error) {
         updateInstalling = false;
-        statusBox.textContent = `Verbindung zum Simulator fehlgeschlagen: ${error.message}`;
+        statusBox.textContent = `Simulator · ${error.message || error}`;
         statusBox.classList.add('error');
       } finally {
         busy = false;
@@ -177,6 +219,15 @@
     }
     resetButton.addEventListener('click', () => action({ action: 'reset' }));
     failureSelect.addEventListener('change', () => action({ action: 'updatefailure', value: failureSelect.value === 'true' }));
+    if (wasmBuild) {
+      const canvas = document.createElement('canvas');
+      canvas.id = 'screen';
+      canvas.width = 480;
+      canvas.height = 320;
+      canvas.setAttribute('aria-label', 'FilaScan 480 × 320');
+      screen.replaceWith(canvas);
+      screen = canvas;
+    }
     bindDisplay(screen, () => busy || updateInstalling, action);
     action({ action: 'snapshot' });
   </script>

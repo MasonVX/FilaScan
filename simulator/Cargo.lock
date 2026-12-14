@@ -1128,6 +1128,8 @@ dependencies = [
  "serde_json",
  "slint",
  "slint-build",
+ "wasm-bindgen",
+ "web-time",
 ]
 
 [[package]]

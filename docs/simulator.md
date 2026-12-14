@@ -1,28 +1,53 @@
 # FilaScan-Simulator
 
-## Plan
+## Im Browser ausprobieren
 
-1. Die vorhandenen Slint-Dateien mit dem Software-Renderer am Rechner laden.
-   Eine lokale Browserseite zeigt das 480 × 320-Display und leitet Klicks an
-   Slint weiter. Die Bedienelemente neben dem Display simulieren Hardware und
-   Netzwerkzustand.
-2. Einen virtuellen Leser mit wiederverwendbarem NTAG-Speicher anlegen.
-   FilaScan verwendet in Firmware und Simulator denselben NDEF-Codec, dieselbe
-   Sticker-Prüfung und dieselbe Reihenfolge für die Schreibseiten.
-3. Lokale FilaMan-Spulen und ihre UID-Zuordnung simulieren. Online, Plugin
-   ohne NFC und offline auswählbar machen. Eine Unterbrechung, einen UID-Wechsel
-   und fehlerhaftes Rücklesen reproduzierbar auslösen.
-4. Den kompletten Ablauf vom Öffnen des Slint-Schreibdialogs bis zum erneuten
-   Lesen des zugeordneten Stickers prüfen. Auch überprüfen, dass eine
-   fehlgeschlagene Rücklesekontrolle keine Zuordnung erzeugt.
+Die WebAssembly-Version rendert die Slint-Oberfläche des Geräts in einem
+480 × 320 Pixel großen Canvas. NFC, FilaMan und Updates sind simuliert.
+Jeder Tab hat einen eigenen Bestand und Sticker. Neuladen setzt beides zurück.
+
+Einmalig mit Rustup und einer aktuellen stabilen Rust-Toolchain installieren:
+
+```sh
+rustup target add wasm32-unknown-unknown --toolchain stable
+cargo +stable install wasm-bindgen-cli --version 0.2.126 --locked
+```
+
+Danach genügt ein Befehl im Projektverzeichnis:
+
+```sh
+./scripts/run-simulator.sh --wasm
+```
+
+- [Demo](http://127.0.0.1:8789/) mit Bambu, Prusament, Sticker, FilaMan-Modus und Sprache.
+- [Entwicklermodus](http://127.0.0.1:8789/?mode=dev) mit weiteren Verbindungszuständen, Schreibfehlern und OTA-Abbruch.
+
+Python 3 liefert nur statische Dateien aus. Nach Änderungen den Befehl erneut
+ausführen und die Seite neu laden. Mit `--wasm --port 8800` lässt sich der
+Port ändern. Die optionalen Produktbilder werden beim ersten Build wie beim
+nativen Simulator zwischengespeichert.
+
+### Test und Bereitstellung
+
+Mit laufendem Server, Chrome und uv:
+
+```sh
+uv run --with playwright python scripts/test-simulator-wasm.py http://127.0.0.1:8789/
+```
+
+`./scripts/build-simulator-wasm.sh` erzeugt die statischen Dateien unter
+`dist/demo/beta/`. Der Workflow **Build browser simulator** prüft beide Modi
+unter diesem Unterpfad und erstellt ein Artefakt. Für GitHub Pages gehört
+dessen Inhalt nach `public/demo/beta/` im bestehenden Website-Build.
+Der Workflow veröffentlicht selbst nichts und ändert keine OTA-Dateien.
 
 Der Simulator verwendet Beispieldaten im Arbeitsspeicher. Reichweite, RF-Timing
 und echte PN5180-/PN532-Kommunikation werden auf dem Gerät geprüft. Die
 Webkonfiguration und die FilaMan-API des Geräts sind unabhängig vom Simulator.
 
-## Starten
+## Nativen Simulator starten
 
-Voraussetzungen sind ein stabiles Rust-Toolchain ab 1.90 und Python 3.
+Voraussetzungen sind eine stabile Rust-Toolchain ab 1.90 und Python 3.
 
 ```sh
 ./scripts/run-simulator.sh
