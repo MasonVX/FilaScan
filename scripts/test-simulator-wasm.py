@@ -24,6 +24,15 @@ def smoke(context, url, dev):
         assert not page.locator("#status.error").count(), page.inner_text("#status")
         return canvas.evaluate("c => c.toDataURL()")
 
+    if not dev:
+        expect(page.locator("html")).to_have_attribute("lang", "en")
+        expect(page.locator("#language")).to_have_value("en")
+        expect(page.locator("#status")).to_have_text("Place a spool or NFC tag on the reader")
+        english = frame()
+        page.select_option("#language", "de")
+        expect(page.locator("html")).to_have_attribute("lang", "de")
+        assert frame() != english, "Language change did not update the display"
+
     initial = frame()
     images = {initial}
     for tag in ("bambu", "prusament", "ntag"):
