@@ -175,7 +175,7 @@
           const wasm = await import('./wasm.js');
           if (demo) {
             translate = wasm.prepareDemo();
-            const language = navigator.language.startsWith('de') ? 'de' : 'en';
+            const language = 'en';
             translate(language);
             payload = { action: 'language', value: language };
           }
