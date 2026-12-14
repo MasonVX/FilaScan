@@ -4,12 +4,26 @@ FilaScan turns a WT32-SC01 Plus with a PN532 or PN5180 into a standalone
 filament spool reader. Hold a spool against the reader to see its material,
 color, product image and spool parameters, and optionally manage it in FilaMan.
 
-- Read Bambu Lab spool tags and OpenPrintTag tags (OpenPrintTag requires PN5180).
-- Read FilaMan tags and write NTAG213/215/216 stickers for existing FilaMan spools.
-- Display product details, a large color preview and catalog images.
-- Import spools into FilaMan, choose or change their location, and archive them.
-- Queue location choices offline on SD and synchronize when connected again.
-- English and German interfaces, browser configuration and OTA firmware updates.
+The display and web interface support English and German. This README describes
+the **0.3.0 beta**. See [Installation](#installation) to switch from stable firmware.
+
+## Which features need FilaScan Import?
+
+| Task | Standalone | FilaMan without plugin | FilaMan with [FilaScan Import](https://github.com/MasonVX/filascan-import) |
+| --- | --- | --- | --- |
+| Read Bambu Lab or OpenPrintTag factory tags and view spool details | Yes | Yes | Yes |
+| Find an existing spool by its factory tag or assigned FilaMan sticker | No | Yes | Yes |
+| Move a spool using the touchscreen or an assigned location tag | No | Yes, with move permission | Yes |
+| Queue moves offline using the cached inventory on microSD | No | Yes | Yes |
+| Import a new Bambu Lab or OpenPrintTag spool | No | No | Yes |
+| Archive a spool | No | No | Yes, online |
+| Write and assign a blank NTAG213, NTAG215 or NTAG216 sticker | No | No | Yes, online with plugin 0.3.0+ |
+
+Both readers support Bambu Lab tags and the listed NFC stickers. OpenPrintTag
+requires the **PN5180**. Factory tags are read-only.
+
+Swipe up from the bottom edge to open **Device status** and see which features
+are available with your current connection, permissions and plugin version.
 
 ## Installation
 
@@ -18,9 +32,17 @@ Connect a **WT32-SC01 Plus with 16 MB flash** by USB and open the
 computer. It guides you through installation, with an option to retain existing
 FilaScan settings. No local build tools are required.
 
-For FilaMan integration, install the
-[FilaScan Import plugin](https://github.com/MasonVX/filascan-import), then
-register and authorize your scanner as described in the plugin README.
+The installer uses the latest stable release. **0.2.11** still requires the
+plugin for FilaMan integration. To try the beta, swipe up from the bottom
+edge, select **Beta** on the firmware update screen and confirm installation
+of the offered update. Switching back to **Stable** only changes
+which updates you receive. It does not downgrade the firmware.
+
+For [FilaMan integration](#filaman-integration), insert a FAT-formatted microSD
+card. Enter the registration code from FilaMan in the scanner's web interface
+and enable the integration. For plugin features, also install
+[FilaScan Import](https://github.com/MasonVX/filascan-import) in FilaMan and
+authorize the scanner in the plugin settings.
 
 ## Portable enclosure
 
@@ -169,13 +191,11 @@ actions. Original-tag imports omit the physical chip UID.
 
 #### Basic mode
 
-Register FilaScan as a device in FilaMan and enable the integration. Without
-FilaScan Import, the device resolves existing Bambu and OpenPrintTag spools and
-checks assigned FilaMan stickers against the registered chip UID. The location
-button and the location-tag workflow move existing spools through the native
-FilaMan device API. FilaScan Import adds automatic creation of new spools,
-archiving, and NFC sticker writing with conflict checks. The configuration page
-shows **Basic mode** or **FilaScan Import** after checking the connection.
+In basic mode, FilaScan matches factory tags by external ID. For an assigned
+FilaMan sticker, both the spool ID and the chip UID must match the inventory.
+Moving a spool through the native FilaMan API requires the device permission
+`spool_events:create_move_location`. The configuration page shows **Basic mode**
+or **FilaScan Import** after checking the connection.
 
 #### Writing an NFC sticker
 
@@ -186,8 +206,14 @@ tag. FilaScan writes and verifies the spool reference, then sends the sticker UI
 to the FilaScan Import plugin for that existing spool. This requires FilaScan
 Import 0.3.0 or newer, an authorized device and an online connection for the
 first assignment. A UID owned by another entry or a full pair of RFID slots
-is reported as a conflict. If the tag was verified but the connection failed,
-FilaScan keeps the assignment pending and retries it separately.
+is reported as a conflict.
+
+If writing stops partway through, keep the dialog open and present the same
+sticker again. If assignment fails after verification, the display tells you
+whether FilaScan saved it for automatic retry or you need to scan the sticker
+again.
+
+#### Moving, importing and archiving spools
 
 To move an identified spool, scan a FilaMan location tag already assigned to
 a regular storage location. After the move request, scan the spool again to
@@ -210,6 +236,8 @@ one authenticated request to the FilaScan integration plugin at
 `type=openprinttag`. The plugin owns the
 transactional, idempotent creation or resolution of the manufacturer, colors,
 filament and spool.
+
+#### Device registration
 
 Create a device in FilaMan, then enter its six-character one-time registration
 code on FilaScan's protected
@@ -479,6 +507,11 @@ Attach the serial monitor without resetting the running device:
 ```sh
 ./scripts/monitor-device.sh [/dev/cu.usbmodem...]
 ```
+
+### Desktop simulator
+
+The [desktop simulator](docs/simulator.md) lets you try the touchscreen UI,
+virtual NFC tags and firmware update scenarios without flashing a device.
 
 ## Codex development skills
 

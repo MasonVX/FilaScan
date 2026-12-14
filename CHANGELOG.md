@@ -14,27 +14,29 @@
 
 ## 0.3.0-beta.2 - 2026-12-12
 
-- Choose Stable or Beta directly in the firmware update menu.
+- Choose Stable or Beta directly in the firmware update menu, also available in 0.2.11.
 - Swipe up for device status, available FilaMan features and plugin guidance.
 - Review larger spool photos, full-screen colors, technical details and
   revised location, archive and NFC dialogs.
-
-- Show the NFC write button on the start screen while web configuration is
-  available on the connected Wi-Fi network.
+- Keep the NFC write action visible while web configuration is active.
+- Add a desktop simulator for comparing screens and testing scans and NFC writes.
 
 ## 0.3.0-beta.1 - 2026-12-11
 
-- Add a native FilaMan mode for finding and moving existing spools without the import plugin.
+- Find existing spools without a plugin and move them with FilaMan move
+  permission. Select a location on screen or scan its assigned location tag.
+- Read assigned FilaMan stickers. Factory tags and stickers now refer to the
+  same FilaMan spool ID. Existing Bambu and OpenPrintTag external IDs stay valid.
+- Write, verify and assign blank NTAG213/215/216 stickers to existing spools
+  with FilaScan Import 0.3.0 or later. Resume interrupted writes on the same
+  sticker and see whether a failed assignment was saved for retry.
+- Tie offline operations to the original FilaMan registration and retain the
+  previous queue file when saving changes to the SD card.
 
-- Resolve FilaMan inventory actions by spool ID while keeping existing Bambu and
-  OpenPrintTag external IDs.
-- Write, verify and assign NTAG213/215/216 NFC stickers to existing FilaMan spools.
-- Move a scanned spool by scanning its destination location tag.
-- Require the FilaMan move permission for native location changes.
-- Keep offline operations tied to their FilaMan registration and retain the
-  previous SD queue file while saving a new one.
-- Resume interrupted writes to the confirmed sticker in the open write dialog
-  and distinguish saved assignments from those that need a manual retry.
+## 0.2.11 - 2026-12-12
+
+- Switch between Stable and Beta on the firmware update screen. Changing
+  the channel saves the selection and checks for updates without installing.
 
 ## 0.2.10 - 2026-12-11
 
