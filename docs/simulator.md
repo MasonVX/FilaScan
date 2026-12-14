@@ -2,6 +2,8 @@
 
 ## Im Browser ausprobieren
 
+[Öffentliche Beta-Demo starten](https://masonvx.github.io/FilaScan/demo/beta/)
+
 Die WebAssembly-Version rendert die Slint-Oberfläche des Geräts in einem
 480 × 320 Pixel großen Canvas. NFC, FilaMan und Updates sind simuliert.
 Jeder Tab hat einen eigenen Bestand und Sticker. Neuladen setzt beides zurück.
@@ -37,9 +39,11 @@ uv run --with playwright python scripts/test-simulator-wasm.py http://127.0.0.1:
 
 `./scripts/build-simulator-wasm.sh` erzeugt die statischen Dateien unter
 `dist/demo/beta/`. Der Workflow **Build browser simulator** prüft beide Modi
-unter diesem Unterpfad und erstellt ein Artefakt. Für GitHub Pages gehört
-dessen Inhalt nach `public/demo/beta/` im bestehenden Website-Build.
-Der Workflow veröffentlicht selbst nichts und ändert keine OTA-Dateien.
+unter diesem Unterpfad und erstellt ein Artefakt. Für eine Veröffentlichung wird
+der geprüfte Inhalt von `dist/demo/beta/` im Root des Branches `demo-beta`
+abgelegt. Der Website-Workflow auf `main` übernimmt diesen Stand bei jedem
+Deployment nach `public/demo/beta/`. Nach einer reinen Demo-Aktualisierung
+den Workflow **Publish web installer** auf `main` manuell starten.
 
 Der Simulator verwendet Beispieldaten im Arbeitsspeicher. Reichweite, RF-Timing
 und echte PN5180-/PN532-Kommunikation werden auf dem Gerät geprüft. Die
