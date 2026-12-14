@@ -4,6 +4,10 @@ FilaScan turns a WT32-SC01 Plus with a PN532 or PN5180 into a standalone
 filament spool reader. Hold a spool against the reader to see its material,
 color, product image and spool parameters, and optionally manage it in FilaMan.
 
+[Try the interactive beta demo](https://masonvx.github.io/FilaScan/demo/beta/) without hardware.
+The demo runs the beta firmware’s native Slint UI code in your browser via
+WebAssembly. NFC, FilaMan and firmware updates are simulated.
+
 - Read Bambu Lab spool tags and OpenPrintTag tags (OpenPrintTag requires PN5180).
 - Display product details, a large color preview and catalog images.
 - Import spools into FilaMan, choose or change their location, and archive them.
