@@ -43,7 +43,9 @@ export component SpoolWizardView inherits Rectangle {
         }
         if ReaderState.wizard-step != 4 && ReaderState.wizard-notice == "": Flickable {
             height: ReaderState.wizard-step == 5 ? 138px : 186px;
-            viewport-height: choices.preferred-height;
+            private property <int> step: ReaderState.wizard-step;
+            changed step => { self.viewport-y = 0px; }
+            viewport-height: max(self.height, choices.preferred-height);
             choices := VerticalLayout {
                 width: parent.width;
                 spacing: 5px;

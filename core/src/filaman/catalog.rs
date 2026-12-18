@@ -31,6 +31,7 @@ impl FilaManService {
         &self,
         scope: &FilaManScope,
         resource: &str,
+        filter: &str,
         session: &Weak<()>,
         mut project: impl FnMut(&Value) -> Option<T>,
     ) -> Result<Vec<T>, String> {
@@ -44,8 +45,7 @@ impl FilaManService {
                 return Err("FilaMan spool creation unavailable".into());
             }
             let size = settings.spool_page_size;
-            let sort = if resource == "filaments" { "&sort_by=id" } else { "" };
-            let path = format!("/{resource}?page={page}&page_size={size}{sort}");
+            let path = format!("/{resource}?page={page}&page_size={size}{filter}");
             let response = with_timeout(
                 HEARTBEAT_TIMEOUT,
                 self.api_request_with_settings(&settings, Method::Get, &path, None, ApiAuthentication::DeviceToken),
@@ -72,23 +72,78 @@ impl FilaManService {
         Err(format!("FilaMan {resource} list exceeds catalog limit"))
     }
 
-    pub async fn load_catalog(&self, scope: &FilaManScope, session: &Weak<()>) -> Result<Catalog, String> {
-        if !self.can_create_spool() {
-            return Err("FilaMan spool creation unavailable".into());
+    pub async fn catalog_makers(
+        &self,
+        scope: &FilaManScope,
+        session: &Weak<()>,
+    ) -> Result<Vec<(u64, String, Vec<String>)>, String> {
+        if let Some((owner, time, makers)) = self.catalog_cache.borrow().as_ref() {
+            if owner == scope && time.elapsed().as_secs() < 120 {
+                return Ok(makers.clone());
+            }
         }
-        let makers = self
-            .catalog_pages(scope, "manufacturers", session, |v| {
-                Some((
-                    v.get("id")?.as_u64().filter(|id| *id > 0)?,
-                    label(v, "/name")?.to_string(),
-                ))
+        let settings = self.settings_for_scope(scope)?;
+        let result = with_timeout(
+            HEARTBEAT_TIMEOUT,
+            self.api_request_with_settings(
+                &settings,
+                Method::Get,
+                "/devices/filascan/catalog",
+                None,
+                ApiAuthentication::DeviceToken,
+            ),
+        )
+        .await
+        .map_err(|_| "FilaMan catalog request timed out".to_string())?;
+        self.settings_for_scope(scope)?;
+        match result {
+            Ok(data) => {
+                let makers = parse::makers(&data).ok_or("Invalid FilaMan manufacturer filters")?;
+                *self.catalog_cache.borrow_mut() = Some((scope.clone(), super::Instant::now(), makers.clone()));
+                Ok(makers)
+            }
+            Err(error) if error.contains("HTTP 404") || error.contains("HTTP 422") => {
+                self.catalog_pages(scope, "manufacturers", "", session, |v| {
+                    Some((
+                        v.get("id")?.as_u64().filter(|id| *id > 0)?,
+                        label(v, "/name")?.to_string(),
+                        Vec::new(),
+                    ))
+                })
+                .await
+            }
+            Err(error) => Err(error),
+        }
+    }
+
+    pub async fn load_catalog(
+        &self,
+        scope: &FilaManScope,
+        session: &Weak<()>,
+        maker: (u64, String),
+        material: &str,
+    ) -> Result<Catalog, String> {
+        let mut filter = format!("&sort_by=id&manufacturer_id={}", maker.0);
+        if !material.is_empty() {
+            filter.push_str("&type=");
+            for b in material.bytes() {
+                if b.is_ascii_alphanumeric() {
+                    filter.push(b as char);
+                } else {
+                    filter.push_str(&format!("%{b:02X}"));
+                }
+            }
+        }
+        let filaments = self
+            .catalog_pages(scope, "filaments", &filter, session, |v| {
+                if v.get("manufacturer_id")?.as_u64()? != maker.0 {
+                    return None;
+                }
+                filament(v, core::slice::from_ref(&maker))
             })
             .await?;
-        let filaments = self
-            .catalog_pages(scope, "filaments", session, |v| filament(v, &makers))
-            .await?;
         let locations = self
-            .catalog_pages(scope, "locations", session, |v| {
+            .catalog_pages(scope, "locations", "", session, |v| {
                 if is_ineligible_location(v) {
                     return None;
                 }

@@ -487,6 +487,18 @@ fn displays_spool_details_and_completes_an_interrupted_nfc_write() {
     state.invoke_start_spool_wizard();
     assert_eq!(state.get_wizard_step(), 1);
     tap(100., 80.);
+    // A long material list must not leave the short maker list scrolled off screen.
+    let rows = (1..=16).map(|id| WizardChoice {
+        id, name: format!("Material {id}").into(), ..Default::default()
+    }).collect::<Vec<_>>();
+    state.set_wizard_choices(ModelRc::new(VecModel::from(rows)));
+    let before = pixels();
+    drag_table(224., 80.);
+    assert!(before.as_bytes() != pixels().as_bytes(), "material list did not scroll");
+    tap(100., 285.);
+    assert_eq!(state.get_wizard_step(), 1);
+    pixels();
+    tap(100., 80.);
     assert_eq!(state.get_wizard_step(), 2);
     tap(100., 80.);
     assert_eq!(state.get_wizard_step(), 3);

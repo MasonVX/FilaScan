@@ -186,6 +186,7 @@ pub struct SpoolChoicePage {
 
 pub struct FilaManService {
     web_busy: Cell<bool>,
+    catalog_cache: RefCell<Option<(FilaManScope, Instant, Vec<(u64, String, Vec<String>)>)>>,
     web_request: RefCell<Option<web_write::WebRequest>>,
     framework: Rc<RefCell<Framework>>,
     diagnostics: Rc<RefCell<LogBuffer>>,
@@ -207,6 +208,7 @@ impl FilaManService {
     pub fn new(framework: Rc<RefCell<Framework>>, diagnostics: Rc<RefCell<LogBuffer>>, sdcard_available: bool) -> Rc<Self> {
         Rc::new(Self {
             web_busy: Cell::new(false),
+            catalog_cache: RefCell::new(None),
             web_request: RefCell::new(None),
             framework,
             diagnostics,

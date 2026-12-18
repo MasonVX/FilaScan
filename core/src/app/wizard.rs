@@ -6,7 +6,9 @@ pub(super) struct Wizard {
     scope: FilaManScope,
     token: Rc<()>,
     catalog: Option<FilamentCatalog>,
-    maker: String,
+    makers: Vec<(u64, String, Vec<String>)>,
+    selected: usize,
+    loaded_maker: Option<u64>,
     material: String,
     filament: Option<u64>,
     location: Option<u64>,
@@ -26,14 +28,16 @@ fn choice(index: usize, name: &str, rgb: [u8; 3]) -> WizardChoice {
 
 impl Wizard {
     fn names(&self, step: i32) -> Vec<String> {
+        if step == 1 {
+            return self.makers.iter().map(|(_, name, _)| name.clone()).collect();
+        }
+        if !self.makers[self.selected].2.is_empty() {
+            return self.makers[self.selected].2.clone();
+        }
         let mut names = Vec::new();
         if let Some(catalog) = &self.catalog {
             for f in &catalog.filaments {
-                let name = match step {
-                    1 => &f.maker,
-                    2 if f.maker == self.maker => &f.material,
-                    _ => continue,
-                };
+                let name = &f.material;
                 if !names.contains(name) {
                     names.push(name.clone());
                 }
@@ -48,7 +52,7 @@ impl Wizard {
             .catalog
             .iter()
             .flat_map(|c| c.filaments.iter())
-            .filter(|f| f.maker == self.maker && f.material == self.material)
+            .filter(|f| f.material == self.material)
             .collect();
         items.sort_by(|a, b| a.name.cmp(&b.name).then(a.id.cmp(&b.id)));
         items
@@ -109,7 +113,9 @@ pub(super) fn connect(controller: &Rc<RefCell<ReaderController>>) {
             scope: scope.clone(),
             token: token.clone(),
             catalog: None,
-            maker: String::new(),
+            makers: Vec::new(),
+            selected: 0,
+            loaded_maker: None,
             material: String::new(),
             filament: None,
             location: None,
@@ -124,7 +130,7 @@ pub(super) fn connect(controller: &Rc<RefCell<ReaderController>>) {
         state.set_wizard_has_image(false);
         state.set_wizard_notice(
             controller
-                .t("Loading FilaMan catalog…", "FilaMan-Katalog wird geladen…")
+                .t("Loading manufacturers…", "Hersteller werden geladen…")
                 .into(),
         );
         set_choices(&state, vec![]);
@@ -134,7 +140,7 @@ pub(super) fn connect(controller: &Rc<RefCell<ReaderController>>) {
         let spawner = controller.framework.borrow().spawner;
         let session = Rc::downgrade(&token);
         let result = spawner.spawn_heap(async move {
-            let result = service.load_catalog(&scope, &session).await;
+            let result = service.catalog_makers(&scope, &session).await;
             let Some(token) = session.upgrade() else { return };
             let Some(controller) = weak.upgrade() else { return };
             let mut controller = controller.borrow_mut();
@@ -152,7 +158,7 @@ pub(super) fn connect(controller: &Rc<RefCell<ReaderController>>) {
             };
             state.set_wizard_notice("".into());
             match result {
-                Ok(catalog) if catalog.filaments.is_empty() || catalog.locations.is_empty() => {
+                Ok(makers) if makers.is_empty() => {
                     state.set_wizard_notice(
                         controller
                             .t(
@@ -162,11 +168,8 @@ pub(super) fn connect(controller: &Rc<RefCell<ReaderController>>) {
                             .into(),
                     );
                 }
-                Ok(catalog) => {
-                    let (id, name, _) = &catalog.locations[0];
-                    wizard.location = Some(*id);
-                    state.set_wizard_location(name.as_str().into());
-                    wizard.catalog = Some(catalog);
+                Ok(makers) => {
+                    wizard.makers = makers;
                     wizard.show(&state, 1);
                 }
                 Err(error) => {
@@ -201,13 +204,23 @@ pub(super) fn connect(controller: &Rc<RefCell<ReaderController>>) {
                     return;
                 };
                 if step == 1 {
-                    w.maker = name.clone();
+                    w.selected = (id - 1) as usize;
+                    let maker = &w.makers[w.selected];
                     state.set_wizard_manufacturer(name.into());
-                    w.show(&state, 2);
+                    if !maker.2.is_empty() || w.loaded_maker == Some(maker.0) {
+                        w.show(&state, 2);
+                    } else {
+                        controller.load_maker(String::new());
+                    }
                 } else {
                     w.material = name.clone();
                     state.set_wizard_material(name.into());
-                    w.show(&state, 3);
+                    if w.loaded_maker == Some(w.makers[w.selected].0) && !w.matching().is_empty() {
+                        w.show(&state, 3);
+                    } else {
+                        let material = w.material.clone();
+                        controller.load_maker(material);
+                    }
                 }
             }
             3 if id > 0 => {
@@ -274,10 +287,16 @@ pub(super) fn connect(controller: &Rc<RefCell<ReaderController>>) {
             controller.back_from_creation();
             return;
         }
-        let Some(w) = controller.wizard.as_ref() else { return };
+        let Some(w) = controller.wizard.as_mut() else { return };
         match state.get_wizard_step() {
-            2 => w.show(&state, 1),
-            3 => w.show(&state, 2),
+            2 => {
+                w.token = Rc::new(());
+                w.show(&state, 1);
+            }
+            3 => {
+                w.token = Rc::new(());
+                w.show(&state, 2);
+            }
             4 => w.show(&state, 3),
             5 => w.show(&state, 4),
             6 => w.show(&state, 5),
@@ -315,6 +334,80 @@ pub(super) fn connect(controller: &Rc<RefCell<ReaderController>>) {
 }
 
 impl ReaderController {
+    fn load_maker(&mut self, material: String) {
+        let window = self.ui.unwrap();
+        let state = window.global::<ReaderState>();
+        state.set_wizard_notice(self.t("Loading materials…", "Materialien werden geladen…").into());
+        let step = if material.is_empty() { 2 } else { 3 };
+        if step == 3 {
+            state.set_wizard_notice(self.t("Loading filaments…", "Filamente werden geladen…").into());
+        }
+        state.set_wizard_step(step);
+        let Some(w) = self.wizard.as_mut() else { return };
+        let session = Rc::downgrade(&w.token);
+        let scope = w.scope.clone();
+        let weak = self.self_ref.clone();
+        let service = self.filaman.clone();
+        let spawner = self.framework.borrow().spawner;
+        let id = w.makers[w.selected].0;
+        let maker = (id, w.makers[w.selected].1.clone());
+        if spawner
+            .spawn_heap(async move {
+                let result = service.load_catalog(&scope, &session, maker, &material).await;
+                let (Some(controller), Some(token)) = (weak.upgrade(), session.upgrade()) else {
+                    return;
+                };
+                let mut controller = controller.borrow_mut();
+                let window = controller.ui.unwrap();
+                let state = window.global::<ReaderState>();
+                let Some(w) = controller.wizard.as_mut().filter(|w| Rc::ptr_eq(&w.token, &token)) else {
+                    return;
+                };
+                match result {
+                    Ok(catalog) if catalog.filaments.is_empty() || catalog.locations.is_empty() => {
+                        state.set_wizard_notice(
+                            controller
+                                .t(
+                                    "No filaments or storage locations available.",
+                                    "Keine Filamente oder Lagerorte verfügbar.",
+                                )
+                                .into(),
+                        );
+                    }
+                    Ok(catalog) => {
+                        let location = catalog
+                            .locations
+                            .iter()
+                            .find(|(id, _, _)| Some(*id) == w.location)
+                            .unwrap_or(&catalog.locations[0]);
+                        w.location = Some(location.0);
+                        state.set_wizard_location(location.1.as_str().into());
+                        w.loaded_maker = Some(id);
+                        w.catalog = Some(catalog);
+                        w.show(&state, step);
+                    }
+                    Err(error) => {
+                        controller.log_warn(&format!("FilaMan materials failed: {error}"));
+                        state.set_wizard_notice(
+                            controller
+                                .t(
+                                    "Could not load materials. Go back and try again.",
+                                    "Materialien nicht geladen. Zurückgehen und erneut versuchen.",
+                                )
+                                .into(),
+                        );
+                    }
+                }
+            })
+            .is_err()
+        {
+            state.set_wizard_notice(
+                self.t("Could not start request.", "Abfrage konnte nicht gestartet werden.")
+                    .into(),
+            );
+        }
+    }
+
     pub(super) fn wizard_back_from_tag(&mut self) {
         let window = self.ui.unwrap();
         let state = window.global::<ReaderState>();
