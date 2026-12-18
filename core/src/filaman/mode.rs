@@ -11,6 +11,8 @@ pub(super) struct PluginFeatures {
     pub web_write: bool,
     #[serde(default)]
     pub create_spool: bool,
+    #[serde(default)]
+    pub sticker_reuse: bool,
 }
 
 impl PluginFeatures {
@@ -26,6 +28,7 @@ impl PluginFeatures {
             tag_binding: advertised("native_rfid_tag_binding"),
             web_write: advertised("web_write"),
             create_spool: advertised("create_spool"),
+            sticker_reuse: advertised("sticker_reuse"),
         }
     }
 
@@ -72,6 +75,7 @@ mod tests {
         let old: PluginFeatures = serde_json::from_value(json!({
             "import": true, "move_location": true, "archive": true, "tag_binding": true
         })).unwrap();
+        assert!(!old.sticker_reuse);
         assert!(old.tag_binding && !old.web_write && !old.create_spool);
         status["status"] = json!("disabled");
         assert_eq!(PluginFeatures::from_status(&status), PluginFeatures::default());

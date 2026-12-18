@@ -284,7 +284,7 @@ export component SpoolView inherits Rectangle {
         Rectangle {
             x: parent.width - self.width - 12px;
             y: parent.height - self.height - 84px;
-            width: 210px;
+            width: ReaderState.can-reuse-sticker ? 254px : 210px;
             height: actions.preferred-height;
             background: Theme.canvas;
             border-width: 1px;
@@ -300,6 +300,14 @@ export component SpoolView inherits Rectangle {
                 if ReaderState.color-code != "": ActionButton {
                     label: root.de ? "Farbe anzeigen" : "Show color";
                     clicked => { root.page = SpoolPage.color-preview; }
+                }
+                if ReaderState.can-reuse-sticker && ReaderState.can-choose-tag-spool: ActionButton {
+                    label: root.de ? "Sticker wiederverwenden" : "Reuse sticker";
+                    enabled: !ReaderState.filaman-busy;
+                    clicked => {
+                        root.page = SpoolPage.overview;
+                        ReaderState.reuse-sticker();
+                    }
                 }
                 if root.show-write: ActionButton {
                     label: root.de ? "Sticker hinzufügen" : "Add sticker";

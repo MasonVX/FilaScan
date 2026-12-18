@@ -307,6 +307,10 @@ impl FilaManService {
         self.integration_enabled() && self.plugin_features.get().is_some_and(|plugin| plugin.archive)
     }
 
+    pub fn can_reuse_sticker(&self) -> bool {
+        self.can_write_tags() && !self.is_offline() && self.plugin_features.get().is_some_and(|p| p.sticker_reuse)
+    }
+
     pub fn can_write_tags(&self) -> bool {
         self.integration_enabled() && self.plugin_features.get().is_some_and(|plugin| plugin.tag_binding)
     }
@@ -1170,15 +1174,15 @@ impl FilaManService {
         self.offline.pending_spool_location(scope, spool_id)
     }
 
-    pub async fn check_tag_binding(&self, scope: &FilaManScope, spool_id: u64, uid: [u8; 7]) -> Result<(), String> {
+    pub async fn check_tag_binding(&self, scope: &FilaManScope, spool_id: u64, uid: [u8; 7], previous_spool_id: Option<u64>) -> Result<(), String> {
         if self.is_offline() {
             return Err("Connect to FilaMan before writing an NFC tag".into());
         }
-        self.request_tag_binding(&PendingBinding { scope: scope.clone(), spool_id, uid }, false).await
+        self.request_tag_binding(&PendingBinding { scope: scope.clone(), spool_id, uid, previous_spool_id }, false).await
     }
 
-    pub async fn bind_written_tag(&self, scope: &FilaManScope, spool_id: u64, uid: [u8; 7]) -> TagBindingOutcome {
-        let binding = PendingBinding { scope: scope.clone(), spool_id, uid };
+    pub async fn bind_written_tag(&self, scope: &FilaManScope, spool_id: u64, uid: [u8; 7], previous_spool_id: Option<u64>) -> TagBindingOutcome {
+        let binding = PendingBinding { scope: scope.clone(), spool_id, uid, previous_spool_id };
         let deadline = Instant::now() + HEARTBEAT_TIMEOUT;
         while self.busy.replace(true) {
             if Instant::now() >= deadline {
@@ -1242,11 +1246,18 @@ impl FilaManService {
         let settings = self.settings_for_scope(&binding.scope)?;
         let uid = hex::encode_upper(binding.uid);
         let path = if bind { "/devices/filascan/rfid-tags/bind" } else { "/devices/filascan/rfid-tags/check" };
-        let body = json!({ "spool_id": binding.spool_id, "chip_uid": uid });
+        let mut body = json!({ "spool_id": binding.spool_id, "chip_uid": uid });
+        if let Some(source) = binding.previous_spool_id {
+            if !self.can_reuse_sticker() { return Err("Sticker reuse is unavailable".into()); }
+            body["previous_spool_id"] = json!(source);
+        }
         let response = with_timeout(HEARTBEAT_TIMEOUT, self.api_post_with_settings(&settings, path, &body))
             .await.map_err(|_| "HTTP request failed: FilaMan NFC assignment timed out")??;
         let expected = if bind { "bound" } else { "ready" };
         let status = response.get("status").and_then(Value::as_str);
+        if !bind && binding.previous_spool_id.is_some() && status == Some("already_bound") {
+            return Err("Sticker is no longer assigned to the confirmed source".into());
+        }
         if status != Some(expected) && status != Some("already_bound")
             || response.get("spool_id").and_then(Value::as_u64) != Some(binding.spool_id)
             || response.get("chip_uid").and_then(Value::as_str).and_then(parse_type2_uid) != Some(binding.uid)

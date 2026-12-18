@@ -103,6 +103,9 @@ export global ReaderState {
     callback wizard-weight-change(int);
     callback wizard-create();
 
+    in-out property <bool> can-reuse-sticker: false;
+    in-out property <bool> reusing-sticker: false;
+    callback reuse-sticker();
     in-out property <bool> can-write-spool: false;
     in-out property <bool> creation-submitted: false;
     in-out property <bool> creating-spool: false;
@@ -117,7 +120,7 @@ export global ReaderState {
     in-out property <bool> spool-choice-previous: false;
     in-out property <bool> spool-choice-next: false;
     callback begin-tag-write();
-    callback confirm-tag-write();
+    callback confirm-tag-write(bool);
     callback cancel-tag-write();
     callback choose-tag-spool();
     callback spool-choice-step(int);

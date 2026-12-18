@@ -92,7 +92,7 @@ pub struct ReaderController {
     armed_for_location: bool,
     nfc_session: Option<nfc::WriteSession>,
     wizard: Option<wizard::Wizard>,
-    blank_sticker: Option<([u8; 7], Vec<u8>)>,
+    present_sticker: Option<([u8; 7], Vec<u8>)>,
     completed_creation: Option<(FilaManScope, u64, [u8; 7])>,
     spool_choice_page: u16,
     spool_choice_scope: Option<FilaManScope>,
@@ -134,7 +134,7 @@ pub fn init_app(
         armed_for_location: false,
         nfc_session: None,
         wizard: None,
-        blank_sticker: None,
+        present_sticker: None,
         completed_creation: None,
         spool_choice_page: 1,
         spool_choice_scope: None,
@@ -173,6 +173,7 @@ pub fn init_app(
                         if controller.inventory_scope.is_some() && !scope_is_current {
                             controller.reset_filaman_context();
                         }
+                        state.set_can_reuse_sticker(scope_is_current && controller.can_reuse_present_sticker());
                         state.set_can_write_spool(scope_is_current && controller.registered_spool_id.is_some()
                             && !controller.offline_pending && state.get_can_choose_tag_spool());
                     }

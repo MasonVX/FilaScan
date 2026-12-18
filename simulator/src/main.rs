@@ -300,6 +300,8 @@ fn apply_action(action: Action, view: &AppWindow, state: &ReaderState, model: &R
             {
                 let mut model = model.borrow_mut();
                 open_write(state, &mut model, Spool::Bambu);
+                model.web_request = true;
+                scan(state, &mut model);
                 if model.tag == Tag::None {
                     state.set_tag_prompt(Message("Webauftrag · Sticker auflegen", "Web request · Place sticker").text(state.get_german()).into());
                 }
@@ -461,6 +463,8 @@ fn scan(state: &ReaderState, model: &mut Model) {
         state.set_confirming_archive(false);
     }
     state.set_can_write_spool(false);
+    state.set_can_reuse_sticker(mode == Mode::Online && model.tag == Tag::Ntag && model.bound_spool().is_some());
+    state.set_reusing_sticker(false);
     update_location_prompt(state);
     if state.get_wizard_step() > 0 { return; }
     if state.get_spool_picker() {
@@ -480,7 +484,15 @@ fn scan(state: &ReaderState, model: &mut Model) {
             Some(result) => (result, false),
             None => model.preview(),
         };
-        state.set_tag_prompt(message.text(de).into());
+        if let Some(source) = model.reuse_source.filter(|_| confirm) {
+            state.set_reusing_sticker(true);
+            let name = model.created.get(&source).map(|data| data.display_name())
+                .or_else(|| model.spool_by_id(source).map(|s| s.name().to_owned())).unwrap_or_default();
+            state.set_tag_prompt(format!("{} #{source}\n{name}",
+                text("Sticker bereits belegt · Spule", "Sticker already in use · Spool")).into());
+        } else {
+            state.set_tag_prompt(message.text(de).into());
+        }
         state.set_tag_can_confirm(confirm);
     } else if !state.get_spool_picker() {
         let spool = model.scanned_spool();
@@ -619,6 +631,12 @@ fn connect(view: &AppWindow, model: &Rc<RefCell<Model>>) {
     wizard::connect_wizard(view, model);
     let state = view.global::<ReaderState>();
     let (weak, model_ref) = (view.as_weak(), model.clone());
+    state.on_reuse_sticker(move || {
+        let v = weak.unwrap();
+        let state = v.global::<ReaderState>();
+        if state.get_can_reuse_sticker() { state.invoke_choose_tag_spool(); }
+    });
+    let weak = view.as_weak();
     state.on_choose_tag_spool(move || {
         let view = weak.unwrap();
         let state = view.global::<ReaderState>();
@@ -676,14 +694,19 @@ fn connect(view: &AppWindow, model: &Rc<RefCell<Model>>) {
     });
 
     let (weak, model_ref) = (view.as_weak(), model.clone());
-    state.on_confirm_tag_write(move || {
+    state.on_confirm_tag_write(move |reuse| {
         let view = weak.unwrap();
         let state = view.global::<ReaderState>();
         let mut model = model_ref.borrow_mut();
         let creating = model.pending_creation.is_some();
-        let result = model.confirm();
+        let result = model.confirm_write(reuse);
+        state.set_reusing_sticker(false);
         state.set_tag_assigned(result.is_ok());
         let message = match result {
+            Ok(()) if reuse => Message(
+                "Sticker neu zugeordnet. Alte Spule bleibt erhalten.",
+                "Sticker reassigned. Previous spool kept.",
+            ),
             Ok(()) if creating => Message(
                 "Spule angelegt und Sticker zugeordnet",
                 "Spool created and sticker assigned",

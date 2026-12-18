@@ -147,7 +147,7 @@ fn displays_spool_details_and_completes_an_interrupted_nfc_write() {
     assert!(!state.get_update_confirming());
     assert!(!state.get_update_page_visible());
     assert!(state.get_status_visible());
-    assert_eq!(model.borrow().plugin_version(), Some("0.4.0"));
+    assert_eq!(model.borrow().plugin_version(), Some("0.4.1"));
     for (mode, link) in [
         (Mode::Basic, LinkState::Basic),
         (Mode::Checking, LinkState::Checking),
@@ -167,7 +167,7 @@ fn displays_spool_details_and_completes_an_interrupted_nfc_write() {
             Mode::Offline | Mode::Nowifi => None,
             Mode::Basic | Mode::Checking | Mode::Denied => None,
             Mode::Sticker => Some("0.3.0"),
-            Mode::Online => Some("0.4.0"),
+            Mode::Online => Some("0.4.1"),
         };
         assert_eq!(model.borrow().plugin_version(), expected);
         assert_eq!(state.get_device().plugin_version.as_str(), expected.unwrap_or(""));
@@ -453,6 +453,29 @@ fn displays_spool_details_and_completes_an_interrupted_nfc_write() {
     assert_eq!(state.get_material_name(), "Prusament PLA Galaxy Black");
     assert_eq!(state.get_tag_uid(), "04213243546576");
     assert_eq!(state.get_filaman_spool_id(), "#73");
+
+    // The menu and the first confirmation never change the sticker.
+    assert!(state.get_can_reuse_sticker());
+    tap(440., 262.);
+    tap(340., 163.);
+    assert!(state.get_spool_picker());
+    tap(240., 104.);
+    assert!(state.get_reusing_sticker());
+    assert!(state.get_tag_prompt().contains("#73"));
+    assert!(state.get_tag_target().contains("#42"));
+    tap(240., 235.);
+    assert_eq!(model.borrow().bound_spool(), Some(Spool::Prusament));
+    tap(240., 285.);
+    assert!(!state.get_tag_dialog());
+    assert_eq!(model.borrow().bound_spool(), Some(Spool::Prusament));
+    state.invoke_reuse_sticker();
+    tap(240., 104.);
+    tap(240., 235.);
+    tap(240., 235.);
+    assert!(state.get_tag_assigned());
+    assert_eq!(model.borrow().bound_spool(), Some(Spool::Bambu));
+    state.invoke_cancel_tag_write();
+    assert_eq!(state.get_filaman_spool_id(), "#42");
 
     // An assigned sticker gets its display data from FilaMan, including after a cache round trip.
     use crate::filaman_details::NativeDetails;

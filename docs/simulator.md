@@ -143,7 +143,7 @@ Kanal wieder her. Dabei wird auch der virtuelle NFC-Sticker geleert.
 
 ## Neue Spulen und Webaufträge lokal testen
 
-Im lokalen Simulator mit **Plugin 0.4.0** stehen zwei neue Abläufe zur Verfügung.
+Im lokalen Simulator mit **Plugin 0.4.1** kannst du auch einen Sticker wiederverwenden. Scanne den zugeordneten Sticker, öffne **••• → Sticker wiederverwenden**, wähle eine andere Spule und bestätige das Umschreiben.
 Beide verwenden Beispieldaten. Der Simulator verbindet sich nicht mit FilaMan.
 
 - **Neue Spule anlegen** öffnet die Auswahl von Hersteller, Material und Farbe.
@@ -167,7 +167,7 @@ oben nach unten, um den Hinweis auf dem Startbildschirm zu prüfen.
 
 | Szenario | Erwartete Anzeige |
 | --- | --- |
-| Plugin 0.4.0 | NFC-Schreiben, Webaufträge und neue Spulen |
+| Plugin 0.4.1 | NFC-Schreiben, Wiederverwendung, Webaufträge und neue Spulen |
 | Plugin 0.3.0 | NFC-Schreiben für vorhandene Spulen am Gerät |
 | Plugin 0.2.1 | Import und Archivierung verfügbar, Updatehinweis für NFC |
 | Basismodus | Installation und Freigabe prüfen, keine Versionsangabe |

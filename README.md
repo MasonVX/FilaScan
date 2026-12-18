@@ -226,6 +226,19 @@ sticker again. If assignment fails after verification, the display tells you
 whether FilaScan saved it for automatic retry or you need to scan the sticker
 again.
 
+#### Reusing a sticker (development firmware)
+
+With FilaScan Import 0.4.1 and an online connection, scan a writable FilaScan
+sticker and choose **••• → Reuse sticker**. Pick an existing spool or create
+a new one. Check the previous and new spool, then confirm the rewrite on
+the device. FilaMan moves the UID only after the reader verifies the new
+reference. Both spools, their external IDs and any second sticker are kept.
+If writing is interrupted, stay in the dialog and present the same sticker
+again. A new spool created before an interruption remains in FilaMan.
+
+Factory tags, location tags, foreign content and stickers with additional
+records cannot be reused this way. Web requests cannot initiate a transfer.
+
 #### Moving, importing and archiving spools
 
 To move an identified spool, scan a FilaMan location tag already assigned to

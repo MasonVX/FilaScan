@@ -140,13 +140,8 @@ async fn run_type2_write<I: pn532::Interface>(
         if !scan.writable {
             return Err("NTAG Capability Container is read-only or protected".into());
         }
-        if scan.user_memory != request.expected_user_memory {
-            return Err("NTAG contents changed after preview".into());
-        }
-        let image = match &request.recovery_blank {
-            Some(blank) => type2::interrupted_write_image(blank, &scan.user_memory, &request.replacement_user_memory),
-            None => type2::prepare_write(&scan.user_memory, &request.replacement_user_memory, scan.capacity),
-        }.ok_or("NFC contents do not match a valid blank or interrupted write")?;
+        let image = request.checked_image(&scan.user_memory, scan.capacity)
+            .ok_or("NTAG contents changed or do not match the confirmed operation")?;
         write_type2_image(pn532, &image, request.replacement_user_memory.len()).await?;
         confirm_pn532_uid(pn532, &request.uid).await?;
         let Some(verified) = read_type2(pn532).await? else {

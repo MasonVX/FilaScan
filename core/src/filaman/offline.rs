@@ -68,6 +68,8 @@ pub(super) struct PendingBinding {
     pub scope: FilaManScope,
     pub spool_id: u64,
     pub uid: [u8; 7],
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub previous_spool_id: Option<u64>,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -496,7 +498,7 @@ mod tests {
 
     #[test]
     fn queue_recovers_previous_generation_when_new_write_is_truncated() {
-        let binding = PendingBinding { scope: FilaManScope([1; 32]), spool_id: 7, uid: [4; 7] };
+        let binding = PendingBinding { scope: FilaManScope([1; 32]), spool_id: 7, uid: [4; 7], previous_spool_id: None };
         let state = OfflineState::new();
         let first = state.prepare_binding(&binding, true).unwrap();
         let first_bytes = first.serialized.clone();

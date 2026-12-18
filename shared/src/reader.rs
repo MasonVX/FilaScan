@@ -53,7 +53,24 @@ pub struct Type2WriteRequest {
     pub uid: Vec<u8>,
     pub expected_user_memory: Vec<u8>,
     pub replacement_user_memory: Vec<u8>,
+    pub reuse_source: Option<u64>,
     pub recovery_blank: Option<Vec<u8>>,
+}
+
+impl Type2WriteRequest {
+    /// Match the exact scan again before preparing any modified pages.
+    pub(crate) fn checked_image(&self, memory: &[u8], capacity: usize) -> Option<Vec<u8>> {
+        if memory != self.expected_user_memory || memory.len() != capacity {
+            return None;
+        }
+        let replacement = &self.replacement_user_memory;
+        match (self.reuse_source, self.recovery_blank.as_deref()) {
+            (Some(source), Some(original)) => crate::type2::reuse_image(original, memory, source, replacement),
+            (Some(_), None) => None,
+            (None, Some(blank)) => crate::type2::interrupted_write_image(blank, memory, replacement),
+            (None, None) => crate::type2::prepare_write(memory, replacement, capacity),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -127,6 +144,7 @@ impl RfidReader {
         expected_user_memory: Vec<u8>,
         replacement_user_memory: Vec<u8>,
         recovery_blank: Option<Vec<u8>>,
+        reuse_source: Option<u64>,
     ) -> Result<(), Type2WriteRequestError> {
         if self.type2_write_request.is_some() {
             return Err(Type2WriteRequestError::AlreadyPending);
@@ -145,6 +163,7 @@ impl RfidReader {
             expected_user_memory,
             replacement_user_memory,
             recovery_blank,
+            reuse_source,
         });
         Ok(())
     }

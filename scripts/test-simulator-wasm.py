@@ -105,7 +105,7 @@ def smoke(context, url, dev):
     expect(page.locator("#status")).to_contain_text("#73")
     # Details must follow the pointer before release, including a fast drag.
     tap(440, 262)
-    tap(340, 116)
+    tap(340, 70)
     x = box["x"] + box["width"] / 2
     def drag_to(y):
         page.mouse.move(x, box["y"] + box["height"] * y / 320)
@@ -121,13 +121,23 @@ def smoke(context, url, dev):
     assert len(frames) >= 3, "Details did not scroll during drag"
     tap(416, 27)
     tap(440, 262)
-    tap(340, 116)
+    tap(340, 70)
     before = frame()
     drag_to(175)
     page.mouse.wheel(0, 100)
     page.wait_for_function("old => document.querySelector('#screen').toDataURL() !== old",
                            arg=before, timeout=2500)
     tap(416, 27)
+    tap(440, 262)
+    tap(340, 163)  # Reuse sticker
+    tap(240, 104)  # Destination #42
+    expect(page.locator("#status")).to_contain_text("#73")
+    tap(240, 235)
+    expect(page.locator("#status")).to_contain_text("#73")
+    tap(240, 235)
+    expect(page.locator("#status")).to_contain_text("Sticker neu zugeordnet")
+    tap(350, 285)
+    expect(page.locator("#status")).to_contain_text("#42")
     page.click("#reset")
     x = box["x"] + box["width"] / 2
     page.mouse.move(x, box["y"] + box["height"] * 0.98)

@@ -3,6 +3,11 @@ import { ActionButton, CloseButton, Theme } from "components.slint";
 
 export component NfcTagView inherits Rectangle {
     background: Theme.canvas;
+    private property <bool> approving: false;
+    private property <bool> ready: ReaderState.tag-can-confirm;
+    changed ready => { root.approving = false; }
+    private property <string> prompt: ReaderState.tag-prompt;
+    changed prompt => { root.approving = false; }
 
     VerticalLayout {
         padding-left: 12px;
@@ -40,7 +45,10 @@ export component NfcTagView inherits Rectangle {
                 font-size: Theme.body;
                 vertical-alignment: center;
                 wrap: word-wrap;
-                text: ReaderState.tag-prompt;
+                text: root.approving
+                    ? (ReaderState.german ? "Sticker überschreiben und neu zuordnen? Die bisherige Spule bleibt erhalten."
+                        : "Rewrite and reassign this sticker? The previous spool will be kept.")
+                    : ReaderState.tag-prompt;
             }
         }
 
@@ -78,12 +86,24 @@ export component NfcTagView inherits Rectangle {
             vertical-stretch: 1;
             if ReaderState.tag-can-confirm: ActionButton {
                 y: parent.height - self.height;
-                label: ReaderState.creating-spool
+                label: ReaderState.reusing-sticker && !root.approving
+                    ? (ReaderState.german ? "Sticker wiederverwenden" : "Reuse sticker")
+                    : root.approving ? (ReaderState.creating-spool
+                        ? (ReaderState.german ? "Spule anlegen und Sticker umschreiben" : "Create spool and rewrite sticker")
+                        : (ReaderState.german ? "Umschreiben bestätigen" : "Confirm rewrite"))
+                    : ReaderState.creating-spool
                     ? (ReaderState.german ? "Spule anlegen und Sticker schreiben" : "Create spool and write sticker")
                     : (ReaderState.german ? "Bestätigen" : "Confirm");
                 primary: true;
                 enabled: !ReaderState.tag-busy;
-                clicked => { ReaderState.confirm-tag-write(); }
+                clicked => {
+                    if ReaderState.reusing-sticker && !root.approving {
+                        root.approving = true;
+                    } else {
+                        ReaderState.confirm-tag-write(root.approving);
+                        root.approving = false;
+                    }
+                }
             }
         }
         HorizontalLayout {
@@ -98,14 +118,14 @@ export component NfcTagView inherits Rectangle {
                 enabled: !ReaderState.tag-busy;
                 clicked => { ReaderState.wizard-back(); }
             }
-            if !ReaderState.creating-spool && !ReaderState.spool-picker && ReaderState.can-choose-tag-spool: ActionButton {
+            if !root.approving && !ReaderState.creating-spool && !ReaderState.spool-picker && ReaderState.can-choose-tag-spool: ActionButton {
                 label: ReaderState.german ? "Andere Spule" : "Other spool";
                 enabled: !ReaderState.tag-busy;
                 clicked => { ReaderState.choose-tag-spool(); }
             }
             CloseButton {
                 label: ReaderState.tag-assigned && !ReaderState.spool-picker ? (ReaderState.german ? "Fertig" : "Done")
-                    : ReaderState.creating-spool ? (ReaderState.german ? "Abbrechen" : "Cancel")
+                    : ReaderState.creating-spool || ReaderState.reusing-sticker ? (ReaderState.german ? "Abbrechen" : "Cancel")
                     : (ReaderState.german ? "Schließen" : "Close");
                 enabled: !ReaderState.tag-busy;
                 clicked => { ReaderState.cancel-tag-write(); }

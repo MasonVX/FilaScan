@@ -131,6 +131,8 @@ pub struct Model {
     memory: Vec<u8>,
     candidate: Option<Candidate>,
     retry_blank: Option<Vec<u8>>,
+    pub web_request: bool,
+    pub reuse_source: Option<u64>,
 }
 
 fn blank_ntag() -> Vec<u8> {
@@ -158,6 +160,8 @@ impl Default for Model {
             memory: blank_ntag(),
             candidate: None,
             retry_blank: None,
+            web_request: false,
+            reuse_source: None,
         }
     }
 }
@@ -170,7 +174,7 @@ impl Model {
     pub fn plugin_version(&self) -> Option<&'static str> {
         let mode = if self.mode.offline() { self.last_connected } else { self.mode };
         match mode {
-            Mode::Online => Some("0.4.0"),
+            Mode::Online => Some("0.4.1"),
             Mode::Sticker => Some("0.3.0"),
             Mode::Legacy => Some("0.2.1"),
             _ => None,
@@ -259,6 +263,8 @@ impl Model {
         self.write_result = None;
         self.candidate = None;
         self.retry_blank = None;
+        self.web_request = false;
+        self.reuse_source = None;
         self.pending_creation = None;
     }
 
@@ -301,13 +307,18 @@ impl Model {
             &self.memory
         };
         let retry = self.retry_blank.as_deref().filter(|_| uid == NTAG_UID);
-        let preview = match type2::preview_spool_write(
-            memory,
-            memory.len(),
-            self.tag == Tag::Ntag,
-            self.target.id(),
-            retry,
-        ) {
+        let source = self.bound.filter(|s| *s != self.target).map(Spool::id);
+        let preview = if let Some(old) = source {
+            let original = retry.unwrap_or(memory);
+            if self.mode != Mode::Online || self.web_request || self.tag != Tag::Ntag {
+                return (Message("Sticker bereits belegt.", "Sticker already assigned."), false);
+            }
+            self.reuse_source = Some(old);
+            type2::reuse_preview(original, memory, old, self.target.id()).ok_or(PreviewError::Ineligible)
+        } else {
+            type2::preview_spool_write(memory, memory.len(), self.tag == Tag::Ntag, self.target.id(), retry)
+        };
+        let preview = match preview {
             Ok(preview) => preview,
             Err(error) => {
                 return (
@@ -355,7 +366,16 @@ impl Model {
     }
 
     /// Simulate page I/O, UID reselection, byte verification, and FilaMan binding.
+    #[cfg(test)]
     pub fn confirm(&mut self) -> Result<(), Message> {
+        self.confirm_write(false)
+    }
+
+    pub fn confirm_write(&mut self, reuse: bool) -> Result<(), Message> {
+        if reuse != self.reuse_source.is_some() || reuse && (self.mode != Mode::Online || self.web_request
+            || self.bound.map(Spool::id) != self.reuse_source) {
+            return Err(Message("Wiederverwendung nicht bestätigt.", "Reuse not confirmed."));
+        }
         if !self.mode.can_write() {
             return Err(Message(
                 "FilaMan bzw. die NFC-Funktion ist nicht verfügbar.",
@@ -379,6 +399,7 @@ impl Model {
         let preview = candidate.preview;
         if !preview.already_written {
             let image = match &preview.recovery_blank {
+                Some(original) if reuse => type2::reuse_image(original, &self.memory, self.reuse_source.unwrap(), &preview.replacement),
                 Some(blank) => {
                     type2::interrupted_write_image(blank, &self.memory, &preview.replacement)
                 }
@@ -526,6 +547,34 @@ mod tests {
     }
 
     #[test]
+    fn reassigns_only_after_confirmation_and_verification() {
+        for fault in [Fault::Interrupted, Fault::Readback, Fault::Binding] {
+            let mut sim = presented();
+            assert!(sim.preview().1);
+            sim.confirm().unwrap();
+            let original = sim.memory.clone();
+            sim.start_session(Spool::Prusament);
+            sim.mode = Mode::Sticker;
+            assert!(!sim.preview().1);
+            sim.mode = Mode::Online;
+            sim.web_request = true;
+            assert!(!sim.preview().1);
+            sim.web_request = false;
+            assert!(sim.preview().1);
+            assert!(sim.confirm().is_err());
+            assert_eq!(sim.memory, original);
+            sim.fault = fault;
+            assert!(sim.confirm_write(true).is_err());
+            assert_eq!(sim.bound, Some(Spool::Bambu));
+            sim.tag = Tag::Ntag;
+            assert!(sim.preview().1);
+            sim.confirm_write(true).unwrap();
+            assert_eq!(sim.bound_spool(), Some(Spool::Prusament));
+            assert_eq!(sim.location(Spool::Bambu), (1, false));
+        }
+    }
+
+    #[test]
     fn original_tags_and_written_sticker_resolve_to_distinct_spools() {
         let mut sim = presented();
         sim.tag = Tag::Bambu;
@@ -538,7 +587,7 @@ mod tests {
         sim.confirm().unwrap();
         assert_eq!(sim.scanned_spool(), Some(Spool::Prusament));
         sim.start_session(Spool::Bambu);
-        assert!(!sim.preview().1);
+        assert!(sim.preview().1);
         assert!(sim.confirm().is_err());
         assert_eq!(sim.scanned_spool(), Some(Spool::Prusament));
     }

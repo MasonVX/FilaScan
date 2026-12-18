@@ -134,6 +134,39 @@ pub fn preview_spool_write(
     }
 }
 
+/// Only an exact, single FilaScan spool record with unused trailing bytes may be reused.
+pub fn reusable_spool(memory: &[u8]) -> Option<u64> {
+    let ReadResult::Found(tag) = decode_user_memory(memory) else { return None };
+    let id = tag.spool_id?.parse::<u64>().ok().filter(|id| *id != 0)?;
+    let encoded = encode_spool(&id.to_string(), memory.len()).ok()?;
+    let tail = memory[reserved_prefix_len(memory)..].strip_prefix(encoded.as_slice())?;
+    tail.iter().all(|b| matches!(*b, 0 | 0xff)).then_some(id)
+}
+
+/// Keep the ordinary blank-only path separate. The original snapshot is retained
+/// for same-UID recovery if RF contact is lost between page writes.
+pub fn reuse_preview(original: &[u8], current: &[u8], source: u64, target: u64) -> Option<SpoolWritePreview> {
+    if source == target || target == 0 || reusable_spool(original)? != source { return None; }
+    let prefix = reserved_prefix_len(original);
+    let mut replacement = encode_spool(&target.to_string(), original.len() - prefix).ok()?;
+    let old_len = encode_spool(&source.to_string(), original.len() - prefix).ok()?.len();
+    replacement.resize(old_len.max(replacement.len()), 0);
+    let image = reuse_image(original, current, source, &replacement)?;
+    Some(SpoolWritePreview {
+        replacement, already_written: current == image, recovery_blank: Some(original.to_vec()),
+    })
+}
+
+pub fn reuse_image(original: &[u8], current: &[u8], source: u64, replacement: &[u8]) -> Option<Vec<u8>> {
+    if current.len() != original.len() || reusable_spool(original)? != source { return None; }
+    let prefix = reserved_prefix_len(original);
+    let mut image = original.to_vec();
+    image.get_mut(prefix..prefix + replacement.len())?.copy_from_slice(replacement);
+    if reusable_spool(&image)? == source { return None; }
+    if current == original || current == image { return Some(image); }
+    recover_pages(original, current, replacement, image)
+}
+
 /// Build a capacity-sized write image. Only blank tags are writable; the
 /// hardware layer will not overwrite a bound or foreign NDEF record.
 pub fn prepare_write(expected: &[u8], replacement: &[u8], capacity: usize) -> Option<Vec<u8>> {
@@ -203,6 +236,10 @@ pub fn write_pages(image: &[u8], replacement_len: usize) -> Option<WritePages<'_
 /// Reconstruct the intermediate images this writer itself could have left.
 pub fn interrupted_write_image(blank: &[u8], current: &[u8], replacement: &[u8]) -> Option<Vec<u8>> {
     let image = prepare_write(blank, replacement, current.len())?;
+    recover_pages(blank, current, replacement, image)
+}
+
+fn recover_pages(blank: &[u8], current: &[u8], replacement: &[u8], image: Vec<u8>) -> Option<Vec<u8>> {
     let prefix_len = reserved_prefix_len(blank);
     let (offset, header) = invalidated_header(&image, prefix_len)?;
     let end = (prefix_len + replacement.len()).div_ceil(4) * 4;
@@ -225,6 +262,29 @@ pub fn interrupted_write_image(blank: &[u8], current: &[u8], replacement: &[u8])
 mod tests {
     use super::*;
     use filascan_formats::filaman::encode_spool;
+
+    #[test]
+    fn reuse_is_explicit_and_recovers_only_the_same_record() {
+        for prefix in [false, true] {
+            let mut blank = [0; 144];
+            if prefix { blank[..8].copy_from_slice(&[1, 3, 0xa0, 0x0c, 0x34, 3, 0, 0xfe]); }
+            let old = prepare_write(&blank, &encode_spool("12345", 144).unwrap(), 144).unwrap();
+            assert!(preview_spool_write(&old, 144, true, 6, None).is_err());
+            assert!(reuse_preview(&old, &old, 9, 6).is_none());
+            let preview = reuse_preview(&old, &old, 12345, 6).unwrap();
+            let final_image = reuse_image(&old, &old, 12345, &preview.replacement).unwrap();
+            assert_eq!(reusable_spool(&final_image), Some(6));
+            assert!(reuse_preview(&old, &final_image, 12345, 6).unwrap().already_written);
+            let mut partial = old.clone();
+            let pages = write_pages(&final_image, preview.replacement.len()).unwrap();
+            let offset = usize::from(pages.header_page - USER_START_PAGE) * 4;
+            partial[offset..offset+4].copy_from_slice(&pages.invalidated);
+            assert!(reuse_preview(&old, &partial, 12345, 6).is_some());
+            partial[140] = 77;
+            assert!(reuse_preview(&old, &partial, 12345, 6).is_none());
+            assert!(reusable_spool(&partial).is_none());
+        }
+    }
 
     #[test]
     fn rejects_capacity_beyond_the_identified_model() {

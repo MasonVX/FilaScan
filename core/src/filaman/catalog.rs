@@ -166,6 +166,7 @@ impl FilaManService {
         weight: i32,
         request_id: &str,
         uid: [u8; 7],
+        previous_spool_id: Option<u64>,
     ) -> Result<u64, String> {
         let settings = self.settings_for_scope(scope)?;
         if !self.can_create_spool() {
@@ -174,8 +175,12 @@ impl FilaManService {
         if location_id == 0 || filament_id == 0 || !(1..=100_000).contains(&weight) || !uuid_valid(request_id) {
             return Err("Invalid spool creation request".into());
         }
-        let payload = json!({"filament_id":filament_id, "location_id":location_id,
+        let mut payload = json!({"filament_id":filament_id, "location_id":location_id,
             "filament_weight_g":weight, "request_id":request_id, "chip_uid":hex::encode_upper(uid)});
+        if let Some(source) = previous_spool_id {
+            if !self.can_reuse_sticker() { return Err("Sticker reuse is unavailable".into()); }
+            payload["previous_spool_id"] = json!(source);
+        }
         let response = with_timeout(
             HEARTBEAT_TIMEOUT,
             self.api_post_with_settings(&settings, "/devices/filascan/spools", &payload),
