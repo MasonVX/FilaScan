@@ -33,7 +33,15 @@ export component SpoolWizardView inherits Rectangle {
                 + (ReaderState.wizard-step == 3 ? " · " + ReaderState.wizard-material : "");
             overflow: elide;
         }
-        if ReaderState.wizard-step != 4: Flickable {
+        if ReaderState.wizard-notice != "": Text {
+            height: 186px;
+            color: Theme.ink;
+            font-size: Theme.body;
+            vertical-alignment: center;
+            wrap: word-wrap;
+            text: ReaderState.wizard-notice;
+        }
+        if ReaderState.wizard-step != 4 && ReaderState.wizard-notice == "": Flickable {
             height: ReaderState.wizard-step == 5 ? 138px : 186px;
             viewport-height: choices.preferred-height;
             choices := VerticalLayout {

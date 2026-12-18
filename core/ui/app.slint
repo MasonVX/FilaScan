@@ -86,6 +86,7 @@ export global ReaderState {
     callback archive-spool();
 
     in-out property <bool> can-create-spool: false;
+    in-out property <string> wizard-notice: "";
     in-out property <int> wizard-step: 0;
     in-out property <[WizardChoice]> wizard-choices: [];
     in-out property <string> wizard-manufacturer: "";
@@ -103,6 +104,7 @@ export global ReaderState {
     callback wizard-create();
 
     in-out property <bool> can-write-spool: false;
+    in-out property <bool> creation-submitted: false;
     in-out property <bool> creating-spool: false;
     in-out property <bool> tag-dialog: false;
     in-out property <bool> spool-picker: false;

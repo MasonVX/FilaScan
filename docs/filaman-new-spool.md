@@ -38,5 +38,26 @@ zum Ersetzen eines belegten RFID-Platzes, kann die Weboberfläche bis zum
 Ablauf ihrer eigenen Wartezeit weiter auf eine Rückmeldung warten.
 
 Die Backendtests verwenden eine isolierte Datenbank, die echte FilaMan-API
-und einen simulierten HTTP-Empfänger. Der Test am physischen Leser und die
-Freigabe der Simulatoransichten für die Firmwareanbindung stehen noch aus.
+und einen simulierten HTTP-Empfänger. Die Simulatoransichten sind freigegeben und der Assistent ist in der
+Gerätefirmware angebunden. Der Test am physischen Leser steht noch aus.
+
+## Ablauf auf dem Gerät
+
+1. **Neue Spule anlegen** öffnen. Dafür muss das Gerät online und in
+   FilaScan Import 0.4.0 für die Neuanlage und NFC-Zuordnung freigegeben sein.
+2. Hersteller, Material und Filament aus FilaMan wählen. Die Füllmenge
+   stammt aus dem Filamentprofil, ersatzweise sind 1000 g voreingestellt.
+   Den ersten verfügbaren Lagerort prüfen und bei Bedarf per Liste oder
+   zugeordnetem Lagerort-Tag ändern.
+3. **Weiter** öffnet die Stickeransicht. Bis hierhin wird nichts angelegt.
+   Einen leeren, beschreibbaren NTAG213, 215 oder 216 auflegen.
+4. **Spule anlegen und Sticker schreiben** bestätigen. Das Plugin prüft die
+   UID und erzeugt eine Spule. Der Leser schreibt die zurückgegebene ID,
+   liest den Sticker zur Kontrolle erneut und ordnet die UID in FilaMan zu.
+5. **Fertig** zeigt die Spule an.
+
+Bei einer unklaren Antwort oder einem Schreibabbruch im Dialog bleiben und
+denselben Sticker erneut auflegen. Der offene Vorgang verwendet dieselbe
+Anfrage-ID beziehungsweise die erhaltene Spulen-ID. Die Wiederaufnahme gilt
+innerhalb des laufenden Dialogs. Nach Abbruch oder Neustart zuerst den
+Bestand in FilaMan prüfen. Eine bereits angelegte Spule bleibt bestehen.

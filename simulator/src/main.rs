@@ -36,6 +36,10 @@ mod web_protocol;
 #[cfg(test)]
 #[path = "../../core/src/filaman/mode.rs"]
 mod filaman_mode;
+#[cfg(test)]
+#[allow(dead_code)]
+#[path = "../../core/src/filaman/catalog_parse.rs"]
+mod catalog_parse;
 mod wizard;
 #[cfg(test)]
 #[path = "../../core/src/filaman_details.rs"]

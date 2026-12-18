@@ -23,6 +23,10 @@ WebAssembly. NFC, FilaMan and firmware updates are simulated.
 | Archive a spool | No | No | Yes, online |
 | Write and assign a blank NTAG213, NTAG215 or NTAG216 sticker | No | No | Yes, online with plugin 0.3.0+ |
 
+The development firmware also supports [creating a spool from the FilaMan catalog](docs/filaman-new-spool.md)
+and starting a sticker write from FilaMan. Both require an online scanner
+authorized in FilaScan Import 0.4.0. These features are pending release.
+
 Both readers support Bambu Lab tags and the listed NFC stickers. OpenPrintTag
 requires the **PN5180**. Factory tags are read-only.
 

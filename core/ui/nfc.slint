@@ -93,7 +93,7 @@ export component NfcTagView inherits Rectangle {
                 label: ReaderState.german ? "Neue Spule anlegen" : "Create new spool";
                 clicked => { ReaderState.start-spool-wizard(); }
             }
-            if ReaderState.creating-spool: ActionButton {
+            if ReaderState.creating-spool && !ReaderState.creation-submitted: ActionButton {
                 label: ReaderState.german ? "Zurück" : "Back";
                 enabled: !ReaderState.tag-busy;
                 clicked => { ReaderState.wizard-back(); }

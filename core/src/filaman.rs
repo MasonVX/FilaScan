@@ -29,11 +29,13 @@ use crate::{
     spool::{FilamentSpool, ProductReference, SpoolSource},
 };
 
+mod catalog;
 mod mode;
 mod offline;
 mod web_write;
 pub(crate) mod web_protocol;
 
+pub use catalog::{Catalog, CatalogFilament};
 use mode::PluginFeatures;
 
 use offline::{CachedSpool, OfflineState, PendingBinding, PendingMove, PreparedQueue};

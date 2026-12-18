@@ -26,6 +26,7 @@ use crate::{
 };
 
 mod nfc;
+mod wizard;
 mod ota_progress;
 mod spool_view;
 
@@ -90,6 +91,9 @@ pub struct ReaderController {
     inventory_scope: Option<FilaManScope>,
     armed_for_location: bool,
     nfc_session: Option<nfc::WriteSession>,
+    wizard: Option<wizard::Wizard>,
+    blank_sticker: Option<([u8; 7], Vec<u8>)>,
+    completed_creation: Option<(FilaManScope, u64, [u8; 7])>,
     spool_choice_page: u16,
     spool_choice_scope: Option<FilaManScope>,
     current_location_id: Option<u64>,
@@ -129,6 +133,9 @@ pub fn init_app(
         inventory_scope: None,
         armed_for_location: false,
         nfc_session: None,
+        wizard: None,
+        blank_sticker: None,
+        completed_creation: None,
         spool_choice_page: 1,
         spool_choice_scope: None,
         current_location_id: None,
@@ -157,6 +164,7 @@ pub fn init_app(
                 if let Some(window) = weak_ui.upgrade() {
                     let state = window.global::<ReaderState>();
                     state.set_device(device_status(&service));
+                    state.set_can_create_spool(state.get_can_choose_tag_spool() && service.can_create_spool());
                     if let Some(controller) = weak_controller.upgrade() {
                         let mut controller = controller.borrow_mut();
                         controller.poll_web_write();
@@ -231,6 +239,7 @@ pub fn init_app(
     }
 
     nfc::connect_ui(&controller, &initial_window);
+    wizard::connect(&controller);
 
     let reader_observer: Rc<RefCell<dyn RfidReaderObserver>> = controller.clone();
     reader.borrow_mut().subscribe(Rc::downgrade(&reader_observer));
