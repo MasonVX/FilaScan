@@ -182,6 +182,7 @@ impl ReaderController {
         match event {
             ReaderEvent::Type2TagRead { tag, user_memory, capacity, writable, .. } => {
                 let Ok(uid) = <[u8; 7]>::try_from(tag.uid.as_slice()) else { return true };
+                self.log_info(&format!("NFC Type 2 sticker read: {capacity} bytes, writable={writable}"));
                 if state.get_tag_dialog() {
                     self.preview_sticker(uid, user_memory, *capacity, *writable);
                 } else if !state.get_spool_picker() {
@@ -318,6 +319,7 @@ impl ReaderController {
         }
         let scope = session.scope.clone();
         let spool_id = session.spool_id;
+        self.log_info("NFC sticker verified, starting FilaMan assignment");
         let service = self.filaman.clone();
         let weak = self.self_ref.clone();
         let spawner = self.framework.borrow().spawner;
@@ -331,7 +333,10 @@ impl ReaderController {
                 let window = controller.ui.unwrap();
                 let state = window.global::<ReaderState>();
                 let message = match result {
-                    TagBindingOutcome::Assigned => controller.t("Sticker verified and assigned", "Sticker verifiziert und zugeordnet"),
+                    TagBindingOutcome::Assigned => {
+                        controller.log_info("NFC sticker assigned in FilaMan");
+                        controller.t("Sticker verified and assigned", "Sticker verifiziert und zugeordnet")
+                    }
                     TagBindingOutcome::Queued(error) => {
                         controller.log_warn(&format!("Saved pending NFC assignment: {error}"));
                         controller.t("Sticker verified. Assignment saved for retry.", "Sticker verifiziert. Zuordnung für später gespeichert.")
