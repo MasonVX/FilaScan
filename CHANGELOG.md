@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.0-beta.6 - 2026-12-18
+
+- Create a spool from the FilaMan catalog and assign a blank NFC sticker on the scanner.
+- Start a sticker write from FilaMan and confirm it on the device. Both new workflows require FilaScan Import 0.4.0.
+- Cache manufacturer and material choices for two minutes, load matching filaments on demand and reset scrolling between selection steps.
+
 ## 0.3.0-beta.5 - 2026-12-18
 
 - Fix PN5180 sticker writes that failed with “confirmed Type 2 tag is no longer
