@@ -159,6 +159,7 @@ pub fn init_app(
                     state.set_device(device_status(&service));
                     if let Some(controller) = weak_controller.upgrade() {
                         let mut controller = controller.borrow_mut();
+                        controller.poll_web_write();
                         let scope_is_current = controller.inventory_scope.is_some()
                             && controller.inventory_scope == service.scope() && service.integration_enabled();
                         if controller.inventory_scope.is_some() && !scope_is_current {

@@ -19,3 +19,24 @@
 - Deutsch und Englisch auf 480 × 320 prüfen. Vor der Firmwareintegration des Assistenten die Ansichten zur Freigabe zeigen.
 - Nach Freigabe die Auswahl an die API anbinden. Vor dem Anlegen Sticker prüfen. Bei unklarer Antwort dieselbe Vorgangs-ID wiederverwenden. Bei Schreibabbruch mit derselben Spulen-ID fortfahren. Danach die normale Spulenansicht öffnen.
 - Abnahme mit leerem und belegtem Sticker, UID-Wechsel, vollen Slots, Zeitüberschreitung, fehlenden Rechten, Offlinebetrieb und alter Plugin-Version. Hardwaretest und Veröffentlichung erst nach Freigabe.
+
+## Lokaler Prüfstand
+
+Der Webstart setzt ein für FilaScan Import 0.4.0 freigegebenes Gerät voraus.
+Der FilaMan-Server muss die beim Heartbeat gemeldete Geräte-IP im lokalen
+Netz per HTTP auf Port 80 erreichen. In der Spulenverwaltung die RFID-Aktion
+für eine Spule mit freiem Platz starten und FilaScan auswählen. Erst nach
+Anzeige der Zielspule am Gerät den Sticker auflegen und bestätigen.
+Abbrechen im Browser beendet im geprüften FilaMan-Frontend nur die
+Statusabfrage. Am Gerät schließen oder die 60 Sekunden abwarten.
+
+Das Plugin prüft den Geräteauftrag über dessen ursprünglichen Zeitstempel
+und akzeptiert ihn maximal 90 Sekunden lang. Vor dem Schreibzugriff und vor
+der Rückmeldung muss derselbe Auftrag noch offen sein. FilaMan führt nur
+einen aktuellen Auftrag pro Gerät. Bei einer abgelehnten Anforderung, etwa
+zum Ersetzen eines belegten RFID-Platzes, kann die Weboberfläche bis zum
+Ablauf ihrer eigenen Wartezeit weiter auf eine Rückmeldung warten.
+
+Die Backendtests verwenden eine isolierte Datenbank, die echte FilaMan-API
+und einen simulierten HTTP-Empfänger. Der Test am physischen Leser und die
+Freigabe der Simulatoransichten für die Firmwareanbindung stehen noch aus.

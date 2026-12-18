@@ -7,6 +7,10 @@ pub(super) struct PluginFeatures {
     pub move_location: bool,
     pub archive: bool,
     pub tag_binding: bool,
+    #[serde(default)]
+    pub web_write: bool,
+    #[serde(default)]
+    pub create_spool: bool,
 }
 
 impl PluginFeatures {
@@ -20,6 +24,8 @@ impl PluginFeatures {
             move_location: advertised("location_management"),
             archive: advertised("spool_archiving"),
             tag_binding: advertised("native_rfid_tag_binding"),
+            web_write: advertised("web_write"),
+            create_spool: advertised("create_spool"),
         }
     }
 
@@ -58,6 +64,15 @@ mod tests {
         assert!(!legacy.tag_binding);
         status["native_rfid_tag_binding"] = json!(true);
         assert!(PluginFeatures::from_status(&status).tag_binding);
+        assert!(!PluginFeatures::from_status(&status).web_write);
+        status["web_write"] = json!(true);
+        status["create_spool"] = json!(true);
+        let features = PluginFeatures::from_status(&status);
+        assert!(features.web_write && features.create_spool);
+        let old: PluginFeatures = serde_json::from_value(json!({
+            "import": true, "move_location": true, "archive": true, "tag_binding": true
+        })).unwrap();
+        assert!(old.tag_binding && !old.web_write && !old.create_spool);
         status["status"] = json!("disabled");
         assert_eq!(PluginFeatures::from_status(&status), PluginFeatures::default());
     }

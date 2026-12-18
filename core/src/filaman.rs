@@ -31,6 +31,8 @@ use crate::{
 
 mod mode;
 mod offline;
+mod web_write;
+pub(crate) mod web_protocol;
 
 use mode::PluginFeatures;
 
@@ -181,6 +183,8 @@ pub struct SpoolChoicePage {
 }
 
 pub struct FilaManService {
+    web_busy: Cell<bool>,
+    web_request: RefCell<Option<web_write::WebRequest>>,
     framework: Rc<RefCell<Framework>>,
     diagnostics: Rc<RefCell<LogBuffer>>,
     settings: RefCell<FilaManSettings>,
@@ -200,6 +204,8 @@ pub struct FilaManService {
 impl FilaManService {
     pub fn new(framework: Rc<RefCell<Framework>>, diagnostics: Rc<RefCell<LogBuffer>>, sdcard_available: bool) -> Rc<Self> {
         Rc::new(Self {
+            web_busy: Cell::new(false),
+            web_request: RefCell::new(None),
             framework,
             diagnostics,
             settings: RefCell::new(FilaManSettings::default()),

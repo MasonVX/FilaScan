@@ -181,6 +181,23 @@ impl AppWithStateBuilder for WifiAppBuilder {
             ),
         )
         .route(
+            "/api/v1/rfid/write",
+            post(|State(state): State<FilaScanWebState>, body: String| {
+                ready({
+                    use picoserve::response::StatusCode;
+
+                    let spool_id = crate::filaman::web_protocol::spool_id(&body);
+                    match spool_id {
+                        None => (StatusCode::BAD_REQUEST, ("Content-Type", "application/json"), "{\"error\":\"Invalid spool write request\"}"),
+                        Some(id) => match state.filaman.receive_web_write(id) {
+                            Ok(()) => (StatusCode::OK, ("Content-Type", "application/json"), "{\"status\":\"pending_confirmation\"}"),
+                            Err(_) => (StatusCode::CONFLICT, ("Content-Type", "application/json"), "{\"error\":\"Spool write unavailable\"}"),
+                        },
+                    }
+                })
+            }),
+        )
+        .route(
             "/api/filaman-config",
             get(|State(Encryption(key)): State<Encryption>, State(state): State<FilaScanWebState>| {
                 let settings = state.filaman.settings();

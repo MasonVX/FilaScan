@@ -8,6 +8,7 @@ use super::*;
 pub(super) struct WriteSession {
     scope: FilaManScope,
     spool_id: u64,
+    web: Option<(embassy_time::Instant, String)>,
     candidate: Option<Sticker>,
     writing_uid: Option<[u8; 7]>,
     retry: Option<([u8; 7], Vec<u8>)>,
@@ -47,6 +48,7 @@ pub(super) fn connect_ui(controller: &Rc<RefCell<ReaderController>>, window: &Ap
             let window = controller.ui.unwrap();
             let state = window.global::<ReaderState>();
             if !state.get_tag_busy() {
+                controller.end_web_write(None, "Cancelled on FilaScan");
                 controller.nfc_session = None;
                 state.set_tag_dialog(false);
                 state.set_spool_picker(false);
@@ -62,6 +64,7 @@ pub(super) fn connect_ui(controller: &Rc<RefCell<ReaderController>>, window: &Ap
             let reader_state = window.global::<ReaderState>();
             if !reader_state.get_tag_busy() {
                 reader_state.set_tag_dialog(false);
+                controller.end_web_write(None, "Cancelled on FilaScan");
                 controller.nfc_session = None;
                 controller.load_spool_choices(1);
             }
@@ -151,6 +154,39 @@ impl ReaderController {
         }
     }
 
+    fn end_web_write(&mut self, uid: Option<[u8; 7]>, error: &str) {
+        if let Some(session) = self.nfc_session.as_mut() {
+            if let Some((_, stamp)) = session.web.take() {
+                self.filaman.finish_web_write(session.scope.clone(), session.spool_id, stamp, uid, error);
+            }
+        }
+    }
+
+    pub(super) fn poll_web_write(&mut self) {
+        let window = self.ui.unwrap();
+        let state = window.global::<ReaderState>();
+        if !state.get_tag_busy() && self.nfc_session.as_ref().is_some_and(|s| {
+            s.web.as_ref().is_some_and(|(start, _)| start.elapsed().as_secs() >= 60 || self.filaman.scope().as_ref() != Some(&s.scope))
+        }) {
+            self.show_tag_error(self.t("Web request expired", "Webauftrag abgelaufen"));
+        }
+        let Some(request) = self.filaman.take_web_request() else { return };
+        let (scope, id) = (request.scope, request.id);
+        if state.get_can_choose_tag_spool() && !state.get_tag_dialog() && !state.get_spool_picker()
+            && !state.get_status_visible() && !state.get_choosing_location() && !state.get_filaman_busy()
+            && !state.get_update_page_visible() && !state.get_update_installing() && !state.get_reading()
+            && !state.get_tag_busy() && self.nfc_session.is_none()
+        {
+            self.begin_tag_write(id, scope.clone(), request.name.into());
+            if let Some(session) = self.nfc_session.as_mut() {
+                session.web = Some((embassy_time::Instant::now(), request.issued_at));
+                state.set_tag_prompt(self.t("Web request · Place sticker", "Webauftrag · Sticker auflegen").into());
+                return;
+            }
+        }
+        self.filaman.finish_web_write(scope, id, request.issued_at, None, "FilaScan busy or unavailable");
+    }
+
     fn begin_tag_write(&mut self, spool_id: u64, scope: FilaManScope, name: SharedString) {
         let window = self.ui.unwrap();
         let state = window.global::<ReaderState>();
@@ -161,7 +197,7 @@ impl ReaderController {
         }
         self.close_location_selection();
         self.armed_for_location = false;
-        self.nfc_session = Some(WriteSession { scope, spool_id, candidate: None, writing_uid: None, retry: None });
+        self.nfc_session = Some(WriteSession { scope, spool_id, web: None, candidate: None, writing_uid: None, retry: None });
         state.set_spool_picker(false);
         state.set_tag_dialog(true);
         state.set_tag_target(if name.is_empty() {
@@ -256,6 +292,7 @@ impl ReaderController {
         let Some(sticker) = session.candidate.clone() else { return };
         let scope = session.scope.clone();
         let spool_id = session.spool_id;
+        let web = session.web.as_ref().map(|(_, stamp)| stamp.clone());
         let service = self.filaman.clone();
         let weak = self.self_ref.clone();
         let spawner = self.framework.borrow().spawner;
@@ -263,7 +300,13 @@ impl ReaderController {
         state.set_tag_can_confirm(false);
         state.set_tag_prompt(self.t("Checking NFC assignment in FilaMan…", "NFC-Zuordnung in FilaMan wird geprüft…").into());
         if spawner.spawn_heap(async move {
-            let result = service.check_tag_binding(&scope, spool_id, sticker.uid).await;
+            let result = async {
+                service.check_tag_binding(&scope, spool_id, sticker.uid).await?;
+                if let Some(stamp) = web {
+                    service.verify_web_write(&scope, spool_id, &stamp).await?;
+                }
+                Ok(())
+            }.await;
             if let Some(controller) = weak.upgrade() {
                 controller.borrow_mut().start_verified_write(sticker, result);
             }
@@ -314,7 +357,8 @@ impl ReaderController {
         let Some(confirmed_uid) = session.writing_uid.filter(|confirmed| confirmed.as_slice() == uid) else { return };
         if let Err(error) = result {
             self.log_warn(&format!("NFC write verification failed: {error}"));
-            self.show_tag_error(self.t("Write incomplete. Reposition the same sticker to retry.", "Schreiben unvollständig. Denselben Sticker zum Fortsetzen neu auflegen."));
+            // Preserve the original blank image and UID while the web request is still valid.
+            self.reset_tag_prompt(self.t("Write incomplete. Reposition the same sticker to retry.", "Schreiben unvollständig. Denselben Sticker zum Fortsetzen neu auflegen."));
             return;
         }
         let scope = session.scope.clone();
@@ -334,10 +378,12 @@ impl ReaderController {
                 let state = window.global::<ReaderState>();
                 let message = match result {
                     TagBindingOutcome::Assigned => {
+                        controller.end_web_write(Some(confirmed_uid), "");
                         controller.log_info("NFC sticker assigned in FilaMan");
                         controller.t("Sticker verified and assigned", "Sticker verifiziert und zugeordnet")
                     }
                     TagBindingOutcome::Queued(error) => {
+                        controller.end_web_write(None, "Assignment queued");
                         controller.log_warn(&format!("Saved pending NFC assignment: {error}"));
                         controller.t("Sticker verified. Assignment saved for retry.", "Sticker verifiziert. Zuordnung für später gespeichert.")
                     }
@@ -361,6 +407,14 @@ impl ReaderController {
     }
 
     fn show_tag_error(&mut self, message: &str) {
+        if self.nfc_session.as_ref().is_some_and(|s| s.web.is_some()) {
+            self.end_web_write(None, message);
+            self.nfc_session = None;
+        }
+        self.reset_tag_prompt(message);
+    }
+
+    fn reset_tag_prompt(&mut self, message: &str) {
         let window = self.ui.unwrap();
         let state = window.global::<ReaderState>();
         state.set_tag_busy(false);
