@@ -25,6 +25,7 @@ use sha2::{Digest, Sha256};
 
 use crate::{
     diagnostics::LogBuffer,
+    filaman_details::NativeDetails,
     spool::{FilamentSpool, ProductReference, SpoolSource},
 };
 
@@ -47,6 +48,8 @@ const HEARTBEAT_INTERVAL: Duration = Duration::from_secs(60);
 const HEARTBEAT_TIMEOUT: Duration = Duration::from_secs(20);
 const INVENTORY_REFRESH_HEARTBEATS: u16 = 15;
 const MAX_INVENTORY_SPOOLS: u16 = 5000;
+// During refresh the ESP holds both snapshots and their JSON in memory.
+const MAX_CACHED_DETAILS: usize = 128;
 const MAX_SPOOL_PAGE_SIZE: u16 = 50;
 
 const fn default_spool_page_size() -> u16 {
@@ -167,6 +170,8 @@ pub enum StorageOutcome {
 
 pub struct NativeSpool {
     pub name: Option<String>,
+    pub details: Option<Box<NativeDetails>>,
+    pub external_id: String,
     pub registration: SpoolRegistration,
 }
 
@@ -493,7 +498,7 @@ impl FilaManService {
         let result = async {
             let scope = self.scope().ok_or("FilaMan registration is missing")?;
             let locations = self.load_locations().await?;
-            let spools = self.load_inventory_spools().await?;
+            let spools = self.load_inventory_spools(&scope).await?;
             if self.scope().as_ref() != Some(&scope) {
                 return Err("FilaMan registration changed during refresh".into());
             }
@@ -1061,7 +1066,10 @@ impl FilaManService {
         let path = format!("/spools?page={page}&page_size=10&include_archived=false");
         let response = self.api_request_with_settings(&settings, Method::Get, &path, None, ApiAuthentication::DeviceToken).await?;
         let items = response.get("items").and_then(Value::as_array).ok_or("Invalid FilaMan spool list")?;
-        let spools = items.iter().filter_map(cached_spool).map(|spool| (spool.spool_id, spool.name)).collect();
+        let spools = items.iter().filter_map(cached_spool).map(|spool| {
+            let name = spool.details.as_ref().map(|details| details.choice_label()).or(spool.name);
+            (spool.spool_id, name)
+        }).collect();
         let has_next = response.get("total").and_then(Value::as_u64).is_some_and(|total| total > u64::from(page) * 10);
         Ok(SpoolChoicePage { spools, has_next })
     }
@@ -1075,7 +1083,14 @@ impl FilaManService {
             scoped_spool()?
         } else {
             match self.lookup_native_spool(scope, &settings, spool_id, uid).await {
-                Ok(found) => found,
+                Ok(found) => {
+                    if !self.busy.get() && self.scope().as_ref() == Some(scope) {
+                        if let Err(error) = self.update_native_cache(scope, &found.0).await {
+                            self.log_warn(&format!("FilaMan native spool cache update failed: {error}"));
+                        }
+                    }
+                    found
+                },
                 Err(error) if is_transport_error(&error) => {
                     self.heartbeat_failure_active.set(true);
                     offline = true;
@@ -1087,6 +1102,8 @@ impl FilaManService {
         let location_name = spool.location_id.and_then(|id| locations.iter().find(|location| location.id == id).map(|location| location.name.clone()));
         Ok(NativeSpool {
             name: spool.name,
+            details: spool.details,
+            external_id: spool.external_id,
             registration: SpoolRegistration::Existing {
                 spool_id,
                 location_id: spool.location_id,
@@ -1095,6 +1112,21 @@ impl FilaManService {
                 offline,
             },
         })
+    }
+
+    async fn update_native_cache(&self, scope: &FilaManScope, spool: &CachedSpool) -> Result<(), String> {
+        let Some(prepared) = self.offline.prepare_native_update(scope, spool)? else {
+            return Ok(());
+        };
+        if self.sdcard_available && prepared.changed {
+            let file_store = self.framework.borrow().file_store();
+            file_store.lock().await.create_write_file_bytes(INVENTORY_PATH, &prepared.serialized)
+                .await.map_err(|error| format!("SD write failed: {error:?}"))?;
+        }
+        if self.scope().as_ref() == Some(scope) {
+            self.offline.commit_inventory(prepared);
+        }
+        Ok(())
     }
 
     async fn lookup_native_spool(&self, scope: &FilaManScope, settings: &FilaManSettings, spool_id: u64, uid: &[u8; 7]) -> Result<(CachedSpool, Vec<FilaManLocation>), String> {
@@ -1320,14 +1352,26 @@ impl FilaManService {
         Err("FilaMan location list exceeds 4000 entries".to_string())
     }
 
-    async fn load_inventory_spools(&self) -> Result<Vec<CachedSpool>, String> {
+    async fn load_inventory_spools(&self, scope: &FilaManScope) -> Result<Vec<CachedSpool>, String> {
         let mut spools = Vec::new();
+        let mut detail_slots = MAX_CACHED_DETAILS;
         let settings = self.settings();
         let page_size = settings.spool_page_size;
         for page in 1..=MAX_INVENTORY_SPOOLS.div_ceil(page_size) {
             let (items, finished) = self.load_spool_page(&settings, page, page_size).await?;
             for item in items {
-                if let Some(spool) = cached_spool(&item) {
+                if let Some(mut spool) = cached_spool(&item) {
+                    if spool.tag_uids.is_empty() || detail_slots == 0 {
+                        spool.details = None;
+                    } else {
+                        // Some list responses omit the nested filament returned by /spools/{id}.
+                        if spool.details.is_none() && item.get("filament").is_none() {
+                            spool.details = self.offline.previous_details(scope, &spool);
+                        }
+                        if spool.details.is_some() {
+                            detail_slots -= 1;
+                        }
+                    }
                     if !spool.external_id.is_empty() || !spool.tag_uids.is_empty() {
                         spools.push(spool);
                     }
@@ -1812,6 +1856,7 @@ fn cached_spool(item: &Value) -> Option<CachedSpool> {
         .and_then(Value::as_str).filter(|name| !name.trim().is_empty()).map(String::from);
     Some(CachedSpool {
         spool_id, external_id, tag_uids, name,
+        details: NativeDetails::parse(item).map(Box::new),
         location_id: item.get("location_id").and_then(Value::as_u64),
     })
 }
@@ -1844,6 +1889,7 @@ fn validate_spool(spool: &FilamentSpool) -> Result<(), &'static str> {
                 return Err("OpenPrintTag instance UUID is missing or invalid");
             }
         }
+        ProductReference::FilaMan { .. } => return Err("Native FilaMan spools cannot be imported".into()),
     }
     Ok(())
 }
@@ -1852,6 +1898,7 @@ fn canonical_external_id(spool: &FilamentSpool) -> String {
     match spool.source {
         SpoolSource::BambuLab => format!("bambulab:{}", spool.external_id.to_ascii_uppercase()),
         SpoolSource::OpenPrintTag => format!("openprinttag:{}", spool.external_id.to_ascii_lowercase()),
+        SpoolSource::FilaMan => spool.external_id.clone(),
     }
 }
 
@@ -1947,6 +1994,7 @@ fn import_payload(spool: &FilamentSpool, location_id: u64) -> Result<(&'static s
                 }),
             ))
         }
+        ProductReference::FilaMan { .. } => Err("Native FilaMan spools cannot be imported".into()),
     }
 }
 

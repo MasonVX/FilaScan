@@ -453,7 +453,11 @@ impl ReaderController {
                 state.set_filaman_busy(false);
                 match result {
                     Ok(spool) => {
-                        if let Some(name) = spool.name {
+                        if let Some(details) = spool.details.as_ref() {
+                            let data = details.to_spool(&spool.external_id, &uid_text);
+                            controller.render_spool_details(&data);
+                            controller.start_product_image_load(&data);
+                        } else if let Some(name) = spool.name {
                             state.set_material_name(name.into());
                         }
                         if let SpoolRegistration::Existing { spool_id, location_id, location_name, locations, offline } = spool.registration {
@@ -481,6 +485,7 @@ impl ReaderController {
         state.set_material_detail("FilaMan · NFC".into());
         state.set_color_name("".into());
         state.set_color_code("".into());
+        state.set_bambu_color_code("".into());
         state.set_show_bambu_color_code(false);
         state.set_primary_color(slint::Color::from_rgb_u8(51, 59, 69));
         state.set_has_secondary_color(false);

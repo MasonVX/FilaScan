@@ -7,11 +7,17 @@ use crate::spool::{FilamentSpool, ProductReference, SpoolSource};
 
 pub fn render(state: &ReaderState, spool: &FilamentSpool, german: bool) {
     state.set_material_name(spool.display_name().into());
-    state.set_material_detail(format!("{} · {}", spool.material_type, spool.source_detail).into());
+    let detail = if spool.material_type.is_empty() {
+        spool.source_detail.clone()
+    } else {
+        format!("{} · {}", spool.material_type, spool.source_detail)
+    };
+    state.set_material_detail(detail.into());
     state.set_color_code(spool.colors.first().map(color_code).unwrap_or_default().into());
     let bambu_color_code = match &spool.product_reference {
         ProductReference::Bambu { color_code, .. } => color_code.as_str(),
         ProductReference::OpenPrintTag { .. } => "",
+        ProductReference::FilaMan { .. } => "",
     };
     state.set_bambu_color_code(bambu_color_code.into());
     state.set_show_bambu_color_code(spool.source == SpoolSource::BambuLab && !bambu_color_code.is_empty());
@@ -86,21 +92,35 @@ fn detail_rows(spool: &FilamentSpool, german: bool) -> ModelRc<SpoolDetail> {
             if let Some(uri) = ndef_uri {
                 add("NDEF URI", "NDEF-URI", uri);
             }
-            for detail in &spool.additional_details {
-                add("Additional info", "Zusatzinfo", detail);
+        }
+        ProductReference::FilaMan { article_number, .. } => {
+            if let Some(number) = article_number {
+                add("Article number", "Artikelnummer", number);
             }
         }
+    }
+    for detail in &spool.additional_details {
+        add("Additional info", "Zusatzinfo", detail);
     }
     ModelRc::new(VecModel::from(rows))
 }
 
 fn physical_parameters(spool: &FilamentSpool, german: bool) -> String {
     let mut values = Vec::new();
-    if let Some(weight) = spool.remaining_weight_g.or(spool.nominal_weight_g) {
+    if spool.source == SpoolSource::FilaMan {
+        if let Some(weight) = spool.remaining_weight_g {
+            values.push(format!("{} {weight:.0} g", text(german, "Remaining", "Rest")));
+        } else if let Some(weight) = spool.nominal_weight_g {
+            values.push(format!("{} {weight:.0} g", text(german, "Full", "Voll")));
+        }
+    } else if let Some(weight) = spool.remaining_weight_g.or(spool.nominal_weight_g) {
         values.push(format!("{weight:.0} g"));
     }
     if let Some(diameter) = spool.diameter_mm {
         values.push(format!("Ø {diameter:.2} mm"));
+    }
+    if spool.source == SpoolSource::FilaMan {
+        return values.join(" · ");
     }
     if let Some(length) = spool.length_m {
         values.push(format!("{length:.0} m"));
@@ -114,8 +134,8 @@ fn physical_parameters(spool: &FilamentSpool, german: bool) -> String {
 fn temperature_parameters(spool: &FilamentSpool, german: bool) -> String {
     let mut values = Vec::new();
     match (spool.nozzle_min_c, spool.nozzle_max_c) {
-        (Some(minimum), Some(maximum)) => values.push(format!("{} {minimum:.0}–{maximum:.0} °C", text(german, "Nozzle", "Düse"))),
-        (Some(value), None) | (None, Some(value)) => values.push(format!("{} {value:.0} °C", text(german, "Nozzle", "Düse"))),
+        (Some(minimum), Some(maximum)) if minimum != maximum => values.push(format!("{} {minimum:.0}–{maximum:.0} °C", text(german, "Nozzle", "Düse"))),
+        (Some(value), _) | (_, Some(value)) => values.push(format!("{} {value:.0} °C", text(german, "Nozzle", "Düse"))),
         (None, None) => {}
     }
     match (spool.bed_min_c, spool.bed_max_c) {

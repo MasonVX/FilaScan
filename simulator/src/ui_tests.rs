@@ -432,4 +432,51 @@ fn displays_spool_details_and_completes_an_interrupted_nfc_write() {
     assert_eq!(state.get_material_name(), "Prusament PLA Galaxy Black");
     assert_eq!(state.get_tag_uid(), "04213243546576");
     assert_eq!(state.get_filaman_spool_id(), "#73");
+
+    // An assigned sticker gets its display data from FilaMan, including after a cache round trip.
+    use crate::filaman_details::NativeDetails;
+    let item: serde_json::Value =
+        serde_json::from_str(include_str!("../fixtures/filaman-sticker.json")).unwrap();
+    let details = NativeDetails::parse(&item).unwrap();
+    assert_eq!(details.choice_label(), "Bambu Lab PLA Translucent · Orange (13301)");
+    let cached: NativeDetails = serde_json::from_slice(&serde_json::to_vec(&details).unwrap()).unwrap();
+    assert_eq!(cached, details);
+    let data = cached.to_spool(item["external_id"].as_str().unwrap(), item["rfid_uid"].as_str().unwrap());
+    assert_eq!(data.empty_container_weight_g, None);
+    assert!(matches!(&data.product_reference, spool::ProductReference::FilaMan {
+        article_number: Some(code), image_url: Some(url)
+    } if code == "13301" && url.starts_with("https://store.bblcdn.eu/")));
+    state.set_german(true);
+    state.set_filaman_spool_id("#66".into());
+    state.set_has_spool_image(false);
+    spool_view::render(&state, &data, true);
+    assert_eq!(state.get_material_name(), "Bambu Lab PLA Translucent");
+    assert_eq!(state.get_color_code(), "#F74E02FF");
+    assert_eq!(state.get_color_name(), "Orange (13301)");
+    assert_eq!(state.get_tag_uid(), data.tag_uid.as_str());
+    assert_eq!(state.get_external_id(), data.external_id.as_str());
+    assert!(state.get_physical_parameters().contains("Rest 1000 g"));
+    assert_eq!(state.get_temperature_parameters(), "Düse 200–240 °C · Bett 35 °C");
+    assert_eq!(state.get_drying_parameters(), "Trocknen 55 °C / 8.0 h");
+    assert!(state.get_spool_details().iter().any(|row| row.value == "345 m"));
+}
+
+#[test]
+fn sticker_handles_sparse_and_multicolor_filaments() {
+    use crate::filaman_details::NativeDetails;
+    use serde_json::json;
+    assert!(NativeDetails::parse(&json!({"id": 1})).is_none());
+    let item = json!({"remaining_weight_g": 0, "filament": {
+        "designation": "Two colors", "image_url": "https://store.bblcdn.eu.example/product.jpg",
+        "colors": [
+            {"position": 2, "color": {"hex_code": "#FF0000"}},
+            {"position": 1, "color": {"hex_code": "#00220080"}},
+            {"position": 3, "color": {"hex_code": "bad"}}
+        ]
+    }});
+    let data = NativeDetails::parse(&item).unwrap().to_spool("", "04010203040506");
+    assert_eq!(data.display_name(), "Two colors");
+    assert_eq!(data.remaining_weight_g, Some(0.0));
+    assert_eq!(data.colors, [[0, 34, 0, 128], [255, 0, 0, 255]]);
+    assert!(matches!(data.product_reference, spool::ProductReference::FilaMan { image_url: None, .. }));
 }

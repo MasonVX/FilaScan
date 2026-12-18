@@ -1,16 +1,16 @@
-use alloc::{format, string::String, vec::Vec};
+use alloc::{boxed::Box, format, string::String, vec::Vec};
 use core::cell::RefCell;
 
 use hashbrown::HashMap;
 use serde::{Deserialize, Serialize};
 
-use crate::spool::FilamentSpool;
+use crate::{filaman_details::NativeDetails, spool::FilamentSpool};
 
 use super::{FilaManLocation, FilaManScope, PluginFeatures, SpoolRegistration, canonical_external_id};
 
 pub(super) const SCHEMA_VERSION: u8 = 1;
 
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 pub(super) struct CachedSpool {
     pub external_id: String,
     pub spool_id: u64,
@@ -19,9 +19,11 @@ pub(super) struct CachedSpool {
     pub tag_uids: Vec<[u8; 7]>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub details: Option<Box<NativeDetails>>,
 }
 
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 struct InventorySnapshot {
     schema: u8,
     #[serde(default)]
@@ -127,7 +129,7 @@ pub(super) struct OfflineStatus {
 
 pub(super) struct OfflineState {
     inventory: RefCell<Option<InventorySnapshot>>,
-    inventory_index: RefCell<HashMap<String, CachedSpool>>,
+    inventory_index: RefCell<HashMap<String, usize>>,
     inventory_serialized: RefCell<Vec<u8>>,
     queue: RefCell<OfflineQueue>,
     queue_serialized: RefCell<Vec<u8>>,
@@ -230,7 +232,9 @@ impl OfflineState {
             };
         }
 
-        if let Some(existing) = self.inventory_index.borrow().get(&external_id).cloned() {
+        let index = self.inventory_index.borrow().get(&external_id).copied();
+        let inventory = self.inventory.borrow();
+        if let Some(existing) = index.and_then(|index| inventory.as_ref()?.spools.get(index)) {
             let location_name = existing.location_id.and_then(|location_id| {
                 locations
                     .iter()
@@ -274,9 +278,6 @@ impl OfflineState {
             return;
         };
         spool.location_id = Some(location_id);
-        if let Some(entry) = self.inventory_index.borrow_mut().get_mut(&spool.external_id).filter(|entry| entry.spool_id == spool_id) {
-            entry.location_id = Some(location_id);
-        }
     }
 
     pub fn prepare_inventory(&self, scope: FilaManScope, plugin: Option<PluginFeatures>, plugin_version: Option<String>, mut locations: Vec<FilaManLocation>, mut spools: Vec<CachedSpool>) -> Result<PreparedInventory, String> {
@@ -303,9 +304,9 @@ impl OfflineState {
 
     pub fn commit_inventory(&self, prepared: PreparedInventory) {
         let mut index = HashMap::with_capacity(prepared.snapshot.spools.len());
-        for spool in &prepared.snapshot.spools {
+        for (position, spool) in prepared.snapshot.spools.iter().enumerate() {
             if !spool.external_id.is_empty() {
-                index.entry(spool.external_id.clone()).or_insert_with(|| spool.clone());
+                index.entry(spool.external_id.clone()).or_insert(position);
             }
         }
         *self.inventory_index.borrow_mut() = index;
@@ -337,6 +338,41 @@ impl OfflineState {
         let spool = matches.next().filter(|spool| spool.spool_id == spool_id && matches.next().is_none())
             .ok_or("This NFC tag is not assigned to the stated FilaMan spool")?;
         Ok((spool.clone(), snapshot.locations.clone()))
+    }
+
+    pub fn previous_details(&self, scope: &FilaManScope, spool: &CachedSpool) -> Option<Box<NativeDetails>> {
+        let inventory = self.inventory.borrow();
+        let snapshot = inventory.as_ref().filter(|s| s.scope.as_ref() == Some(scope))?;
+        let i = snapshot.spools.binary_search_by_key(&spool.spool_id, |s| s.spool_id).ok()?;
+        let previous = &snapshot.spools[i];
+        if previous.external_id != spool.external_id || previous.tag_uids != spool.tag_uids {
+            return None;
+        }
+        previous.details.clone()
+    }
+
+    pub fn prepare_native_update(&self, scope: &FilaManScope, spool: &CachedSpool) -> Result<Option<PreparedInventory>, String> {
+        let inventory = self.inventory.borrow();
+        let Some(snapshot) = inventory.as_ref().filter(|snapshot| snapshot.scope.as_ref() == Some(scope)) else {
+            return Ok(None);
+        };
+        let existing = snapshot.spools.iter().position(|entry| entry.spool_id == spool.spool_id);
+        if existing.is_some_and(|i| snapshot.spools[i] == *spool)
+            || (existing.is_none() && snapshot.spools.len() >= super::MAX_INVENTORY_SPOOLS as usize)
+        {
+            return Ok(None);
+        }
+        let mut spools = snapshot.spools.clone();
+        if let Some(i) = existing {
+            spools.remove(i);
+        }
+        if spool.details.is_some() && spools.iter().filter(|s| s.details.is_some()).count() >= super::MAX_CACHED_DETAILS {
+            if let Some(entry) = spools.iter_mut().rev().find(|s| s.details.is_some()) {
+                entry.details = None;
+            }
+        }
+        spools.push(spool.clone());
+        self.prepare_inventory(scope.clone(), snapshot.plugin, snapshot.plugin_version.clone(), snapshot.locations.clone(), spools).map(Some)
     }
 
     pub fn prepare_storage(
@@ -420,6 +456,43 @@ impl OfflineState {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn native_details_require_matching_registration_spool_and_uid() {
+        let scope = FilaManScope([1; 32]);
+        let state = OfflineState::new();
+        state.commit_inventory(state.prepare_inventory(scope.clone(), None, None, Vec::new(), Vec::new()).unwrap());
+        let item = serde_json::json!({"id": 66, "rfid_uid": "04010203040506",
+            "filament": {"designation": "PLA"}, "remaining_weight_g": 0});
+        let spool = super::super::cached_spool(&item).unwrap();
+        let uid = spool.tag_uids[0];
+        let saved = state.prepare_native_update(&scope, &spool).unwrap().unwrap();
+        let restored = OfflineState::new();
+        restored.load_inventory(saved.serialized).unwrap();
+        let cached = restored.native_spool(&scope, 66, &uid).unwrap().0;
+        assert!(cached.details.is_some());
+        assert_eq!(cached, spool);
+        let mut sparse = spool.clone();
+        sparse.details = None;
+        assert_eq!(restored.previous_details(&scope, &sparse), spool.details);
+        sparse.tag_uids[0] = [9; 7];
+        assert!(restored.previous_details(&scope, &sparse).is_none());
+        assert!(restored.prepare_native_update(&scope, &spool).unwrap().is_none());
+        assert!(restored.native_spool(&scope, 66, &[9; 7]).is_err());
+        assert!(restored.native_spool(&scope, 67, &uid).is_err());
+        assert!(restored.native_spool(&FilaManScope([2; 32]), 66, &uid).is_err());
+    }
+
+    #[test]
+    fn legacy_inventory_without_details_remains_readable() {
+        let json = br#"{"schema":1,"locations":[],"spools":[{"external_id":"","spool_id":7,"location_id":null,"tag_uids":[[1,2,3,4,5,6,7]]}]}"#;
+        let state = OfflineState::new();
+        state.load_inventory(json.to_vec()).unwrap();
+        let inventory = state.inventory.borrow();
+        let spool = &inventory.as_ref().unwrap().spools[0];
+        assert!(spool.details.is_none());
+        assert_eq!(spool.tag_uids, [[1, 2, 3, 4, 5, 6, 7]]);
+    }
 
     #[test]
     fn queue_recovers_previous_generation_when_new_write_is_truncated() {

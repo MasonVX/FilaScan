@@ -197,6 +197,11 @@ actions. Original-tag imports omit the physical chip UID.
 
 In basic mode, FilaScan matches factory tags by external ID. For an assigned
 FilaMan sticker, both the spool ID and the chip UID must match the inventory.
+Once verified, the sticker shows the filament, color, remaining weight, print
+and drying temperatures, and a supported product image when available. These
+values come from FilaMan. Offline, the scanner uses cached details for up to 128 tagged spools.
+Existing stickers do not need to be rewritten.
+
 Moving a spool through the native FilaMan API requires the device permission
 `spool_events:create_move_location`. The configuration page shows **Basic mode**
 or **FilaScan Import** after checking the connection.

@@ -7,10 +7,15 @@ use serde::{Deserialize, Serialize};
 pub enum SpoolSource {
     BambuLab,
     OpenPrintTag,
+    FilaMan,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
 pub enum ProductReference {
+    FilaMan {
+        article_number: Option<String>,
+        image_url: Option<String>,
+    },
     Bambu {
         color_code: String,
         color_name: String,

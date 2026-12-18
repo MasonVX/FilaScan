@@ -31,6 +31,9 @@ use slint::{
 
 mod fixtures;
 #[cfg(test)]
+#[path = "../../core/src/filaman_details.rs"]
+mod filaman_details;
+#[cfg(test)]
 #[path = "../../core/src/app/ota_progress.rs"]
 mod ota_progress;
 mod model;

@@ -253,7 +253,7 @@ fn slugify(value: &str) -> String {
     result
 }
 
-fn cache_key(value: &str) -> String {
+pub(crate) fn cache_key(value: &str) -> String {
     let mut hash = 0x811c9dc5_u32;
     for byte in value.bytes() {
         hash ^= byte as u32;

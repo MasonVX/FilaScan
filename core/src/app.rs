@@ -870,9 +870,18 @@ impl ReaderController {
 
     fn start_product_image_load(&self, spool: &FilamentSpool) {
         match &spool.product_reference {
-            ProductReference::Bambu { color_code, .. } if !color_code.is_empty() => self.start_bambu_product_image_load(color_code.clone()),
+            ProductReference::Bambu { color_code, .. } if !color_code.is_empty() => self.start_catalog_image(Some(color_code.clone()), None),
             ProductReference::Bambu { .. } => {
                 self.log_info("No Bambu product image mapping for this spool");
+            }
+            ProductReference::FilaMan { article_number, image_url } => {
+                let code = article_number.as_ref().filter(|code| {
+                    spool.brand.as_deref().is_some_and(|name| name.eq_ignore_ascii_case("Bambu Lab"))
+                        && code.len() == 5 && code.bytes().all(|b| b.is_ascii_digit())
+                });
+                if image_url.is_some() || code.is_some() {
+                    self.start_catalog_image(code.cloned(), image_url.clone());
+                }
             }
             ProductReference::OpenPrintTag {
                 brand_uuid,
@@ -894,7 +903,9 @@ impl ReaderController {
         }
     }
 
-    fn start_bambu_product_image_load(&self, product_code: String) {
+    fn start_catalog_image(&self, product_code: Option<String>, image_url: Option<String>) {
+        let active_id = self.active_tray_uid.clone();
+        let weak = self.self_ref.clone();
         let ui = self.ui.clone();
         let diagnostics = self.diagnostics.clone();
         let (framework, spawner) = {
@@ -904,10 +915,11 @@ impl ReaderController {
         ui.unwrap().global::<ReaderState>().set_spool_image_loading(true);
 
         let future = async move {
-            let result = image_loader::load_product_image(framework, &product_code).await;
+            let result = image_loader::load_product_image(framework, product_code.as_deref(), image_url.as_deref()).await;
+            let Some(controller) = weak.upgrade() else { return };
             let window = ui.unwrap();
             let state = window.global::<ReaderState>();
-            if !state.get_has_spool() || state.get_bambu_color_code().as_str() != product_code.as_str() {
+            if !state.get_has_spool() || controller.borrow().active_tray_uid != active_id {
                 return;
             }
 
@@ -921,12 +933,12 @@ impl ReaderController {
                         image_loader::ProductImageSource::BambuCdn => "Bambu CDN",
                         image_loader::ProductImageSource::OpenPrintTagCdn => "OpenPrintTag CDN",
                     };
-                    let message = format!("Bambu product image loaded for color code {product_code} from {source}");
+                    let message = format!("Product image loaded from {source}");
                     info!("{}", message);
                     diagnostics.borrow_mut().info(&message);
                 }
                 Err(detail) => {
-                    let message = format!("Bambu product image {product_code} unavailable: {detail}");
+                    let message = format!("Product image unavailable: {detail}");
                     warn!("{}", message);
                     diagnostics.borrow_mut().warn(&message);
                 }
@@ -935,7 +947,7 @@ impl ReaderController {
 
         if spawner.spawn_heap(future).is_err() {
             self.ui.unwrap().global::<ReaderState>().set_spool_image_loading(false);
-            self.log_warn("Could not start Bambu product image download task");
+            self.log_warn("Could not start product image download task");
         }
     }
 
