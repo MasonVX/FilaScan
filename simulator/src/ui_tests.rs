@@ -35,6 +35,25 @@ fn displays_spool_details_and_completes_an_interrupted_nfc_write() {
     };
 
     act(Action::Reset);
+    act(Action::Mode { value: Mode::Basic });
+    act(Action::WebWrite);
+    assert!(!state.get_tag_dialog());
+    act(Action::Mode { value: Mode::Sticker });
+    assert!(state.get_can_choose_tag_spool());
+    assert!(!state.get_can_create_spool());
+    act(Action::WebWrite);
+    assert!(!state.get_tag_dialog());
+    act(Action::Mode { value: Mode::Online });
+    act(Action::WebWrite);
+    assert!(state.get_tag_dialog());
+    assert!(state.get_tag_target().contains("#42"));
+    assert!(!state.get_tag_can_confirm());
+    act(Action::Tag { value: Tag::Ntag });
+    assert!(state.get_tag_can_confirm());
+    assert!(!model.borrow().written());
+    state.invoke_cancel_tag_write();
+    assert!(!model.borrow().written());
+    act(Action::Reset);
     assert!(state.get_can_choose_tag_spool());
     assert!(state.get_can_archive_spool());
     act(Action::Tap { x: 410., y: 26. });
@@ -128,7 +147,7 @@ fn displays_spool_details_and_completes_an_interrupted_nfc_write() {
     assert!(!state.get_update_confirming());
     assert!(!state.get_update_page_visible());
     assert!(state.get_status_visible());
-    assert_eq!(model.borrow().plugin_version(), Some("0.3.0"));
+    assert_eq!(model.borrow().plugin_version(), Some("0.4.0"));
     for (mode, link) in [
         (Mode::Basic, LinkState::Basic),
         (Mode::Checking, LinkState::Checking),
@@ -147,7 +166,8 @@ fn displays_spool_details_and_completes_an_interrupted_nfc_write() {
             Mode::Legacy => Some("0.2.1"),
             Mode::Offline | Mode::Nowifi => None,
             Mode::Basic | Mode::Checking | Mode::Denied => None,
-            Mode::Online => Some("0.3.0"),
+            Mode::Sticker => Some("0.3.0"),
+            Mode::Online => Some("0.4.0"),
         };
         assert_eq!(model.borrow().plugin_version(), expected);
         assert_eq!(state.get_device().plugin_version.as_str(), expected.unwrap_or(""));
@@ -364,7 +384,7 @@ fn displays_spool_details_and_completes_an_interrupted_nfc_write() {
     });
     assert_eq!(state.get_device().pending, 0);
     act(Action::Tag { value: Tag::None });
-    tap(220., 285.);
+    tap(220., 235.);
     assert!(state.get_spool_picker());
     let step = Rc::new(std::cell::Cell::new(0));
     let observed = step.clone();
@@ -459,6 +479,57 @@ fn displays_spool_details_and_completes_an_interrupted_nfc_write() {
     assert_eq!(state.get_temperature_parameters(), "Düse 200–240 °C · Bett 35 °C");
     assert_eq!(state.get_drying_parameters(), "Trocknen 55 °C / 8.0 h");
     assert!(state.get_spool_details().iter().any(|row| row.value == "345 m"));
+
+    // Review the wizard in both languages and verify that a blank sticker is
+    // checked before the simulated spool is created.
+    act(Action::Reset);
+    state.invoke_start_spool_wizard();
+    assert_eq!(state.get_wizard_step(), 1);
+    tap(100., 80.);
+    assert_eq!(state.get_wizard_step(), 2);
+    tap(100., 80.);
+    assert_eq!(state.get_wizard_step(), 3);
+    tap(100., 80.);
+    assert_eq!(state.get_wizard_step(), 4);
+    act(Action::Language { value: Language::En });
+    tap(270., 177.);
+    assert_eq!(state.get_wizard_step(), 5);
+    tap(100., 235.);
+    assert_eq!(state.get_wizard_step(), 6);
+    tap(100., 128.);
+    assert_eq!(state.get_wizard_step(), 4);
+    assert_eq!(state.get_wizard_location(), "Trockenbox 1");
+    tap(240., 285.);
+    assert!(state.get_tag_dialog());
+    assert!(model.borrow().created.is_empty());
+    assert!(!state.get_tag_can_confirm());
+    act(Action::Tag { value: Tag::Locked });
+    assert!(!state.get_tag_can_confirm());
+    act(Action::Tag { value: Tag::Ntag });
+    assert!(state.get_tag_can_confirm());
+    tap(240., 235.);
+    assert_eq!(model.borrow().created.len(), 1);
+    assert_eq!(model.borrow().bound_spool(), Some(Spool::Created(100)));
+    state.invoke_cancel_tag_write();
+    assert_eq!(state.get_filaman_spool_id(), "#100");
+    assert!(state.get_current_location_label().contains("Trockenbox 1"));
+    // A created spool remains selectable, including beyond the first page.
+    {
+        let mut model = model.borrow_mut();
+        let data = model.created.get(&100).unwrap().clone();
+        for _ in 0..9 {
+            model.create_spool(data.clone(), 1);
+        }
+    }
+    connect(&view, &model);
+    state.invoke_choose_tag_spool();
+    assert!(state.get_spool_choice_next());
+    assert!(!state.get_spool_choice_previous());
+    state.invoke_spool_choice_step(1);
+    assert!(!state.get_spool_choice_next());
+    assert!(state.get_spool_choice_previous());
+    state.invoke_spool_choice_step(-1);
+    assert!(!state.get_spool_choice_previous());
 }
 
 #[test]

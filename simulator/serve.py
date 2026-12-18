@@ -38,9 +38,10 @@ ALLOWED_ACTIONS = {
     "tap",
     "swipe",
     "updatefailure",
+    "webwrite",
 }
 ALLOWED_VALUES = {
-    "mode": {"online", "legacy", "offline", "basic", "checking", "nowifi", "denied"},
+    "mode": {"online", "sticker", "legacy", "offline", "basic", "checking", "nowifi", "denied"},
     "language": {"de", "en"},
     "tag": {"none", "bambu", "prusament", "ntag", "locked"},
     "fault": {"none", "interrupted", "swap", "readback", "binding"},

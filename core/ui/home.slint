@@ -50,6 +50,11 @@ export component IdleView inherits Rectangle {
                 enabled: ReaderState.can-choose-tag-spool && !ReaderState.reading && !ReaderState.filaman-busy;
                 clicked => { ReaderState.choose-tag-spool(); }
             }
+            if ReaderState.can-create-spool: ActionButton {
+                label: ReaderState.german ? "Neue Spule anlegen" : "Create new spool";
+                enabled: !ReaderState.reading && !ReaderState.filaman-busy;
+                clicked => { ReaderState.start-spool-wizard(); }
+            }
             if !ReaderState.can-choose-tag-spool: Text {
                 height: 18px;
                 horizontal-alignment: center;

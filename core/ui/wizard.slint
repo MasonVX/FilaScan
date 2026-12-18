@@ -1,0 +1,145 @@
+import { ReaderState } from "app.slint";
+import { ActionButton, CloseButton, Theme } from "components.slint";
+
+export component SpoolWizardView inherits Rectangle {
+    background: Theme.canvas;
+    VerticalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        padding-top: 10px;
+        padding-bottom: 16px;
+        spacing: 6px;
+        Text {
+            height: 28px;
+            color: Theme.ink;
+            font-size: Theme.title;
+            font-weight: 700;
+            vertical-alignment: center;
+            text: ReaderState.wizard-step == 1 ? (ReaderState.german ? "Hersteller auswählen" : "Select manufacturer")
+                : ReaderState.wizard-step == 2 ? (ReaderState.german ? "Material auswählen" : "Select material")
+                : ReaderState.wizard-step == 3 ? (ReaderState.german ? "Filament auswählen" : "Select filament")
+                : ReaderState.wizard-step == 4 ? (ReaderState.german ? "Spule bestätigen" : "Confirm spool")
+                : ReaderState.wizard-step == 6 ? (ReaderState.german ? "Lagerort-Tag lesen" : "Read location tag")
+                : ReaderState.german ? "Lagerort auswählen" : "Select location";
+        }
+        Text {
+            height: 20px;
+            color: Theme.muted;
+            font-size: Theme.caption;
+            text: ReaderState.wizard-step == 6 ? (ReaderState.german ? "Lagerort-Tag auflegen" : "Present a location tag")
+                : ReaderState.wizard-step == 5 ? (ReaderState.german ? "Lagerort" : "Location")
+                : (ReaderState.german ? "Neue Spule" : "New spool") + " · " + ReaderState.wizard-step + "/4"
+                + (ReaderState.wizard-step == 2 || ReaderState.wizard-step == 3 ? "   ·   " + ReaderState.wizard-manufacturer : "")
+                + (ReaderState.wizard-step == 3 ? " · " + ReaderState.wizard-material : "");
+            overflow: elide;
+        }
+        if ReaderState.wizard-step != 4: Flickable {
+            height: ReaderState.wizard-step == 5 ? 138px : 186px;
+            viewport-height: choices.preferred-height;
+            choices := VerticalLayout {
+                width: parent.width;
+                spacing: 5px;
+                for choice in ReaderState.wizard-choices: Rectangle {
+                    height: 44px;
+                    background: Theme.panel;
+                    border-radius: 6px;
+                    Rectangle {
+                        x: 10px;
+                        y: 7px;
+                        width: 30px;
+                        height: 30px;
+                        border-radius: 5px;
+                        background: choice.tint;
+                        visible: ReaderState.wizard-step == 3;
+                    }
+                    Text {
+                        x: ReaderState.wizard-step == 3 ? 50px : 12px;
+                        width: parent.width - self.x - 8px;
+                        height: parent.height;
+                        color: Theme.ink;
+                        font-size: Theme.body;
+                        overflow: elide;
+                        vertical-alignment: center;
+                        text: choice.name;
+                    }
+                    TouchArea { clicked => { ReaderState.wizard-select(choice.id); } }
+                }
+            }
+        }
+        if ReaderState.wizard-step == 5: ActionButton {
+            label: ReaderState.german ? "Lagerort-Tag lesen" : "Read location tag";
+            clicked => { ReaderState.wizard-select(-2); }
+        }
+        if ReaderState.wizard-step == 4: HorizontalLayout {
+            vertical-stretch: 1;
+            spacing: 12px;
+            Rectangle {
+                width: 148px;
+                background: Theme.panel;
+                border-radius: 8px;
+                Rectangle {
+                    x: 5px;
+                    y: 5px;
+                    width: parent.width - 10px;
+                    height: ReaderState.wizard-has-image ? 138px : parent.height - 10px;
+                    border-radius: 5px;
+                    background: ReaderState.wizard-has-image ? white : ReaderState.wizard-tint;
+                    if ReaderState.wizard-has-image: Image {
+                        width: parent.width;
+                        height: parent.height;
+                        source: ReaderState.wizard-image;
+                        image-fit: contain;
+                    }
+                }
+                if ReaderState.wizard-has-image: Rectangle {
+                    x: 5px; y: 148px; width: parent.width - 10px; height: parent.height - 153px;
+                    background: ReaderState.wizard-tint; border-radius: 5px;
+                }
+            }
+            VerticalLayout {
+                spacing: 6px;
+                Text {
+                    color: Theme.ink; font-size: 20px; font-weight: 600;
+                    overflow: elide; vertical-alignment: center;
+                    text: ReaderState.wizard-manufacturer + " " + ReaderState.wizard-material;
+                }
+                Text {
+                    color: Theme.accent; font-size: Theme.body; overflow: elide;
+                    text: ReaderState.wizard-filament;
+                }
+                ActionButton {
+                    label: (ReaderState.german ? "Lagerort: " : "Location: ") + ReaderState.wizard-location;
+                    clicked => { ReaderState.wizard-select(-1); }
+                }
+                HorizontalLayout {
+                    height: 42px;
+                    spacing: 6px;
+                    ActionButton { width: 54px; label: "−"; enabled: ReaderState.wizard-weight > 50; clicked => { ReaderState.wizard-weight-change(-50); } }
+                    Text {
+                        horizontal-stretch: 1;
+                        color: Theme.ink; font-size: Theme.body;
+                        horizontal-alignment: center; vertical-alignment: center;
+                        text: (ReaderState.german ? "Netto " : "Net ") + ReaderState.wizard-weight + " g";
+                    }
+                    ActionButton { width: 54px; label: "+"; enabled: ReaderState.wizard-weight < 100000; clicked => { ReaderState.wizard-weight-change(50); } }
+                }
+            }
+        }
+        HorizontalLayout {
+            height: 42px;
+            spacing: 6px;
+            ActionButton {
+                label: ReaderState.german ? "Zurück" : "Back";
+                clicked => { ReaderState.wizard-back(); }
+            }
+            if ReaderState.wizard-step == 4: ActionButton {
+                width: 208px;
+                primary: true;
+                enabled: ReaderState.can-create-spool;
+                label: ReaderState.german ? "Zum NFC-Sticker" : "Continue to sticker";
+                clicked => { ReaderState.wizard-create(); }
+            }
+            CloseButton { clicked => { ReaderState.cancel-tag-write(); } }
+        }
+    }
+}

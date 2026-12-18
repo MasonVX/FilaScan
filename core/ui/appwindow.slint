@@ -3,6 +3,7 @@ import { IdleView } from "home.slint";
 import { DeviceStatusView } from "status.slint";
 import { SpoolView } from "spool.slint";
 import { LocationSelectionView } from "location.slint";
+import { SpoolWizardView } from "wizard.slint";
 import { NfcTagView } from "nfc.slint";
 import { UpdateView } from "update.slint";
 
@@ -37,8 +38,9 @@ export component AppWindow inherits Window {
         // Keep the underlying view alive, including list positions and pending dialogs.
         Rectangle {
             visible: !root.menu-open;
-            if ReaderState.tag-dialog || ReaderState.spool-picker: NfcTagView { }
-            if !ReaderState.tag-dialog && !ReaderState.spool-picker: Rectangle {
+            if ReaderState.wizard-step > 0: SpoolWizardView { }
+            if ReaderState.wizard-step == 0 && (ReaderState.tag-dialog || ReaderState.spool-picker): NfcTagView { }
+            if ReaderState.wizard-step == 0 && !ReaderState.tag-dialog && !ReaderState.spool-picker: Rectangle {
                 if ReaderState.choosing-location: LocationSelectionView { }
                 if !ReaderState.choosing-location && ReaderState.has-spool: SpoolView { }
                 if !ReaderState.choosing-location && !ReaderState.has-spool: IdleView { }

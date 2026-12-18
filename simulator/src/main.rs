@@ -31,6 +31,13 @@ use slint::{
 
 mod fixtures;
 #[cfg(test)]
+#[path = "../../core/src/filaman/web_protocol.rs"]
+mod web_protocol;
+#[cfg(test)]
+#[path = "../../core/src/filaman/mode.rs"]
+mod filaman_mode;
+mod wizard;
+#[cfg(test)]
 #[path = "../../core/src/filaman_details.rs"]
 mod filaman_details;
 #[cfg(test)]
@@ -89,6 +96,7 @@ enum Action {
         value: Language,
     },
     Snapshot,
+    WebWrite,
     Tag {
         value: Tag,
     },
@@ -281,6 +289,18 @@ fn encode_frame(pixels: &SharedPixelBuffer<Rgb8Pixel>) -> Result<String, png::En
 fn apply_action(action: Action, view: &AppWindow, state: &ReaderState, model: &RefCell<Model>) {
     match action {
         Action::Snapshot => {}
+        Action::WebWrite => {
+            if state.get_can_create_spool() && state.get_can_choose_tag_spool() && state.get_wizard_step() == 0
+                && !state.get_tag_dialog() && !state.get_spool_picker() && !state.get_choosing_location()
+                && !state.get_status_visible() && !state.get_update_page_visible() && !state.get_update_installing()
+            {
+                let mut model = model.borrow_mut();
+                open_write(state, &mut model, Spool::Bambu);
+                if model.tag == Tag::None {
+                    state.set_tag_prompt(Message("Webauftrag · Sticker auflegen", "Web request · Place sticker").text(state.get_german()).into());
+                }
+            }
+        }
         Action::UpdateFailure { value } => model.borrow_mut().update_failure = value,
         Action::Language { value } => {
             state.set_german(matches!(value, Language::De));
@@ -299,7 +319,11 @@ fn apply_action(action: Action, view: &AppWindow, state: &ReaderState, model: &R
             if !value.connected() && !value.offline() {
                 state.set_choosing_location(false);
             }
-            if value != Mode::Online {
+            if value != Mode::Online && (state.get_wizard_step() > 0 || model.pending_creation.is_some()) {
+                close_dialog(state, &mut model);
+                return;
+            }
+            if !value.can_write() {
                 state.set_spool_picker(false);
             }
             scan(state, &mut model);
@@ -406,11 +430,12 @@ fn scan(state: &ReaderState, model: &mut Model) {
     let de = state.get_german();
     let text = |german, english| Message(german, english).text(de);
     let mode = model.mode;
-    let plugin = matches!(mode, Mode::Online | Mode::Legacy);
+    state.set_can_create_spool(mode == Mode::Online);
+    let plugin = matches!(mode, Mode::Online | Mode::Sticker | Mode::Legacy);
     let cached = mode.offline();
     state.set_device(DeviceStatus {
         link: match mode {
-            Mode::Online | Mode::Legacy => LinkState::Plugin,
+            Mode::Online | Mode::Sticker | Mode::Legacy => LinkState::Plugin,
             Mode::Basic => LinkState::Basic,
             Mode::Checking => LinkState::Checking,
             Mode::Offline => LinkState::Offline,
@@ -422,7 +447,7 @@ fn scan(state: &ReaderState, model: &mut Model) {
         import_enabled: plugin || model.cached_import(),
         archive_enabled: plugin,
         move_enabled: plugin,
-        binding_enabled: mode == Mode::Online,
+        binding_enabled: mode.can_write(),
         pending: model.pending_count(),
         plugin_version: model.plugin_version().unwrap_or_default().into(),
         plugin_outdated: model.plugin_version() == Some("0.2.1"),
@@ -432,6 +457,7 @@ fn scan(state: &ReaderState, model: &mut Model) {
     }
     state.set_can_write_spool(false);
     update_location_prompt(state);
+    if state.get_wizard_step() > 0 { return; }
     if state.get_spool_picker() {
         state.set_tag_prompt(
             text(
@@ -461,12 +487,18 @@ fn scan(state: &ReaderState, model: &mut Model) {
         state.set_has_location_action(registered.is_some());
         state.set_offline_pending(false);
         if let Some(spool) = spool {
-            let mut data = fixtures::spool_data(spool);
+            let mut data = match spool {
+                Spool::Created(id) => model.created.get(&id).expect("known created spool").clone(),
+                _ => fixtures::spool_data(spool),
+            };
             if let Some(uid) = model.tag.uid() {
                 data.tag_uid = hex::encode_upper(uid);
             }
             spool_view::render(state, &data, state.get_german());
-            let image = fixtures::spool_image(spool);
+            let image = match spool {
+                Spool::Created(_) => wizard::sample_image(data.brand.as_deref().unwrap_or_default(), &data.material_type, &data.color_name),
+                _ => fixtures::spool_image(spool),
+            };
             state.set_has_spool_image(image.is_some());
             state.set_spool_image(image.unwrap_or_default());
             let (location_id, pending) = model.location(spool);
@@ -509,7 +541,8 @@ fn scan(state: &ReaderState, model: &mut Model) {
                 Tag::Ntag if model.written() => {
                     text("Sticker noch nicht zugeordnet", "Sticker not assigned yet")
                 }
-                Tag::Ntag | Tag::Locked => text("Leerer NFC-Sticker", "Blank NFC sticker"),
+                Tag::Ntag => text("Leerer NFC-Sticker", "Blank NFC sticker"),
+                Tag::Locked => text("Schreibgeschützter NFC-Sticker", "Locked NFC sticker"),
                 _ => text(
                     "Spule oder NFC-Tag auflegen",
                     "Place a spool or NFC tag on the reader",
@@ -522,18 +555,21 @@ fn scan(state: &ReaderState, model: &mut Model) {
 }
 
 fn open_write(state: &ReaderState, model: &mut Model, spool: Spool) {
-    if model.mode != Mode::Online {
+    if !model.mode.can_write() {
         return;
     }
     model.start_session(spool);
     state.set_choosing_location(false);
     state.set_spool_picker(false);
     state.set_tag_dialog(true);
-    state.set_tag_target(format!("FilaMan #{} · {}", spool.id(), spool.name()).into());
+    let name = model.created.get(&spool.id()).map(|data| format!("{} · {}", data.display_name(), data.color_name))
+        .unwrap_or_else(|| spool.name().to_owned());
+    state.set_tag_target(format!("FilaMan #{} · {name}", spool.id()).into());
     scan(state, model);
 }
 
 fn close_dialog(state: &ReaderState, model: &mut Model) {
+    state.set_wizard_step(0);
     model.reset_session();
     state.set_tag_dialog(false);
     state.set_spool_picker(false);
@@ -553,22 +589,36 @@ fn update_location_prompt(state: &ReaderState) {
     state.set_location_prompt(prompt.text(state.get_german()).into());
 }
 
+fn show_spool_choices(state: &ReaderState, model: &Model) {
+    const PAGE_SIZE: usize = 10;
+    let mut entries: Vec<_> = Spool::ALL
+        .into_iter()
+        .map(|spool| (spool.id(), spool.name().to_owned()))
+        .collect();
+    entries.extend(model.created.iter().map(|(id, data)| (*id, data.display_name())));
+    let start = model.choice_page.saturating_mul(PAGE_SIZE);
+    state.set_spool_choice_previous(model.choice_page > 0);
+    state.set_spool_choice_next(start + PAGE_SIZE < entries.len());
+    state.set_spool_choices(ModelRc::new(VecModel::from(
+        entries.into_iter().skip(start).take(PAGE_SIZE).map(|(id, name)| SpoolChoice {
+            id: id as i32,
+            name: format!("#{id} · {name}").into(),
+        }).collect::<Vec<_>>(),
+    )));
+}
+
 fn connect(view: &AppWindow, model: &Rc<RefCell<Model>>) {
+    wizard::connect_wizard(view, model);
     let state = view.global::<ReaderState>();
-    let weak = view.as_weak();
+    let (weak, model_ref) = (view.as_weak(), model.clone());
     state.on_choose_tag_spool(move || {
         let view = weak.unwrap();
         let state = view.global::<ReaderState>();
         state.set_tag_dialog(false);
         state.set_spool_picker(true);
-        state.set_spool_choices(ModelRc::new(VecModel::from(
-            Spool::ALL
-                .map(|spool| SpoolChoice {
-                    id: spool.id() as i32,
-                    name: format!("#{} · {}", spool.id(), spool.name()).into(),
-                })
-                .to_vec(),
-        )));
+        let mut model = model_ref.borrow_mut();
+        model.choice_page = 0;
+        show_spool_choices(&state, &model);
         state.set_tag_prompt(
             if state.get_german() {
                 "Vorhandene FilaMan-Spule auswählen"
@@ -580,8 +630,21 @@ fn connect(view: &AppWindow, model: &Rc<RefCell<Model>>) {
     });
 
     let (weak, model_ref) = (view.as_weak(), model.clone());
+    state.on_spool_choice_step(move |direction| {
+        let view = weak.unwrap();
+        let state = view.global::<ReaderState>();
+        let mut model = model_ref.borrow_mut();
+        if direction < 0 && state.get_spool_choice_previous() {
+            model.choice_page = model.choice_page.saturating_sub(1);
+        } else if direction > 0 && state.get_spool_choice_next() {
+            model.choice_page += 1;
+        }
+        show_spool_choices(&state, &model);
+    });
+    let (weak, model_ref) = (view.as_weak(), model.clone());
     state.on_tag_spool_selected(move |id, _| {
-        if let Some(spool) = u64::try_from(id).ok().and_then(Spool::by_id) {
+        let spool = u64::try_from(id).ok().and_then(|id| model_ref.borrow().spool_by_id(id));
+        if let Some(spool) = spool {
             open_write(
                 &weak.unwrap().global::<ReaderState>(),
                 &mut model_ref.borrow_mut(),

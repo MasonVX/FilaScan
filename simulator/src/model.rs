@@ -1,5 +1,6 @@
 use filascan_formats::filaman::{ReadResult, decode_user_memory};
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 
 use crate::type2::{self, PreviewError, SpoolWritePreview};
 
@@ -11,6 +12,7 @@ const LOCKED_UID: [u8; 7] = [4, 0x76, 0x65, 0x54, 0x43, 0x32, 0x21];
 pub enum Mode {
     #[default]
     Online,
+    Sticker,
     Legacy,
     Basic,
     Checking,
@@ -24,8 +26,12 @@ impl Mode {
         matches!(self, Self::Offline | Self::Nowifi)
     }
 
+    pub fn can_write(self) -> bool {
+        matches!(self, Self::Online | Self::Sticker)
+    }
+
     pub fn connected(self) -> bool {
-        matches!(self, Self::Online | Self::Legacy | Self::Basic)
+        matches!(self, Self::Online | Self::Sticker | Self::Legacy | Self::Basic)
     }
 }
 
@@ -56,6 +62,7 @@ pub enum Spool {
     #[default]
     Bambu,
     Prusament,
+    Created(u64),
 }
 
 impl Spool {
@@ -65,6 +72,7 @@ impl Spool {
         match self {
             Self::Bambu => 42,
             Self::Prusament => 73,
+            Self::Created(id) => id,
         }
     }
 
@@ -76,6 +84,7 @@ impl Spool {
         match self {
             Self::Bambu => "Bambu Lab PLA Basic · Schwarz",
             Self::Prusament => "Prusament PLA · Galaxy Black",
+            Self::Created(_) => "New spool",
         }
     }
 }
@@ -115,7 +124,10 @@ pub struct Model {
     last_connected: Mode,
     target: Spool,
     bound: Option<Spool>,
-    locations: [(i32, bool); 2],
+    locations: BTreeMap<u64, (i32, bool)>,
+    pub created: BTreeMap<u64, crate::spool::FilamentSpool>,
+    pub choice_page: usize,
+    pub(super) pending_creation: Option<(crate::spool::FilamentSpool, i32)>,
     memory: Vec<u8>,
     candidate: Option<Candidate>,
     retry_blank: Option<Vec<u8>>,
@@ -139,7 +151,10 @@ impl Default for Model {
             last_connected: Mode::Online,
             target: Spool::default(),
             bound: None,
-            locations: [(1, false), (2, false)],
+            locations: [(42, (1, false)), (73, (2, false))].into_iter().collect(),
+            created: BTreeMap::new(),
+            choice_page: 0,
+            pending_creation: None,
             memory: blank_ntag(),
             candidate: None,
             retry_blank: None,
@@ -148,10 +163,15 @@ impl Default for Model {
 }
 
 impl Model {
+    pub fn spool_by_id(&self, id: u64) -> Option<Spool> {
+        Spool::by_id(id).or_else(|| self.created.contains_key(&id).then_some(Spool::Created(id)))
+    }
+
     pub fn plugin_version(&self) -> Option<&'static str> {
         let mode = if self.mode.offline() { self.last_connected } else { self.mode };
         match mode {
-            Mode::Online => Some("0.3.0"),
+            Mode::Online => Some("0.4.0"),
+            Mode::Sticker => Some("0.3.0"),
             Mode::Legacy => Some("0.2.1"),
             _ => None,
         }
@@ -176,7 +196,8 @@ impl Model {
         let ReadResult::Found(tag) = decode_user_memory(&self.memory) else {
             return None;
         };
-        Spool::by_id(tag.spool_id?.parse().ok()?)
+        let id = tag.spool_id?.parse().ok()?;
+        Spool::by_id(id).or_else(|| self.created.contains_key(&id).then_some(Spool::Created(id)))
     }
 
     pub fn bound_spool(&self) -> Option<Spool> {
@@ -194,22 +215,22 @@ impl Model {
     }
 
     pub fn location(&self, spool: Spool) -> (i32, bool) {
-        self.locations[spool as usize]
+        self.locations.get(&spool.id()).copied().unwrap_or((1, false))
     }
 
     pub fn set_location(&mut self, spool: Spool, id: i32) {
-        self.locations[spool as usize] = (id, self.mode.offline());
+        self.locations.insert(spool.id(), (id, self.mode.offline()));
     }
 
     pub fn pending_count(&self) -> i32 {
         self.locations
-            .iter()
+            .values()
             .filter(|(_, pending)| *pending)
             .count() as i32
     }
 
     pub fn sync_locations(&mut self) {
-        for (_, pending) in &mut self.locations {
+        for (_, pending) in self.locations.values_mut() {
             *pending = false;
         }
     }
@@ -219,15 +240,31 @@ impl Model {
         self.target = target;
     }
 
+    pub fn create_spool(&mut self, data: crate::spool::FilamentSpool, location: i32) -> Spool {
+        let id = 100 + self.created.len() as u64;
+        self.created.insert(id, data);
+        let spool = Spool::Created(id);
+        self.set_location(spool, location);
+        spool
+    }
+
+    pub fn stage_spool(&mut self, data: crate::spool::FilamentSpool, location: i32) -> Spool {
+        let spool = Spool::Created(100 + self.created.len() as u64);
+        self.start_session(spool);
+        self.pending_creation = Some((data, location));
+        spool
+    }
+
     pub fn reset_session(&mut self) {
         self.write_result = None;
         self.candidate = None;
         self.retry_blank = None;
+        self.pending_creation = None;
     }
 
     pub fn preview(&mut self) -> (Message, bool) {
         self.candidate = None;
-        if self.mode != Mode::Online {
+        if !self.mode.can_write() {
             let reason = match self.mode {
                 Mode::Offline | Mode::Nowifi => {
                     Message("FilaMan ist offline.", "FilaMan is offline.")
@@ -308,7 +345,7 @@ impl Model {
 
     /// Simulate page I/O, UID reselection, byte verification, and FilaMan binding.
     pub fn confirm(&mut self) -> Result<(), Message> {
-        if self.mode != Mode::Online {
+        if !self.mode.can_write() {
             return Err(Message(
                 "FilaMan bzw. die NFC-Funktion ist nicht verfügbar.",
                 "FilaMan or NFC writing is unavailable.",
@@ -323,6 +360,9 @@ impl Model {
                 "Sticker oder Inhalt hat sich geändert. Erneut auflegen.",
                 "Sticker or data changed. Present the sticker again.",
             ));
+        }
+        if let Some((data, location)) = self.pending_creation.take() {
+            self.create_spool(data, location);
         }
         let fault = std::mem::take(&mut self.fault);
         let preview = candidate.preview;
@@ -407,6 +447,25 @@ mod tests {
         sim.confirm().unwrap();
         assert_eq!(sim.bound_spool(), Some(Spool::Bambu));
         assert_eq!(&sim.memory[..5], &blank_ntag()[..5]);
+    }
+
+    #[test]
+    fn retries_keep_the_new_spool_and_never_create_before_confirmation() {
+        for fault in [Fault::Interrupted, Fault::Readback, Fault::Binding] {
+            let mut sim = presented();
+            let target = sim.stage_spool(crate::fixtures::spool_data(Spool::Bambu), 2);
+            assert!(sim.preview().1);
+            assert!(sim.created.is_empty());
+            sim.fault = fault;
+            assert!(sim.confirm().is_err());
+            assert_eq!(sim.created.len(), 1);
+            sim.tag = Tag::Ntag;
+            assert!(sim.preview().1);
+            sim.confirm().unwrap();
+            assert_eq!(sim.created.len(), 1);
+            assert_eq!(sim.bound_spool(), Some(target));
+            assert_eq!(sim.location(target), (2, false));
+        }
     }
 
     #[test]

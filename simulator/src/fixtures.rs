@@ -8,6 +8,7 @@ use crate::{model::Spool, spool::FilamentSpool};
 
 pub fn spool_data(spool: Spool) -> FilamentSpool {
     match spool {
+        Spool::Created(_) => unreachable!("Created spools are stored in the simulator model"),
         Spool::Bambu => serde_json::from_str(include_str!("../fixtures/bambu-pla-basic.json"))
             .expect("valid Bambu spool fixture"),
         Spool::Prusament => {
@@ -27,6 +28,7 @@ pub use crate::browser::spool_image;
 #[cfg(not(target_arch = "wasm32"))]
 pub fn spool_image(spool: Spool) -> Option<Image> {
     let name = match spool {
+        Spool::Created(_) => return None,
         Spool::Bambu => "bambu.jpg",
         Spool::Prusament => "prusament.jpg",
     };

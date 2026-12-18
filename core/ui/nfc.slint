@@ -87,6 +87,10 @@ export component NfcTagView inherits Rectangle {
         HorizontalLayout {
             height: 42px;
             spacing: 8px;
+            if ReaderState.can-create-spool && !ReaderState.tag-busy && ReaderState.spool-picker: ActionButton {
+                label: ReaderState.german ? "Neue Spule anlegen" : "Create new spool";
+                clicked => { ReaderState.start-spool-wizard(); }
+            }
             if !ReaderState.spool-picker && ReaderState.can-choose-tag-spool: ActionButton {
                 label: ReaderState.german ? "Andere Spule" : "Other spool";
                 enabled: !ReaderState.tag-busy;

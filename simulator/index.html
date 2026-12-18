@@ -80,7 +80,8 @@
         </select>
         <label for="mode">FilaMan-Verbindung</label>
         <select id="mode">
-          <option value="online">Plugin 0.3.0 · mit NFC-Schreiben</option>
+          <option value="online">Plugin 0.4.0 · neue Spulen und Webaufträge</option>
+          <option value="sticker">Plugin 0.3.0 · mit NFC-Schreiben</option>
           <option class="developer" value="legacy">Plugin 0.2.1 · ohne NFC-Schreiben</option>
           <option value="basic">Basismodus · ohne Pluginzugriff</option>
           <option class="developer" value="checking">Verbindung wird geprüft</option>
@@ -106,6 +107,7 @@
           <option value="false">Update erfolgreich</option>
           <option value="true">Nächstes Update abbrechen</option>
         </select>
+        <button class="developer" id="webwrite" type="button" disabled>FilaMan-Webauftrag · Spule #42</button>
         <button id="reset" type="button">Simulation zurücksetzen</button>
         <div id="status" role="status" aria-live="polite">Simulator wird gestartet …</div>
         <div class="meta developer" aria-label="Aktueller Simulatorstatus">
@@ -129,8 +131,9 @@
     const statusBox = document.querySelector('#status');
     const selects = [...document.querySelectorAll('select:not(#update-failure)')];
     const failureSelect = document.querySelector('#update-failure');
+    const webWriteButton = document.querySelector('#webwrite');
     const resetButton = document.querySelector('#reset');
-    const modeNames = { online: 'Online', legacy: 'Online', offline: 'Offline', basic: 'Basismodus', checking: 'Verbindungsprüfung', nowifi: 'Ohne WLAN', denied: 'Zugriff verweigert' };
+    const modeNames = { online: 'Online', sticker: 'Online', legacy: 'Online', offline: 'Offline', basic: 'Basismodus', checking: 'Verbindungsprüfung', nowifi: 'Ohne WLAN', denied: 'Zugriff verweigert' };
     const tagNames = { none: 'Kein Tag', bambu: 'Bambu Lab', prusament: 'Prusament', ntag: 'NTAG', locked: 'Gesperrt' };
     let busy = false;
     let updateInstalling = false;
@@ -185,6 +188,7 @@
           document.querySelector('main').hidden = false;
           return;
         }
+        webWriteButton.disabled = updateInstalling || state.mode !== 'online';
         failureSelect.value = String(state.update_failure);
         const cached = ['offline', 'nowifi'].includes(state.mode);
         const plugin = state.plugin_version ? ` · ${cached ? 'zuletzt ' : ''}Plugin ${state.plugin_version}` : '';
@@ -210,6 +214,7 @@
     for (const control of selects) {
       control.addEventListener('change', () => action({ action: control.id, value: control.value }));
     }
+    webWriteButton.addEventListener('click', () => action({ action: 'webwrite' }));
     resetButton.addEventListener('click', () => action({ action: 'reset' }));
     failureSelect.addEventListener('change', () => action({ action: 'updatefailure', value: failureSelect.value === 'true' }));
     if (wasmBuild) {

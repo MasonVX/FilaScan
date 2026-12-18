@@ -67,7 +67,30 @@ def smoke(context, url, dev):
         page.mouse.click(box["x"] + box["width"] * x / 480,
                          box["y"] + box["height"] * y / 320)
 
-    tap(220, 285)  # Write sticker
+    if dev:
+        page.select_option("#mode", "sticker")
+        expect(page.locator("#webwrite")).to_be_disabled()
+        page.select_option("#mode", "online")
+        page.click("#webwrite")
+        expect(page.locator("#status")).to_contain_text("Webauftrag")
+        place("ntag")
+        expect(page.locator("#write-pill")).to_contain_text("Kein vollständiger")
+        tap(240, 235)
+        expect(page.locator("#write-pill")).to_contain_text("#42")
+        page.click("#reset")
+
+    tap(220, 285)  # New spool
+    for _ in range(3):
+        tap(100, 80)  # Prusament > PLA > Galaxy Black
+    tap(240, 285)
+    place("ntag")
+    tap(240, 235)
+    expect(page.locator("#status")).to_contain_text("Sticker verifiziert und zugeordnet")
+    tap(350, 285)
+    expect(page.locator("#status")).to_contain_text("#100")
+    page.click("#reset")
+
+    tap(220, 235)  # Write sticker
     tap(235, 155)  # Prusament #73
     place("ntag")
     tap(240, 235)

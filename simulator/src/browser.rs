@@ -48,9 +48,9 @@ pub fn pixels() -> Result<Vec<u8>, JsError> {
 // The browser decodes the product images, so the WASM bundle needs no JPEG decoder.
 #[wasm_bindgen]
 pub fn set_image(name: &str, rgba: &[u8], width: u32, height: u32) -> Result<(), JsError> {
-    let spool = match name {
-        "bambu" => Spool::Bambu,
-        "prusament" => Spool::Prusament,
+    let index = match name {
+        "bambu" => 0,
+        "prusament" => 1,
         _ => return Err(JsError::new("Unknown spool image")),
     };
     if rgba.is_empty()
@@ -59,10 +59,15 @@ pub fn set_image(name: &str, rgba: &[u8], width: u32, height: u32) -> Result<(),
         return Err(JsError::new("Invalid RGBA dimensions"));
     }
     let buffer = SharedPixelBuffer::<Rgba8Pixel>::clone_from_slice(rgba, width, height);
-    IMAGES.with_borrow_mut(|images| images[spool as usize] = Some(Image::from_rgba8(buffer)));
+    IMAGES.with_borrow_mut(|images| images[index] = Some(Image::from_rgba8(buffer)));
     Ok(())
 }
 
 pub fn spool_image(spool: Spool) -> Option<Image> {
-    IMAGES.with_borrow(|images| images[spool as usize].clone())
+    let index = match spool {
+        Spool::Bambu => 0,
+        Spool::Prusament => 1,
+        Spool::Created(_) => return None,
+    };
+    IMAGES.with_borrow(|images| images[index].clone())
 }

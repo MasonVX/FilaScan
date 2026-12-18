@@ -131,6 +131,22 @@ Der Simulator lädt keine Firmware herunter und greift auf kein Gerät zu.
 **Simulation zurücksetzen** stellt die ursprüngliche Version und den stabilen
 Kanal wieder her. Dabei wird auch der virtuelle NFC-Sticker geleert.
 
+## Neue Spulen und Webaufträge lokal testen
+
+Im lokalen Simulator mit **Plugin 0.4.0** stehen zwei neue Abläufe zur Verfügung.
+Beide verwenden Beispieldaten. Der Simulator verbindet sich nicht mit FilaMan.
+
+- **Neue Spule anlegen** öffnet die Auswahl von Hersteller, Material und Farbe.
+  Für Prusament PLA Galaxy Black und Bambu Lab PLA Basic Black gibt es
+  Beispielbilder. Den Lagerort per Liste oder simuliertem Lagerort-Tag wählen
+  und die Füllmenge mit den Tasten in 50-g-Schritten ändern. **Zum NFC-Sticker**
+  öffnet die Prüfung. Erst das Bestätigen eines geeigneten Stickers erzeugt
+  den Eintrag. Nach einer Unterbrechung denselben Sticker erneut auflegen.
+- **FilaMan-Webauftrag · Spule #42** in der lokalen Seitenleiste simuliert
+  eine bereits von FilaMan geprüfte Anforderung. Sticker auflegen, am
+  Display bestätigen oder abbrechen. Die öffentliche Demo hat keine Seitenleiste.
+- **Simulation zurücksetzen** leert den virtuellen Sticker und den Testbestand.
+
 ## Plugin-Status prüfen
 
 Wähle **Kein Tag** und ziehe das Display vom unteren Rand nach oben.
@@ -139,7 +155,8 @@ oben nach unten, um den Hinweis auf dem Startbildschirm zu prüfen.
 
 | Szenario | Erwartete Anzeige |
 | --- | --- |
-| Plugin 0.3.0 | Verbunden, NFC-Schreiben verfügbar |
+| Plugin 0.4.0 | NFC-Schreiben, Webaufträge und neue Spulen |
+| Plugin 0.3.0 | NFC-Schreiben für vorhandene Spulen am Gerät |
 | Plugin 0.2.1 | Import und Archivierung verfügbar, Updatehinweis für NFC |
 | Basismodus | Installation und Freigabe prüfen, keine Versionsangabe |
 | Offline oder kein WLAN | SD-Kopie, zuletzt bekannte Version, kein NFC-Schreiben |

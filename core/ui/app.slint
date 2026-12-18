@@ -14,6 +14,12 @@ export struct SpoolChoice {
     name: string,
 }
 
+export struct WizardChoice {
+    id: int,
+    name: string,
+    tint: color,
+}
+
 export enum LinkState { checking, disabled, no-wifi, offline, denied, basic, plugin }
 
 export struct DeviceStatus {
@@ -78,6 +84,23 @@ export global ReaderState {
     callback cancel-import();
     callback manage-location();
     callback archive-spool();
+
+    in-out property <bool> can-create-spool: false;
+    in-out property <int> wizard-step: 0;
+    in-out property <[WizardChoice]> wizard-choices: [];
+    in-out property <string> wizard-manufacturer: "";
+    in-out property <string> wizard-material: "";
+    in-out property <string> wizard-filament: "";
+    in-out property <image> wizard-image;
+    in-out property <bool> wizard-has-image: false;
+    in-out property <color> wizard-tint: #333b45;
+    in-out property <string> wizard-location: "";
+    in-out property <int> wizard-weight: 1000;
+    callback start-spool-wizard();
+    callback wizard-select(int);
+    callback wizard-back();
+    callback wizard-weight-change(int);
+    callback wizard-create();
 
     in-out property <bool> can-write-spool: false;
     in-out property <bool> tag-dialog: false;
