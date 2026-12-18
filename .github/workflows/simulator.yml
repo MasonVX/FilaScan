@@ -2,6 +2,11 @@ name: Build browser simulator
 
 on:
   workflow_dispatch:
+  workflow_call:
+    outputs:
+      artifact-id:
+        description: Tested browser demo
+        value: ${{ jobs.demo.outputs.artifact-id }}
   pull_request:
     branches: [main, beta]
     paths:
@@ -12,6 +17,8 @@ on:
       - core/src/app/spool_view.rs
       - shared/src/type2.rs
       - scripts/build-simulator-wasm.sh
+      - scripts/package-demo.sh
+      - scripts/test-simulator.sh
       - scripts/test-simulator-wasm.py
       - .github/workflows/simulator.yml
 
@@ -21,7 +28,9 @@ permissions:
 jobs:
   demo:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
+    outputs:
+      artifact-id: ${{ steps.archive.outputs.artifact-id }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -29,7 +38,10 @@ jobs:
       - name: Set up WebAssembly
         run: |
           rustup target add wasm32-unknown-unknown --toolchain stable
-          cargo +stable install wasm-bindgen-cli --version 0.2.126 --locked
+          version="$(awk '/^name = "wasm-bindgen"$/ {getline; gsub(/"/, "", $3); print $3; exit}' simulator/Cargo.lock)"
+          cargo +stable install wasm-bindgen-cli --version "=$version" --locked
+      - name: Test simulator and shared UI
+        run: ./scripts/test-simulator.sh
       - name: Build static demo
         run: ./scripts/build-simulator-wasm.sh
       - name: Test the Pages subdirectory in Chrome
@@ -40,8 +52,11 @@ jobs:
           server=$!
           trap 'kill "$server"' EXIT
           "$RUNNER_TEMP/smoke/bin/python" scripts/test-simulator-wasm.py http://127.0.0.1:8789/demo/beta/
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+      - name: Package tested demo
+        run: ./scripts/package-demo.sh
+      - id: archive
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: filascan-browser-demo
-          path: dist/demo/beta/
+          name: filascan-browser-demo-${{ github.sha }}-${{ github.run_attempt }}
+          path: dist/FilaScan-*-demo.tar.gz
           if-no-files-found: error

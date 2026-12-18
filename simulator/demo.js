@@ -120,7 +120,8 @@ export function prepareDemo(send, screen, status, reset) {
     const de = state.language === 'de';
     document.documentElement.lang = state.language;
     document.title = 'FilaScan · Demo';
-    find('#demo-name').textContent = de ? 'Interaktive Demo' : 'Interactive demo';
+    const version = document.querySelector('meta[name="firmware-version"]').content;
+    find('#demo-name').textContent = (de ? 'Interaktive Demo' : 'Interactive demo') + ' · ' + version;
     find('#pick').textContent = de ? 'Spule oder Sticker auswählen' : 'Choose a spool or sticker';
     find('#sticker').textContent = de ? 'NFC-Sticker' : 'NFC sticker';
     find('#binding').textContent = state.bound ? `FilaMan #${state.bound_spool_id}` :

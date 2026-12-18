@@ -3,6 +3,8 @@
 uv run --with playwright python scripts/test-simulator-wasm.py http://127.0.0.1:8789/
 """
 import sys
+from pathlib import Path
+import re
 
 from playwright.sync_api import expect, sync_playwright
 
@@ -37,6 +39,8 @@ def smoke(context, url, dev):
         return canvas.evaluate("c => c.toDataURL()")
 
     if not dev:
+        version = re.search(r'^version = "([^"]+)"', (Path(__file__).resolve().parents[1] / "core/Cargo.toml").read_text(), re.M)[1]
+        expect(page.locator("#demo-name")).to_contain_text(version)
         expect(page.locator("html")).to_have_attribute("lang", "en")
         expect(page.locator("#language")).to_have_value("en")
         expect(page.locator("#status")).to_have_text("Place a spool or NFC tag on the reader")
@@ -143,6 +147,7 @@ if __name__ == "__main__":
         demo = smoke(context, url, False)
         demo.click("#reset")
         demo.set_viewport_size({"width": 375, "height": 812})
+        expect(demo.locator("#demo-name")).to_be_visible()
         rows = demo.locator("[data-tag]").evaluate_all("items => items.map(i => i.offsetTop)")
         assert len(rows) == 3 and len(set(rows)) == 1, "Mobile samples must share one row"
         demo.click('[data-tag="bambu"]')

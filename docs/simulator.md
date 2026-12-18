@@ -45,12 +45,22 @@ uv run --with playwright python scripts/test-simulator-wasm.py http://127.0.0.1:
 ```
 
 `./scripts/build-simulator-wasm.sh` erzeugt die statischen Dateien unter
-`dist/demo/beta/`. Der Workflow **Build browser simulator** prüft beide Modi
-unter diesem Unterpfad und erstellt ein Artefakt. Für eine Veröffentlichung wird
-der geprüfte Inhalt von `dist/demo/beta/` im Root des Branches `demo-beta`
-abgelegt. Der Website-Workflow auf `main` übernimmt diesen Stand bei jedem
-Deployment nach `public/demo/beta/`. Nach einer reinen Demo-Aktualisierung
-den Workflow **Publish web installer** auf `main` manuell starten.
+`dist/demo/beta/`. Die Kopfzeile zeigt die Firmwareversion aus
+`core/Cargo.toml`. Mit `./scripts/package-demo.sh` lässt sich das getestete
+Verzeichnis lokal als `dist/FilaScan-<Version>-demo.tar.gz` verpacken.
+
+### Veröffentlichung mit einer Beta
+
+Für jeden Beta-Tag baut GitHub Actions den Simulator und die Gerätefirmware
+parallel aus demselben Commit. Der Simulator-Workflow prüft die Tag-Formate,
+die Slint-Oberfläche und beide Browsermodi in Chrome. Erst wenn beide Builds
+und die Tests bestanden sind, wird das Demo-Archiv an die Vorabversion angehängt.
+
+GitHub Pages verwendet für die Demo und den Beta-OTA-Kanal denselben
+Release. Auch beim Veröffentlichen einer stabilen Firmware oder einer
+Website-Änderung wird das archivierte Beta-Paket übernommen. Fehlt es oder
+stimmt die enthaltene Version nicht, stoppt die Veröffentlichung vor dem
+Deployment. Die bisherige Website bleibt dann online.
 
 Der Simulator verwendet Beispieldaten im Arbeitsspeicher. Reichweite, RF-Timing
 und echte PN5180-/PN532-Kommunikation werden auf dem Gerät geprüft. Die
