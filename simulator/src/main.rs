@@ -469,6 +469,9 @@ fn scan(state: &ReaderState, model: &mut Model) {
         );
     }
     if state.get_tag_dialog() {
+        if model.write_result.is_none() {
+            state.set_tag_assigned(false);
+        }
         let (message, confirm) = match model.write_result {
             Some(result) => (result, false),
             None => model.preview(),
@@ -673,7 +676,14 @@ fn connect(view: &AppWindow, model: &Rc<RefCell<Model>>) {
         let view = weak.unwrap();
         let state = view.global::<ReaderState>();
         let mut model = model_ref.borrow_mut();
-        let message = match model.confirm() {
+        let creating = model.pending_creation.is_some();
+        let result = model.confirm();
+        state.set_tag_assigned(result.is_ok());
+        let message = match result {
+            Ok(()) if creating => Message(
+                "Spule angelegt und Sticker zugeordnet",
+                "Spool created and sticker assigned",
+            ),
             Ok(()) => Message(
                 "Sticker verifiziert und zugeordnet",
                 "Sticker verified and assigned",

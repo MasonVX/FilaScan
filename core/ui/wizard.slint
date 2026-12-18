@@ -140,7 +140,7 @@ export component SpoolWizardView inherits Rectangle {
                 width: 180px;
                 primary: true;
                 enabled: ReaderState.can-create-spool;
-                label: ReaderState.german ? "Sticker prüfen" : "Check sticker";
+                label: ReaderState.german ? "Weiter" : "Next";
                 clicked => { ReaderState.wizard-create(); }
             }
         }

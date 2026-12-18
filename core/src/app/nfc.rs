@@ -199,6 +199,7 @@ impl ReaderController {
         self.armed_for_location = false;
         self.nfc_session = Some(WriteSession { scope, spool_id, web: None, candidate: None, writing_uid: None, retry: None });
         state.set_spool_picker(false);
+        state.set_tag_assigned(false);
         state.set_tag_dialog(true);
         state.set_tag_target(if name.is_empty() {
             format!("FilaMan #{}", spool_id).into()
@@ -378,6 +379,7 @@ impl ReaderController {
                 let state = window.global::<ReaderState>();
                 let message = match result {
                     TagBindingOutcome::Assigned => {
+                        state.set_tag_assigned(true);
                         controller.end_web_write(Some(confirmed_uid), "");
                         controller.log_info("NFC sticker assigned in FilaMan");
                         controller.t("Sticker verified and assigned", "Sticker verifiziert und zugeordnet")

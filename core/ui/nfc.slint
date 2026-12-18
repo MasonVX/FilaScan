@@ -104,7 +104,8 @@ export component NfcTagView inherits Rectangle {
                 clicked => { ReaderState.choose-tag-spool(); }
             }
             CloseButton {
-                label: ReaderState.creating-spool ? (ReaderState.german ? "Abbrechen" : "Cancel")
+                label: ReaderState.tag-assigned && !ReaderState.spool-picker ? (ReaderState.german ? "Fertig" : "Done")
+                    : ReaderState.creating-spool ? (ReaderState.german ? "Abbrechen" : "Cancel")
                     : (ReaderState.german ? "Schließen" : "Close");
                 enabled: !ReaderState.tag-busy;
                 clicked => { ReaderState.cancel-tag-write(); }

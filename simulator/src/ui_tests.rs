@@ -421,6 +421,7 @@ fn displays_spool_details_and_completes_an_interrupted_nfc_write() {
         value: Fault::Interrupted,
     });
     tap(240., 235.);
+    assert!(!state.get_tag_assigned());
     assert!(state.get_tag_prompt().contains("unterbrochen"));
     assert!(model.borrow().bound_spool().is_none());
     assert!(!state.get_tag_can_confirm());
@@ -501,6 +502,7 @@ fn displays_spool_details_and_completes_an_interrupted_nfc_write() {
     assert_eq!(state.get_wizard_location(), "Trockenbox 1");
     tap(380., 285.);
     assert!(state.get_creating_spool());
+    assert!(state.get_tag_prompt().contains("Place a blank NFC sticker"));
     tap(105., 285.);
     assert_eq!(state.get_wizard_step(), 4);
     assert_eq!(state.get_wizard_location(), "Trockenbox 1");
@@ -522,6 +524,8 @@ fn displays_spool_details_and_completes_an_interrupted_nfc_write() {
     act(Action::Tag { value: Tag::Ntag });
     assert!(state.get_tag_can_confirm());
     tap(240., 235.);
+    assert!(state.get_tag_assigned());
+    assert_eq!(state.get_tag_prompt(), "Spool created and sticker assigned");
     assert_eq!(model.borrow().created.len(), 1);
     assert_eq!(model.borrow().bound_spool(), Some(Spool::Created(100)));
     state.invoke_cancel_tag_write();

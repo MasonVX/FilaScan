@@ -82,10 +82,10 @@ def smoke(context, url, dev):
     tap(220, 285)  # New spool
     for _ in range(3):
         tap(100, 80)  # Prusament > PLA > Galaxy Black
-    tap(380, 285)  # Check sticker
+    tap(380, 285)  # Next
     place("ntag")
     tap(240, 235)
-    expect(page.locator("#status")).to_contain_text("Sticker verifiziert und zugeordnet")
+    expect(page.locator("#status")).to_contain_text("Spule angelegt und Sticker zugeordnet")
     tap(350, 285)
     expect(page.locator("#status")).to_contain_text("#100")
     page.click("#reset")
