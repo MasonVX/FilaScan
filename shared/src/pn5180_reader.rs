@@ -122,12 +122,14 @@ async fn write_type2_image(
 }
 
 async fn run_type2_write(pn5180: &mut Device, request: Type2WriteRequest) -> Result<(), String> {
+    // The polling loop just selected this NTAG. WUPA is not a valid command
+    // in ACTIVE. Restart the RF field before both independent UID checks.
     let Some(target) = pn5180
-        .activate_type_a(true)
+        .reacquire_type_a()
         .await
         .map_err(|error| format!("could not reselect confirmed Type 2 tag: {error:?}"))?
     else {
-        return Err("confirmed Type 2 tag is no longer present".into());
+        return Err("PN5180: no tag detected before writing".into());
     };
     if target.uid != request.uid {
         return Err("a different Type 2 tag is selected".into());
@@ -147,17 +149,17 @@ async fn run_type2_write(pn5180: &mut Device, request: Type2WriteRequest) -> Res
     }.ok_or("NFC contents do not match a valid blank or interrupted write")?;
     write_type2_image(pn5180, &image, request.replacement_user_memory.len()).await?;
     let Some(target) = pn5180
-        .activate_type_a(true)
+        .reacquire_type_a()
         .await
         .map_err(|error| format!("could not reselect NTAG for readback: {error:?}"))?
     else {
-        return Err("NTAG disappeared before readback verification".into());
+        return Err("PN5180: no NTAG detected during readback".into());
     };
     if target.uid != request.uid {
         return Err("a different Type 2 tag is selected for readback".into());
     }
     let Some(verified) = read_type2(pn5180).await? else {
-        return Err("NTAG disappeared before readback verification".into());
+        return Err("PN5180: no NTAG detected during readback".into());
     };
     if verified.user_memory != image {
         return Err("NTAG readback did not match the written image".into());
