@@ -239,9 +239,18 @@ pub fn connect_wizard(view: &AppWindow, model: &Rc<RefCell<Model>>) {
         }
     });
     let weak = view.as_weak();
+    let back_model = model.clone();
     s.on_wizard_back(move || {
         let v = weak.unwrap();
         let s = v.global::<ReaderState>();
+        if s.get_creating_spool() {
+            back_model.borrow_mut().reset_session();
+            s.set_creating_spool(false);
+            s.set_tag_dialog(false);
+            s.set_tag_can_confirm(false);
+            s.set_wizard_step(4);
+            return;
+        }
         match s.get_wizard_step() {
             2 => manufacturers(&s),
             3 => materials(&s),

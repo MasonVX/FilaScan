@@ -430,6 +430,7 @@ fn scan(state: &ReaderState, model: &mut Model) {
     let de = state.get_german();
     let text = |german, english| Message(german, english).text(de);
     let mode = model.mode;
+    state.set_creating_spool(model.pending_creation.is_some());
     state.set_can_create_spool(mode == Mode::Online);
     let plugin = matches!(mode, Mode::Online | Mode::Sticker | Mode::Legacy);
     let cached = mode.offline();
@@ -679,6 +680,7 @@ fn connect(view: &AppWindow, model: &Rc<RefCell<Model>>) {
             ),
             Err(error) => error,
         };
+        state.set_creating_spool(model.pending_creation.is_some());
         model.write_result = Some(message);
         state.set_tag_can_confirm(false);
         state.set_tag_prompt(message.text(state.get_german()).into());

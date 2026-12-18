@@ -18,7 +18,7 @@ export component SpoolWizardView inherits Rectangle {
             text: ReaderState.wizard-step == 1 ? (ReaderState.german ? "Hersteller auswählen" : "Select manufacturer")
                 : ReaderState.wizard-step == 2 ? (ReaderState.german ? "Material auswählen" : "Select material")
                 : ReaderState.wizard-step == 3 ? (ReaderState.german ? "Filament auswählen" : "Select filament")
-                : ReaderState.wizard-step == 4 ? (ReaderState.german ? "Spule bestätigen" : "Confirm spool")
+                : ReaderState.wizard-step == 4 ? (ReaderState.german ? "Spulendaten" : "Spool details")
                 : ReaderState.wizard-step == 6 ? (ReaderState.german ? "Lagerort-Tag lesen" : "Read location tag")
                 : ReaderState.german ? "Lagerort auswählen" : "Select location";
         }
@@ -128,18 +128,21 @@ export component SpoolWizardView inherits Rectangle {
         HorizontalLayout {
             height: 42px;
             spacing: 6px;
-            ActionButton {
+            if ReaderState.wizard-step > 1: ActionButton {
                 label: ReaderState.german ? "Zurück" : "Back";
                 clicked => { ReaderState.wizard-back(); }
             }
+            CloseButton {
+                label: ReaderState.german ? "Abbrechen" : "Cancel";
+                clicked => { ReaderState.cancel-tag-write(); }
+            }
             if ReaderState.wizard-step == 4: ActionButton {
-                width: 208px;
+                width: 180px;
                 primary: true;
                 enabled: ReaderState.can-create-spool;
-                label: ReaderState.german ? "Zum NFC-Sticker" : "Continue to sticker";
+                label: ReaderState.german ? "Sticker prüfen" : "Check sticker";
                 clicked => { ReaderState.wizard-create(); }
             }
-            CloseButton { clicked => { ReaderState.cancel-tag-write(); } }
         }
     }
 }

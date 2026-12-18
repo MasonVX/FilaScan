@@ -139,7 +139,7 @@ Beide verwenden Beispieldaten. Der Simulator verbindet sich nicht mit FilaMan.
 - **Neue Spule anlegen** öffnet die Auswahl von Hersteller, Material und Farbe.
   Für Prusament PLA Galaxy Black und Bambu Lab PLA Basic Black gibt es
   Beispielbilder. Den Lagerort per Liste oder simuliertem Lagerort-Tag wählen
-  und die Füllmenge mit den Tasten in 50-g-Schritten ändern. **Zum NFC-Sticker**
+  und die Füllmenge mit den Tasten in 50-g-Schritten ändern. **Sticker prüfen**
   öffnet die Prüfung. Erst das Bestätigen eines geeigneten Stickers erzeugt
   den Eintrag. Nach einer Unterbrechung denselben Sticker erneut auflegen.
 - **FilaMan-Webauftrag · Spule #42** in der lokalen Seitenleiste simuliert

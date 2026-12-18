@@ -78,7 +78,9 @@ export component NfcTagView inherits Rectangle {
             vertical-stretch: 1;
             if ReaderState.tag-can-confirm: ActionButton {
                 y: parent.height - self.height;
-                label: ReaderState.german ? "Bestätigen" : "Confirm";
+                label: ReaderState.creating-spool
+                    ? (ReaderState.german ? "Spule anlegen und Sticker schreiben" : "Create spool and write sticker")
+                    : (ReaderState.german ? "Bestätigen" : "Confirm");
                 primary: true;
                 enabled: !ReaderState.tag-busy;
                 clicked => { ReaderState.confirm-tag-write(); }
@@ -91,12 +93,19 @@ export component NfcTagView inherits Rectangle {
                 label: ReaderState.german ? "Neue Spule anlegen" : "Create new spool";
                 clicked => { ReaderState.start-spool-wizard(); }
             }
-            if !ReaderState.spool-picker && ReaderState.can-choose-tag-spool: ActionButton {
+            if ReaderState.creating-spool: ActionButton {
+                label: ReaderState.german ? "Zurück" : "Back";
+                enabled: !ReaderState.tag-busy;
+                clicked => { ReaderState.wizard-back(); }
+            }
+            if !ReaderState.creating-spool && !ReaderState.spool-picker && ReaderState.can-choose-tag-spool: ActionButton {
                 label: ReaderState.german ? "Andere Spule" : "Other spool";
                 enabled: !ReaderState.tag-busy;
                 clicked => { ReaderState.choose-tag-spool(); }
             }
             CloseButton {
+                label: ReaderState.creating-spool ? (ReaderState.german ? "Abbrechen" : "Cancel")
+                    : (ReaderState.german ? "Schließen" : "Close");
                 enabled: !ReaderState.tag-busy;
                 clicked => { ReaderState.cancel-tag-write(); }
             }

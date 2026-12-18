@@ -499,7 +499,21 @@ fn displays_spool_details_and_completes_an_interrupted_nfc_write() {
     tap(100., 128.);
     assert_eq!(state.get_wizard_step(), 4);
     assert_eq!(state.get_wizard_location(), "Trockenbox 1");
-    tap(240., 285.);
+    tap(380., 285.);
+    assert!(state.get_creating_spool());
+    tap(105., 285.);
+    assert_eq!(state.get_wizard_step(), 4);
+    assert_eq!(state.get_wizard_location(), "Trockenbox 1");
+    tap(200., 285.);
+    assert_eq!(state.get_wizard_step(), 0);
+    assert!(!state.get_tag_dialog());
+    assert!(model.borrow().created.is_empty());
+    state.invoke_start_spool_wizard();
+    for _ in 0..3 { tap(100., 80.); }
+    tap(270., 177.);
+    tap(100., 235.);
+    tap(100., 128.);
+    tap(380., 285.);
     assert!(state.get_tag_dialog());
     assert!(model.borrow().created.is_empty());
     assert!(!state.get_tag_can_confirm());
