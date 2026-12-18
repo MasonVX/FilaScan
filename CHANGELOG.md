@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.0-beta.5 - 2026-12-18
+
+- Fix PN5180 sticker writes that failed with “confirmed Type 2 tag is no longer
+  present” even when the sticker stayed on the reader.
+- Show filament details, remaining weight, temperatures and supported product
+  images for verified FilaMan stickers. Existing stickers need no rewrite.
+- Show filament and color in the spool picker when available. Cache details
+  for up to 128 tagged spools for offline use.
+
 ## 0.3.0-beta.4 - 2026-12-13
 
 - Show full-screen progress for firmware updates started on the device or
