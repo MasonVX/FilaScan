@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.0-beta.8 - 2026-12-19
+
+- PN5180 readers now retry failed NTAG scans while the sticker stays in place. The web console reports reception errors in plain language.
+- Display FilaScan spool stickers after reading the complete spool record. Writing and clearing still require a full scan and readback.
+
 ## 0.3.0-beta.7 - 2026-12-19
 
 - Clear a FilaScan sticker from an active or archived spool with FilaScan Import 0.4.2+. The scanner asks for the same sticker again if removed.
