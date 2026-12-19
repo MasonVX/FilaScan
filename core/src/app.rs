@@ -92,6 +92,7 @@ pub struct ReaderController {
     armed_for_location: bool,
     nfc_session: Option<nfc::WriteSession>,
     wizard: Option<wizard::Wizard>,
+    displayed_sticker_uid: Option<[u8; 7]>,
     present_sticker: Option<([u8; 7], Vec<u8>)>,
     completed_creation: Option<(FilaManScope, u64, [u8; 7])>,
     spool_choice_page: u16,
@@ -134,6 +135,7 @@ pub fn init_app(
         armed_for_location: false,
         nfc_session: None,
         wizard: None,
+        displayed_sticker_uid: None,
         present_sticker: None,
         completed_creation: None,
         spool_choice_page: 1,
@@ -173,27 +175,9 @@ pub fn init_app(
                         if controller.inventory_scope.is_some() && !scope_is_current {
                             controller.reset_filaman_context();
                         }
-                        if state.get_native_sticker() {
-                            let ready = scope_is_current && controller.can_reuse_present_sticker() && state.get_can_choose_tag_spool();
-                            state.set_can_reuse_sticker(ready);
-                            state.set_can_clear_sticker(ready && service.can_clear_sticker());
-                            if !ready {
-                                let reason = if !state.get_can_choose_tag_spool() {
-                                    controller.t("Check FilaMan connection and plugin", "FilaMan-Verbindung und Plugin prüfen").into()
-                                } else if !service.can_reuse_sticker() {
-                                    controller.t("Requires FilaScan Import 0.4.1+", "Benötigt FilaScan Import ab 0.4.1").into()
-                                } else if state.get_filaman_busy() {
-                                    controller.t("Checking assignment…", "Zuordnung wird geprüft…").into()
-                                } else if controller.registered_spool_id.is_none() {
-                                    controller.t("Assignment not verified", "Zuordnung nicht bestätigt").into()
-                                } else if !state.get_sticker_issue().is_empty() {
-                                    state.get_sticker_issue()
-                                } else {
-                                    controller.t("Place the same sticker back on the reader", "Denselben Sticker erneut auflegen").into()
-                                };
-                                state.set_reuse_hint(reason);
-                            }
-                        }
+                        state.set_can_clear_sticker(scope_is_current && controller.displayed_sticker_uid.is_some()
+                            && controller.registered_spool_id.is_some() && service.can_clear_sticker()
+                            && state.get_can_choose_tag_spool());
                         state.set_can_write_spool(!state.get_archived() && scope_is_current && controller.registered_spool_id.is_some()
                             && !controller.offline_pending && state.get_can_choose_tag_spool());
                     }
@@ -387,7 +371,7 @@ impl ReaderController {
         let state = window.global::<ReaderState>();
         state.set_archived(false);
         state.set_native_sticker(false);
-        state.set_can_reuse_sticker(false);
+        self.displayed_sticker_uid = None;
         state.set_can_clear_sticker(false);
         state.set_has_location_action(false);
         state.set_can_write_spool(false);

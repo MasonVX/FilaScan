@@ -243,8 +243,18 @@ export component SpoolView inherits Rectangle {
             height: 42px;
             spacing: 8px;
             ActionButton {
-                width: 82px;
-                label: root.de ? "Start" : "Home";
+                width: 56px;
+                label: "";
+                accessible-role: button;
+                accessible-label: root.de ? "Zurück zum Start" : "Back to home";
+                Image {
+                    x: 16px;
+                    y: 9px;
+                    width: 24px;
+                    height: 24px;
+                    source: @image-url("back.svg");
+                    opacity: ReaderState.filaman-busy ? 0.5 : 1;
+                }
                 enabled: !ReaderState.filaman-busy;
                 clicked => { ReaderState.go-home(); }
             }
@@ -295,7 +305,7 @@ export component SpoolView inherits Rectangle {
         Rectangle {
             x: parent.width - self.width - 12px;
             y: max(2px, parent.height - self.height - 84px);
-            width: ReaderState.native-sticker ? 274px : 210px;
+            width: 210px;
             height: actions.preferred-height;
             background: Theme.canvas;
             border-width: 1px;
@@ -312,14 +322,6 @@ export component SpoolView inherits Rectangle {
                     label: root.de ? "Farbe anzeigen" : "Show color";
                     clicked => { root.page = SpoolPage.color-preview; }
                 }
-                if ReaderState.native-sticker: ActionButton {
-                    label: root.de ? "Sticker wiederverwenden" : "Reuse sticker";
-                    enabled: ReaderState.can-reuse-sticker && ReaderState.can-choose-tag-spool && !ReaderState.filaman-busy;
-                    clicked => {
-                        root.page = SpoolPage.overview;
-                        ReaderState.reuse-sticker();
-                    }
-                }
                 if ReaderState.native-sticker && ReaderState.can-clear-sticker: ActionButton {
                     label: root.de ? "Sticker leeren" : "Clear sticker";
                     normal-color: #49252d;
@@ -328,15 +330,6 @@ export component SpoolView inherits Rectangle {
                         root.page = SpoolPage.overview;
                         ReaderState.clear-sticker();
                     }
-                }
-                if ReaderState.native-sticker && !ReaderState.can-reuse-sticker: Text {
-                    height: 34px;
-                    font-size: Theme.caption;
-                    color: Theme.caution;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
-                    wrap: word-wrap;
-                    text: ReaderState.reuse-hint;
                 }
                 if root.show-write: ActionButton {
                     label: root.de ? "Sticker hinzufügen" : "Add sticker";

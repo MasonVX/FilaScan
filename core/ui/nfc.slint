@@ -3,12 +3,6 @@ import { ActionButton, CloseButton, Theme } from "components.slint";
 
 export component NfcTagView inherits Rectangle {
     background: Theme.canvas;
-    private property <bool> approving: false;
-    private property <bool> ready: ReaderState.tag-can-confirm;
-    changed ready => { root.approving = false; }
-    private property <string> prompt: ReaderState.tag-prompt;
-    changed prompt => { root.approving = false; }
-
     VerticalLayout {
         padding-left: 12px;
         padding-right: 12px;
@@ -46,10 +40,7 @@ export component NfcTagView inherits Rectangle {
                 font-size: Theme.body;
                 vertical-alignment: center;
                 wrap: word-wrap;
-                text: root.approving
-                    ? (ReaderState.german ? "Sticker überschreiben und neu zuordnen? Die bisherige Spule bleibt erhalten."
-                        : "Rewrite and reassign this sticker? The previous spool will be kept.")
-                    : ReaderState.tag-prompt;
+                text: ReaderState.tag-prompt;
             }
         }
 
@@ -89,27 +80,13 @@ export component NfcTagView inherits Rectangle {
                 y: parent.height - self.height;
                 label: ReaderState.release-retry ? (ReaderState.german ? "Freigabe erneut versuchen" : "Retry release")
                     : ReaderState.clearing-sticker ? (ReaderState.german ? "Sticker jetzt leeren" : "Clear sticker now")
-                    : ReaderState.reusing-sticker && !root.approving
-                    ? (ReaderState.german ? "Sticker wiederverwenden" : "Reuse sticker")
-                    : root.approving ? (ReaderState.creating-spool
-                        ? (ReaderState.german ? "Spule anlegen und Sticker umschreiben" : "Create spool and rewrite sticker")
-                        : (ReaderState.german ? "Umschreiben bestätigen" : "Confirm rewrite"))
                     : ReaderState.creating-spool
                     ? (ReaderState.german ? "Spule anlegen und Sticker schreiben" : "Create spool and write sticker")
                     : (ReaderState.german ? "Bestätigen" : "Confirm");
                 primary: !ReaderState.clearing-sticker || ReaderState.release-retry;
                 normal-color: #792d38;
                 enabled: !ReaderState.tag-busy;
-                clicked => {
-                    if ReaderState.clearing-sticker {
-                        ReaderState.confirm-tag-write(true);
-                    } else if ReaderState.reusing-sticker && !root.approving {
-                        root.approving = true;
-                    } else {
-                        ReaderState.confirm-tag-write(root.approving);
-                        root.approving = false;
-                    }
-                }
+                clicked => { ReaderState.confirm-tag-write(ReaderState.clearing-sticker); }
             }
         }
         HorizontalLayout {
@@ -124,14 +101,14 @@ export component NfcTagView inherits Rectangle {
                 enabled: !ReaderState.tag-busy;
                 clicked => { ReaderState.wizard-back(); }
             }
-            if !ReaderState.clearing-sticker && !root.approving && !ReaderState.creating-spool && !ReaderState.spool-picker && ReaderState.can-choose-tag-spool: ActionButton {
+            if !ReaderState.clearing-sticker && !ReaderState.creating-spool && !ReaderState.spool-picker && ReaderState.can-choose-tag-spool: ActionButton {
                 label: ReaderState.german ? "Andere Spule" : "Other spool";
                 enabled: !ReaderState.tag-busy;
                 clicked => { ReaderState.choose-tag-spool(); }
             }
             CloseButton {
                 label: ReaderState.tag-assigned && !ReaderState.spool-picker ? (ReaderState.german ? "Fertig" : "Done")
-                    : ReaderState.creating-spool || ReaderState.reusing-sticker || ReaderState.clearing-sticker ? (ReaderState.german ? "Abbrechen" : "Cancel")
+                    : ReaderState.creating-spool || ReaderState.clearing-sticker ? (ReaderState.german ? "Abbrechen" : "Cancel")
                     : (ReaderState.german ? "Schließen" : "Close");
                 enabled: !ReaderState.tag-busy;
                 clicked => { ReaderState.cancel-tag-write(); }

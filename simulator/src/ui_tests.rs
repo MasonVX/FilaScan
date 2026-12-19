@@ -470,43 +470,40 @@ fn displays_spool_details_and_completes_an_interrupted_nfc_write() {
     act(Action::Tag { value: Tag::Ntag });
     assert!(state.get_archived());
     act(Action::Mode { value: Mode::Sticker });
-    assert!(!state.get_can_reuse_sticker());
-    assert!(state.get_reuse_hint().contains("0.4.1"));
+    assert!(!state.get_can_clear_sticker());
     act(Action::Mode { value: Mode::Online });
-    assert!(state.get_can_reuse_sticker());
+    act(Action::Tag { value: Tag::None });
+    assert!(state.get_has_spool() && state.get_can_clear_sticker());
     tap(440., 262.);
     tap(340., 210.);
     assert!(state.get_clearing_sticker());
+    assert!(!state.get_tag_can_confirm());
+    assert!(state.get_tag_prompt().contains("same sticker"));
+    act(Action::Tag { value: Tag::Locked });
+    assert!(!state.get_tag_can_confirm());
+    assert!(state.get_tag_prompt().contains("Wrong sticker"));
+    act(Action::Tag { value: Tag::Ntag });
     assert!(state.get_tag_can_confirm());
+    act(Action::Tag { value: Tag::None });
+    assert!(!state.get_tag_can_confirm());
     tap(240., 285.);
     assert!(model.borrow().written());
     assert!(!state.get_clearing_sticker());
-    // Restore the active fixture for the existing transfer checks.
-    model.borrow_mut().archived.clear();
+    assert!(state.get_archived());
+    state.invoke_clear_sticker();
     act(Action::Tag { value: Tag::Ntag });
-
-    // The menu and the first confirmation never change the sticker.
-    assert!(state.get_can_reuse_sticker());
-    tap(440., 262.);
-    tap(340., 120.);
-    assert!(state.get_spool_picker());
-    tap(240., 104.);
-    assert!(state.get_reusing_sticker());
-    assert!(state.get_tag_prompt().contains("#73"));
-    assert!(state.get_tag_target().contains("#42"));
-    tap(240., 235.);
-    assert_eq!(model.borrow().bound_spool(), Some(Spool::Prusament));
-    tap(240., 285.);
-    assert!(!state.get_tag_dialog());
-    assert_eq!(model.borrow().bound_spool(), Some(Spool::Prusament));
-    state.invoke_reuse_sticker();
-    tap(240., 104.);
-    tap(240., 235.);
     tap(240., 235.);
     assert!(state.get_tag_assigned());
-    assert_eq!(model.borrow().bound_spool(), Some(Spool::Bambu));
+    tap(240., 285.);
+    assert!(!state.get_has_spool());
+    assert!(!model.borrow().written());
+    tap(220., 235.);
+    tap(240., 104.);
+    tap(240., 235.);
+    assert!(state.get_tag_assigned());
     state.invoke_cancel_tag_write();
     assert_eq!(state.get_filaman_spool_id(), "#42");
+    model.borrow_mut().archived.clear();
 
     // An assigned sticker gets its display data from FilaMan, including after a cache round trip.
     use crate::filaman_details::NativeDetails;

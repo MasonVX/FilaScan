@@ -133,7 +133,7 @@ pub struct Model {
     candidate: Option<Candidate>,
     retry_blank: Option<Vec<u8>>,
     pub web_request: bool,
-    pub reuse_source: Option<u64>,
+    pub sticker_displayed: bool,
     pub clearing: bool,
 }
 
@@ -164,7 +164,7 @@ impl Default for Model {
             candidate: None,
             retry_blank: None,
             web_request: false,
-            reuse_source: None,
+            sticker_displayed: false,
             clearing: false,
         }
     }
@@ -218,6 +218,7 @@ impl Model {
             Tag::Bambu => Some(Spool::Bambu),
             Tag::Prusament => Some(Spool::Prusament),
             Tag::Ntag => self.bound_spool(),
+            Tag::None if self.sticker_displayed => self.bound_spool(),
             _ => None,
         }
     }
@@ -268,7 +269,6 @@ impl Model {
         self.candidate = None;
         self.retry_blank = None;
         self.web_request = false;
-        self.reuse_source = None;
         self.clearing = false;
         self.pending_creation = None;
     }
@@ -288,6 +288,14 @@ impl Model {
                 ),
             };
             return (reason, false);
+        }
+        if self.clearing && self.tag != Tag::Ntag {
+            return (if self.tag == Tag::None {
+                Message("Bitte denselben Sticker wieder auflegen.", "Place the same sticker back on the reader.")
+            } else {
+                Message("Anderer Sticker. Bitte den ursprünglichen Sticker wieder auflegen.",
+                    "Wrong sticker. Place the original sticker back on the reader.")
+            }, false);
         }
         let Some(uid) = self.tag.uid() else {
             if self.pending_creation.is_some() {
@@ -312,18 +320,14 @@ impl Model {
             &self.memory
         };
         let retry = self.retry_blank.as_deref().filter(|_| uid == NTAG_UID);
-        let source = self.bound.filter(|s| self.clearing || *s != self.target).map(Spool::id);
-        let preview = if let Some(old) = source {
-            let original = retry.unwrap_or(memory);
-            if self.mode != Mode::Online || self.web_request || self.tag != Tag::Ntag {
-                return (Message("Sticker bereits belegt.", "Sticker already assigned."), false);
+        let preview = if self.clearing {
+            if self.mode != Mode::Online || self.web_request || self.bound != Some(self.target) {
+                return (Message("Zuordnung nicht bestätigt.", "Assignment not verified."), false);
             }
-            self.reuse_source = Some(old);
-            if self.clearing {
-                type2::clear_preview(original, memory, old)
-            } else {
-                type2::reuse_preview(original, memory, old, self.target.id())
-            }.ok_or(PreviewError::Ineligible)
+            type2::clear_preview(retry.unwrap_or(memory), memory, self.target.id()).ok_or(PreviewError::Ineligible)
+        } else if type2::reusable_spool(memory).is_some_and(|id| id != self.target.id()) {
+            return (Message("Sticker bereits belegt. Zuerst im Menü der bisherigen Spule leeren.",
+                "Sticker already assigned. Clear it from its spool menu first."), false);
         } else {
             type2::preview_spool_write(memory, memory.len(), self.tag == Tag::Ntag, self.target.id(), retry)
         };
@@ -383,10 +387,10 @@ impl Model {
         self.confirm_write(false)
     }
 
-    pub fn confirm_write(&mut self, reuse: bool) -> Result<(), Message> {
-        if reuse != self.reuse_source.is_some() || reuse && (self.mode != Mode::Online || self.web_request
-            || self.bound.map(Spool::id) != self.reuse_source) {
-            return Err(Message("Wiederverwendung nicht bestätigt.", "Reuse not confirmed."));
+    pub fn confirm_write(&mut self, clear: bool) -> Result<(), Message> {
+        if clear != self.clearing || clear && (self.mode != Mode::Online || self.web_request
+            || self.bound != Some(self.target)) {
+            return Err(Message("Leeren nicht bestätigt.", "Clearing not confirmed."));
         }
         if !self.mode.can_write() {
             return Err(Message(
@@ -411,7 +415,7 @@ impl Model {
         let preview = candidate.preview;
         if !preview.already_written {
             let image = match &preview.recovery_blank {
-                Some(original) if reuse => type2::reuse_image(original, &self.memory, self.reuse_source.unwrap(), &preview.replacement),
+                Some(original) if clear => type2::reuse_image(original, &self.memory, self.target.id(), &preview.replacement),
                 Some(blank) => {
                     type2::interrupted_write_image(blank, &self.memory, &preview.replacement)
                 }
@@ -564,6 +568,7 @@ mod tests {
             let mut sim = presented();
             assert!(sim.preview().1);
             sim.confirm().unwrap();
+            sim.start_session(Spool::Bambu);
             sim.clearing = true;
             sim.tag = Tag::Bambu;
             assert!(!sim.preview().1);
@@ -583,31 +588,14 @@ mod tests {
     }
 
     #[test]
-    fn reassigns_only_after_confirmation_and_verification() {
-        for fault in [Fault::Interrupted, Fault::Readback, Fault::Binding] {
-            let mut sim = presented();
-            assert!(sim.preview().1);
-            sim.confirm().unwrap();
-            let original = sim.memory.clone();
-            sim.start_session(Spool::Prusament);
-            sim.mode = Mode::Sticker;
-            assert!(!sim.preview().1);
-            sim.mode = Mode::Online;
-            sim.web_request = true;
-            assert!(!sim.preview().1);
-            sim.web_request = false;
-            assert!(sim.preview().1);
-            assert!(sim.confirm().is_err());
-            assert_eq!(sim.memory, original);
-            sim.fault = fault;
-            assert!(sim.confirm_write(true).is_err());
-            assert_eq!(sim.bound, Some(Spool::Bambu));
-            sim.tag = Tag::Ntag;
-            assert!(sim.preview().1);
-            sim.confirm_write(true).unwrap();
-            assert_eq!(sim.bound_spool(), Some(Spool::Prusament));
-            assert_eq!(sim.location(Spool::Bambu), (1, false));
-        }
+    fn assigned_sticker_must_be_cleared_before_switching_spools() {
+        let mut sim = presented();
+        assert!(sim.preview().1);
+        sim.confirm().unwrap();
+        sim.start_session(Spool::Prusament);
+        assert!(!sim.preview().1);
+        assert!(sim.confirm_write(true).is_err());
+        assert_eq!(sim.bound_spool(), Some(Spool::Bambu));
     }
 
     #[test]
@@ -623,7 +611,7 @@ mod tests {
         sim.confirm().unwrap();
         assert_eq!(sim.scanned_spool(), Some(Spool::Prusament));
         sim.start_session(Spool::Bambu);
-        assert!(sim.preview().1);
+        assert!(!sim.preview().1);
         assert!(sim.confirm().is_err());
         assert_eq!(sim.scanned_spool(), Some(Spool::Prusament));
     }

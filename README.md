@@ -22,7 +22,6 @@ WebAssembly. NFC, FilaMan and firmware updates are simulated.
 | Import a new Bambu Lab or OpenPrintTag spool | No | No | Yes |
 | Archive a spool | No | No | Yes, online |
 | Write and assign a blank NTAG213, NTAG215 or NTAG216 sticker | No | No | Yes, online with plugin 0.3.0+ |
-| Reassign a FilaScan sticker (development firmware) | No | No | Yes, online with plugin 0.4.1+ |
 | Clear a FilaScan sticker (development firmware) | No | No | Yes, online with plugin 0.4.2+ |
 
 Beta 6 supports [creating a spool from the FilaMan catalog](docs/filaman-new-spool.md)
@@ -230,22 +229,20 @@ again.
 
 #### Reusing a sticker (development firmware)
 
-With FilaScan Import 0.4.1 and an online connection, scan a writable FilaScan
-sticker and choose **••• → Reuse sticker**. Pick an existing spool or create
-a new one. Check the previous and new spool, then confirm the rewrite on
-the device. FilaMan moves the UID only after the reader verifies the new
-reference. Both spools, their external IDs and any second sticker are kept.
-If writing is interrupted, stay in the dialog and present the same sticker
-again. A new spool created before an interruption remains in FilaMan.
+With FilaScan Import 0.4.2+ online, scan the sticker and choose
+**••• → Clear sticker**. The option remains available after you lift the
+sticker. Put the same sticker back and confirm on the device. FilaScan
+checks the UID, erases the FilaScan record, verifies the result and releases
+that UID in FilaMan. The spool, its history and any second sticker are kept.
+This works for active and archived spools. Archiving alone leaves the sticker assigned.
 
-Factory tags, location tags, foreign content and stickers with additional
-records cannot be reused this way. Web requests cannot initiate a transfer.
-
-With FilaScan Import 0.4.2+, choose **••• → Clear sticker** and confirm on
-the device to erase the FilaScan record and release the UID. This works for
-active and archived spools. Archiving alone leaves the sticker assigned.
+If writing is interrupted, keep the dialog open and present the same sticker.
 If release fails after readback, retry in the dialog or check the RFID slot
-in FilaMan before using the sticker again. **Home** returns to the start screen.
+in FilaMan before using the sticker again. Factory tags, location tags, foreign
+content and stickers with additional records cannot be cleared.
+
+Choose **Done** to return home. Use **Write NFC sticker** or **Create new spool**
+to assign the empty sticker. The back arrow on the spool screen also returns home.
 
 #### Moving, importing and archiving spools
 

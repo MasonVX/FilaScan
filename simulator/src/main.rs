@@ -463,9 +463,10 @@ fn scan(state: &ReaderState, model: &mut Model) {
         state.set_confirming_archive(false);
     }
     state.set_can_write_spool(false);
-    state.set_can_reuse_sticker(mode == Mode::Online && model.tag == Tag::Ntag && model.bound_spool().is_some());
-    state.set_can_clear_sticker(state.get_can_reuse_sticker());
-    state.set_reusing_sticker(false);
+    if !state.get_tag_dialog() && !state.get_spool_picker() && state.get_wizard_step() == 0 && model.tag != Tag::None {
+        model.sticker_displayed = model.tag == Tag::Ntag && model.bound_spool().is_some();
+    }
+    state.set_can_clear_sticker(mode == Mode::Online && model.sticker_displayed && model.bound_spool().is_some());
     update_location_prompt(state);
     if state.get_wizard_step() > 0 { return; }
     if state.get_spool_picker() {
@@ -485,24 +486,11 @@ fn scan(state: &ReaderState, model: &mut Model) {
             Some(result) => (result, false),
             None => model.preview(),
         };
-        if let Some(source) = model.reuse_source.filter(|_| confirm && !model.clearing) {
-            state.set_reusing_sticker(true);
-            let name = model.created.get(&source).map(|data| data.display_name())
-                .or_else(|| model.spool_by_id(source).map(|s| s.name().to_owned())).unwrap_or_default();
-            state.set_tag_prompt(format!("{} #{source}\n{name}",
-                text("Sticker bereits belegt · Spule", "Sticker already in use · Spool")).into());
-        } else {
-            state.set_tag_prompt(message.text(de).into());
-        }
+        state.set_tag_prompt(message.text(de).into());
         state.set_tag_can_confirm(confirm);
     } else if !state.get_spool_picker() {
         let spool = model.scanned_spool();
-        state.set_native_sticker(model.tag == Tag::Ntag && model.written());
-        state.set_reuse_hint(if mode == Mode::Sticker {
-            text("Benötigt FilaScan Import ab 0.4.1", "Requires FilaScan Import 0.4.1+")
-        } else {
-            text("FilaMan-Verbindung und Plugin prüfen", "Check FilaMan connection and plugin")
-        }.into());
+        state.set_native_sticker(model.sticker_displayed && model.bound_spool().is_some());
         let archived = spool.is_some_and(|s| model.archived.contains(&s.id()));
         state.set_archived(archived);
         state.set_has_spool(spool.is_some());
@@ -520,7 +508,7 @@ fn scan(state: &ReaderState, model: &mut Model) {
                 Spool::Created(id) => model.created.get(&id).expect("known created spool").clone(),
                 _ => fixtures::spool_data(spool),
             };
-            if let Some(uid) = model.tag.uid() {
+            if let Some(uid) = (if model.sticker_displayed { Tag::Ntag } else { model.tag }).uid() {
                 data.tag_uid = hex::encode_upper(uid);
             }
             spool_view::render(state, &data, state.get_german());
@@ -649,7 +637,9 @@ fn connect(view: &AppWindow, model: &Rc<RefCell<Model>>) {
     wizard::connect_wizard(view, model);
     let state = view.global::<ReaderState>();
     let (weak, model_ref) = (view.as_weak(), model.clone());
+    let home_model = model.clone();
     state.on_go_home(move || {
+        home_model.borrow_mut().sticker_displayed = false;
         let v = weak.unwrap();
         let state = v.global::<ReaderState>();
         state.set_has_spool(false);
@@ -657,7 +647,7 @@ fn connect(view: &AppWindow, model: &Rc<RefCell<Model>>) {
         state.set_can_write_spool(false);
         state.set_native_sticker(false);
         state.set_archived(false);
-        state.set_can_reuse_sticker(false);
+        state.set_can_clear_sticker(false);
         state.set_filaman_spool_id("".into());
         state.set_status_text(Message("Spule oder NFC-Tag auflegen", "Place a spool or NFC tag on the reader").text(state.get_german()).into());
     });
@@ -675,12 +665,6 @@ fn connect(view: &AppWindow, model: &Rc<RefCell<Model>>) {
         state.set_tag_dialog(true);
         state.set_tag_target(format!("{} #{} · {}", if state.get_german() {"Spule"} else {"Spool"}, spool.id(), state.get_material_name()).into());
         scan(&state, &mut model);
-    });
-    let weak = view.as_weak();
-    state.on_reuse_sticker(move || {
-        let v = weak.unwrap();
-        let state = v.global::<ReaderState>();
-        if state.get_can_reuse_sticker() { state.invoke_choose_tag_spool(); }
     });
     let weak = view.as_weak();
     state.on_choose_tag_spool(move || {
@@ -740,23 +724,18 @@ fn connect(view: &AppWindow, model: &Rc<RefCell<Model>>) {
     });
 
     let (weak, model_ref) = (view.as_weak(), model.clone());
-    state.on_confirm_tag_write(move |reuse| {
+    state.on_confirm_tag_write(move |clear| {
         let view = weak.unwrap();
         let state = view.global::<ReaderState>();
         let mut model = model_ref.borrow_mut();
         let creating = model.pending_creation.is_some();
         let clearing = model.clearing;
         let release_failed = clearing && model.fault == Fault::Binding;
-        let result = model.confirm_write(reuse);
-        state.set_reusing_sticker(false);
+        let result = model.confirm_write(clear);
         state.set_tag_assigned(result.is_ok());
         let message = match result {
             Ok(()) if clearing => Message("Sticker geleert und freigegeben. Spule bleibt erhalten.",
                 "Sticker cleared and released. Spool kept."),
-            Ok(()) if reuse => Message(
-                "Sticker neu zugeordnet. Alte Spule bleibt erhalten.",
-                "Sticker reassigned. Previous spool kept.",
-            ),
             Ok(()) if creating => Message(
                 "Spule angelegt und Sticker zugeordnet",
                 "Spool created and sticker assigned",
