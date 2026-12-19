@@ -133,7 +133,8 @@ pub struct Model {
     candidate: Option<Candidate>,
     retry_blank: Option<Vec<u8>>,
     pub web_request: bool,
-    pub sticker_displayed: bool,
+    /// Removing a tag ends RF contact but keeps the last spool on screen.
+    pub displayed_tag: Tag,
     pub clearing: bool,
 }
 
@@ -164,7 +165,7 @@ impl Default for Model {
             candidate: None,
             retry_blank: None,
             web_request: false,
-            sticker_displayed: false,
+            displayed_tag: Tag::None,
             clearing: false,
         }
     }
@@ -214,11 +215,10 @@ impl Model {
     }
 
     pub fn scanned_spool(&self) -> Option<Spool> {
-        match self.tag {
+        match self.displayed_tag {
             Tag::Bambu => Some(Spool::Bambu),
             Tag::Prusament => Some(Spool::Prusament),
             Tag::Ntag => self.bound_spool(),
-            Tag::None if self.sticker_displayed => self.bound_spool(),
             _ => None,
         }
     }
@@ -601,12 +601,12 @@ mod tests {
     #[test]
     fn original_tags_and_written_sticker_resolve_to_distinct_spools() {
         let mut sim = presented();
-        sim.tag = Tag::Bambu;
+        sim.displayed_tag = Tag::Bambu;
         assert_eq!(sim.scanned_spool(), Some(Spool::Bambu));
-        sim.tag = Tag::Prusament;
+        sim.displayed_tag = Tag::Prusament;
         assert_eq!(sim.scanned_spool(), Some(Spool::Prusament));
         sim.start_session(Spool::Prusament);
-        sim.tag = Tag::Ntag;
+        sim.displayed_tag = Tag::Ntag;
         assert!(sim.preview().1);
         sim.confirm().unwrap();
         assert_eq!(sim.scanned_spool(), Some(Spool::Prusament));

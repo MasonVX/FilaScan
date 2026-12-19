@@ -190,6 +190,9 @@ fn displays_spool_details_and_completes_an_interrupted_nfc_write() {
     assert!(state.get_status_text().contains("Place a spool"));
     act(Action::Reset);
     act(Action::Tag { value: Tag::Bambu });
+    act(Action::Tag { value: Tag::None });
+    assert!(model.borrow().tag == Tag::None);
+    assert_eq!(model.borrow().scanned_spool(), Some(Spool::Bambu));
     open_menu();
     close_menu();
     assert!(state.get_has_spool());
@@ -384,6 +387,11 @@ fn displays_spool_details_and_completes_an_interrupted_nfc_write() {
     });
     assert_eq!(state.get_device().pending, 0);
     act(Action::Tag { value: Tag::None });
+    assert!(state.get_has_spool());
+    assert_eq!(model.borrow().scanned_spool(), Some(Spool::Prusament));
+    tap(40., 262.);
+    assert!(!state.get_has_spool());
+    assert_eq!(model.borrow().scanned_spool(), None);
     tap(220., 235.);
     assert!(state.get_spool_picker());
     let step = Rc::new(std::cell::Cell::new(0));

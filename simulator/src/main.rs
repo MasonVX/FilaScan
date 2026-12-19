@@ -336,8 +336,11 @@ fn apply_action(action: Action, view: &AppWindow, state: &ReaderState, model: &R
         }
         Action::Tag { value } => {
             let mut model = model.borrow_mut();
-            if model.tag != value {
-                state.set_choosing_location(false);
+            if value != Tag::None && !state.get_tag_dialog() && !state.get_spool_picker() && state.get_wizard_step() == 0 {
+                if model.tag != value {
+                    state.set_choosing_location(false);
+                }
+                model.displayed_tag = value;
             }
             model.write_result = None;
             model.tag = value;
@@ -463,10 +466,7 @@ fn scan(state: &ReaderState, model: &mut Model) {
         state.set_confirming_archive(false);
     }
     state.set_can_write_spool(false);
-    if !state.get_tag_dialog() && !state.get_spool_picker() && state.get_wizard_step() == 0 && model.tag != Tag::None {
-        model.sticker_displayed = model.tag == Tag::Ntag && model.bound_spool().is_some();
-    }
-    state.set_can_clear_sticker(mode == Mode::Online && model.sticker_displayed && model.bound_spool().is_some());
+    state.set_can_clear_sticker(mode == Mode::Online && model.displayed_tag == Tag::Ntag && model.bound_spool().is_some());
     update_location_prompt(state);
     if state.get_wizard_step() > 0 { return; }
     if state.get_spool_picker() {
@@ -490,7 +490,7 @@ fn scan(state: &ReaderState, model: &mut Model) {
         state.set_tag_can_confirm(confirm);
     } else if !state.get_spool_picker() {
         let spool = model.scanned_spool();
-        state.set_native_sticker(model.sticker_displayed && model.bound_spool().is_some());
+        state.set_native_sticker(model.displayed_tag == Tag::Ntag && model.bound_spool().is_some());
         let archived = spool.is_some_and(|s| model.archived.contains(&s.id()));
         state.set_archived(archived);
         state.set_has_spool(spool.is_some());
@@ -508,7 +508,7 @@ fn scan(state: &ReaderState, model: &mut Model) {
                 Spool::Created(id) => model.created.get(&id).expect("known created spool").clone(),
                 _ => fixtures::spool_data(spool),
             };
-            if let Some(uid) = (if model.sticker_displayed { Tag::Ntag } else { model.tag }).uid() {
+            if let Some(uid) = model.displayed_tag.uid() {
                 data.tag_uid = hex::encode_upper(uid);
             }
             spool_view::render(state, &data, state.get_german());
@@ -592,6 +592,9 @@ fn open_write(state: &ReaderState, model: &mut Model, spool: Spool) {
 }
 
 fn close_dialog(state: &ReaderState, model: &mut Model) {
+    if state.get_tag_dialog() && state.get_tag_assigned() {
+        model.displayed_tag = if state.get_clearing_sticker() { Tag::None } else { Tag::Ntag };
+    }
     state.set_wizard_step(0);
     state.set_clearing_sticker(false);
     state.set_release_retry(false);
@@ -639,7 +642,7 @@ fn connect(view: &AppWindow, model: &Rc<RefCell<Model>>) {
     let (weak, model_ref) = (view.as_weak(), model.clone());
     let home_model = model.clone();
     state.on_go_home(move || {
-        home_model.borrow_mut().sticker_displayed = false;
+        home_model.borrow_mut().displayed_tag = Tag::None;
         let v = weak.unwrap();
         let state = v.global::<ReaderState>();
         state.set_has_spool(false);

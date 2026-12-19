@@ -60,9 +60,6 @@ def smoke(context, url, dev):
         expect(page.locator("#tag")).to_have_value("none")
     else:
         expect(page.locator("#sensor")).to_be_disabled()
-        page.click('[data-tag="bambu"]')
-        page.click('[data-tag="bambu"]')
-        expect(page.locator("#sensor")).to_be_disabled()
     assert frame() == initial, "Reset did not restore the idle display"
 
     canvas.scroll_into_view_if_needed()
@@ -70,6 +67,19 @@ def smoke(context, url, dev):
     def tap(x, y):
         page.mouse.click(box["x"] + box["width"] * x / 480,
                          box["y"] + box["height"] * y / 320)
+
+    for tag in ("bambu", "prusament"):
+        place(tag)
+        spool = frame()
+        assert spool != initial
+        if not dev and tag == "bambu":
+            page.click('[data-tag="bambu"]')
+            expect(page.locator("#sensor")).to_be_disabled()
+        else:
+            place("none")
+        assert frame() == spool, f"Removing {tag} dismissed the spool"
+        tap(40, 262)
+        assert frame() == initial, f"Back arrow did not close {tag}"
 
     if dev:
         page.select_option("#mode", "sticker")
