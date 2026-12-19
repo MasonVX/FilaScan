@@ -536,6 +536,10 @@ USB serial device. It stops and lists the choices when multiple devices are
 present. Flashing always rebuilds and refuses uncommitted firmware-source or
 build-script changes, so every installed binary corresponds to a commit.
 
+USB flashing writes `ota_0` and resets the OTA boot selection (`otadata`)
+so an older update in `ota_1` cannot stay selected. Settings and SD data
+are preserved.
+
 Attach the serial monitor without resetting the running device:
 
 ```sh

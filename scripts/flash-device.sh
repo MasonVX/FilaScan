@@ -14,11 +14,14 @@ fi
 rustup_bin="$(brew --prefix rustup)/bin"
 export PATH="$rustup_bin:$HOME/.cargo/bin:$PATH"
 "$repo_dir/scripts/build-firmware.sh"
+# Match the web installer. Otherwise a previous OTA can keep ota_1 active.
 espflash flash \
   --chip esp32s3 \
   --flash-size 16mb \
   --flash-mode dio \
   --flash-freq 80mhz \
   --partition-table "$repo_dir/core/partitions.csv" \
+  --target-app-partition ota_0 \
+  --erase-parts otadata \
   --port "$port" \
   "$repo_dir/core/target/xtensa-esp32s3-none-elf/release/FilaScan"
