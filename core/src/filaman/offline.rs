@@ -12,6 +12,8 @@ pub(super) const SCHEMA_VERSION: u8 = 1;
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 pub(super) struct CachedSpool {
+    #[serde(default, skip_serializing_if = "core::ops::Not::not")]
+    pub archived: bool,
     pub external_id: String,
     pub spool_id: u64,
     pub location_id: Option<u64>,
@@ -243,6 +245,9 @@ impl OfflineState {
                     .find(|location| location.id == location_id)
                     .map(|location| location.name.clone())
             });
+            if existing.archived {
+                return SpoolRegistration::Archived(existing.spool_id);
+            }
             return SpoolRegistration::Existing {
                 spool_id: existing.spool_id,
                 location_id: existing.location_id,
@@ -269,6 +274,14 @@ impl OfflineState {
         self.inventory.borrow().as_ref()
             .filter(|snapshot| snapshot.scope.as_ref() == Some(scope))
             .and_then(|snapshot| snapshot.plugin_version.clone())
+    }
+
+    pub fn archived_copy(&self, scope: &FilaManScope, id: u64) -> Option<CachedSpool> {
+        let inventory = self.inventory.borrow();
+        let snapshot = inventory.as_ref().filter(|s| s.scope.as_ref() == Some(scope))?;
+        let mut spool = snapshot.spools.iter().find(|s| s.spool_id == id)?.clone();
+        spool.archived = true;
+        Some(spool)
     }
 
     pub fn update_location(&self, scope: &FilaManScope, spool_id: u64, location_id: u64) {

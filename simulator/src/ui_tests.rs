@@ -147,7 +147,7 @@ fn displays_spool_details_and_completes_an_interrupted_nfc_write() {
     assert!(!state.get_update_confirming());
     assert!(!state.get_update_page_visible());
     assert!(state.get_status_visible());
-    assert_eq!(model.borrow().plugin_version(), Some("0.4.1"));
+    assert_eq!(model.borrow().plugin_version(), Some("0.4.2"));
     for (mode, link) in [
         (Mode::Basic, LinkState::Basic),
         (Mode::Checking, LinkState::Checking),
@@ -167,7 +167,7 @@ fn displays_spool_details_and_completes_an_interrupted_nfc_write() {
             Mode::Offline | Mode::Nowifi => None,
             Mode::Basic | Mode::Checking | Mode::Denied => None,
             Mode::Sticker => Some("0.3.0"),
-            Mode::Online => Some("0.4.1"),
+            Mode::Online => Some("0.4.2"),
         };
         assert_eq!(model.borrow().plugin_version(), expected);
         assert_eq!(state.get_device().plugin_version.as_str(), expected.unwrap_or(""));
@@ -454,10 +454,41 @@ fn displays_spool_details_and_completes_an_interrupted_nfc_write() {
     assert_eq!(state.get_tag_uid(), "04213243546576");
     assert_eq!(state.get_filaman_spool_id(), "#73");
 
+    // Home is reachable even with a sticker present. Archiving leaves its UID usable.
+    tap(48., 262.);
+    assert!(!state.get_has_spool());
+    assert!(state.get_can_create_spool());
+    act(Action::Tag { value: Tag::Ntag });
+    tap(204., 262.);
+    state.invoke_archive_spool();
+    state.invoke_archive_spool();
+    assert!(state.get_archived());
+    assert_eq!(state.get_filaman_spool_id(), "#73");
+    assert!(!state.get_has_location_action());
+    assert!(!state.get_can_write_spool());
+    act(Action::Tag { value: Tag::None });
+    act(Action::Tag { value: Tag::Ntag });
+    assert!(state.get_archived());
+    act(Action::Mode { value: Mode::Sticker });
+    assert!(!state.get_can_reuse_sticker());
+    assert!(state.get_reuse_hint().contains("0.4.1"));
+    act(Action::Mode { value: Mode::Online });
+    assert!(state.get_can_reuse_sticker());
+    tap(440., 262.);
+    tap(340., 210.);
+    assert!(state.get_clearing_sticker());
+    assert!(state.get_tag_can_confirm());
+    tap(240., 285.);
+    assert!(model.borrow().written());
+    assert!(!state.get_clearing_sticker());
+    // Restore the active fixture for the existing transfer checks.
+    model.borrow_mut().archived.clear();
+    act(Action::Tag { value: Tag::Ntag });
+
     // The menu and the first confirmation never change the sticker.
     assert!(state.get_can_reuse_sticker());
     tap(440., 262.);
-    tap(340., 163.);
+    tap(340., 120.);
     assert!(state.get_spool_picker());
     tap(240., 104.);
     assert!(state.get_reusing_sticker());
@@ -583,6 +614,15 @@ fn displays_spool_details_and_completes_an_interrupted_nfc_write() {
     assert!(state.get_spool_choice_previous());
     state.invoke_spool_choice_step(-1);
     assert!(!state.get_spool_choice_previous());
+    state.invoke_cancel_tag_write();
+    act(Action::Tag { value: Tag::Ntag });
+    state.invoke_clear_sticker();
+    assert!(state.get_clearing_sticker());
+    tap(240., 235.);
+    assert!(state.get_tag_assigned());
+    assert!(!model.borrow().written());
+    tap(240., 285.);
+    assert!(!state.get_has_spool());
 }
 
 #[test]

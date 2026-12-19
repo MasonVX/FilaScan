@@ -13,6 +13,8 @@ pub(super) struct PluginFeatures {
     pub create_spool: bool,
     #[serde(default)]
     pub sticker_reuse: bool,
+    #[serde(default)]
+    pub sticker_clear: bool,
 }
 
 impl PluginFeatures {
@@ -29,6 +31,7 @@ impl PluginFeatures {
             web_write: advertised("web_write"),
             create_spool: advertised("create_spool"),
             sticker_reuse: advertised("sticker_reuse"),
+            sticker_clear: advertised("sticker_clear"),
         }
     }
 

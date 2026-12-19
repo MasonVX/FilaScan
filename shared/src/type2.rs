@@ -169,12 +169,28 @@ pub fn reuse_preview(original: &[u8], current: &[u8], source: u64, target: u64) 
     })
 }
 
+/// Clear the old record and retain only an empty NDEF TLV and the lock-control prefix.
+pub fn clear_preview(original: &[u8], current: &[u8], source: u64) -> Option<SpoolWritePreview> {
+    let len = encode_spool(&source.to_string(), original.len()).ok()?.len();
+    let mut replacement = alloc::vec![0; len];
+    replacement[..3].copy_from_slice(&[3, 0, 0xfe]);
+    let image = reuse_image(original, current, source, &replacement)?;
+    Some(SpoolWritePreview {
+        replacement, already_written: current == image, recovery_blank: Some(original.to_vec()),
+    })
+}
+
 pub fn reuse_image(original: &[u8], current: &[u8], source: u64, replacement: &[u8]) -> Option<Vec<u8>> {
     if current.len() != original.len() || reusable_spool(original)? != source { return None; }
     let prefix = reserved_prefix_len(original);
     let mut image = original.to_vec();
     image.get_mut(prefix..prefix + replacement.len())?.copy_from_slice(replacement);
-    if reusable_spool(&image)? == source { return None; }
+    if replacement.starts_with(&[3, 0, 0xfe]) {
+        let old_len = encode_spool(&source.to_string(), original.len()).ok()?.len();
+        if replacement.len() != old_len || replacement[3..].iter().any(|b| *b != 0) || !write_eligible(&image) {
+            return None;
+        }
+    } else if reusable_spool(&image)? == source { return None; }
     if current == original || current == image { return Some(image); }
     recover_pages(original, current, replacement, image)
 }
@@ -274,6 +290,34 @@ fn recover_pages(blank: &[u8], current: &[u8], replacement: &[u8], image: Vec<u8
 mod tests {
     use super::*;
     use filascan_formats::filaman::encode_spool;
+
+    #[test]
+    fn clear_only_the_confirmed_record_and_preserve_lock_control() {
+        for prefix in [false, true] {
+            let mut blank = [0; 144];
+            if prefix { blank[..8].copy_from_slice(&[1, 3, 0xa0, 0x0c, 0x34, 3, 0, 0xfe]); }
+            let old = prepare_write(&blank, &encode_spool("66", 144).unwrap(), 144).unwrap();
+            assert!(clear_preview(&old, &old, 67).is_none());
+            assert!(clear_preview(&blank, &blank, 66).is_none());
+            let preview = clear_preview(&old, &old, 66).unwrap();
+            let empty = reuse_image(&old, &old, 66, &preview.replacement).unwrap();
+            let p = reserved_prefix_len(&old);
+            assert_eq!(&empty[..p], &old[..p]);
+            assert_eq!(&empty[p..p+3], &[3, 0, 0xfe]);
+            assert!(empty[p+3..].iter().all(|b| *b == 0));
+            assert!(write_eligible(&empty));
+            assert!(clear_preview(&old, &empty, 66).unwrap().already_written);
+            let mut changed = old.clone();
+            changed[120] = 9;
+            assert!(clear_preview(&old, &changed, 66).is_none());
+            assert!(clear_preview(&changed, &changed, 66).is_none());
+            let pages = write_pages(&empty, preview.replacement.len()).unwrap();
+            let start = usize::from(pages.header_page - USER_START_PAGE) * 4;
+            changed = old.clone();
+            changed[start..start+4].copy_from_slice(&pages.invalidated);
+            assert!(clear_preview(&old, &changed, 66).is_some());
+        }
+    }
 
     #[test]
     fn reuse_is_explicit_and_recovers_only_the_same_record() {

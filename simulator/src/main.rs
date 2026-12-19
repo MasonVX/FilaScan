@@ -464,6 +464,7 @@ fn scan(state: &ReaderState, model: &mut Model) {
     }
     state.set_can_write_spool(false);
     state.set_can_reuse_sticker(mode == Mode::Online && model.tag == Tag::Ntag && model.bound_spool().is_some());
+    state.set_can_clear_sticker(state.get_can_reuse_sticker());
     state.set_reusing_sticker(false);
     update_location_prompt(state);
     if state.get_wizard_step() > 0 { return; }
@@ -484,7 +485,7 @@ fn scan(state: &ReaderState, model: &mut Model) {
             Some(result) => (result, false),
             None => model.preview(),
         };
-        if let Some(source) = model.reuse_source.filter(|_| confirm) {
+        if let Some(source) = model.reuse_source.filter(|_| confirm && !model.clearing) {
             state.set_reusing_sticker(true);
             let name = model.created.get(&source).map(|data| data.display_name())
                 .or_else(|| model.spool_by_id(source).map(|s| s.name().to_owned())).unwrap_or_default();
@@ -496,6 +497,14 @@ fn scan(state: &ReaderState, model: &mut Model) {
         state.set_tag_can_confirm(confirm);
     } else if !state.get_spool_picker() {
         let spool = model.scanned_spool();
+        state.set_native_sticker(model.tag == Tag::Ntag && model.written());
+        state.set_reuse_hint(if mode == Mode::Sticker {
+            text("Benötigt FilaScan Import ab 0.4.1", "Requires FilaScan Import 0.4.1+")
+        } else {
+            text("FilaMan-Verbindung und Plugin prüfen", "Check FilaMan connection and plugin")
+        }.into());
+        let archived = spool.is_some_and(|s| model.archived.contains(&s.id()));
+        state.set_archived(archived);
         state.set_has_spool(spool.is_some());
         let registered = spool.filter(|_| mode.connected() || cached);
         state.set_filaman_spool_id(
@@ -504,7 +513,7 @@ fn scan(state: &ReaderState, model: &mut Model) {
                 .unwrap_or_default()
                 .into(),
         );
-        state.set_has_location_action(registered.is_some());
+        state.set_has_location_action(registered.is_some() && !archived);
         state.set_offline_pending(false);
         if let Some(spool) = spool {
             let mut data = match spool {
@@ -523,7 +532,7 @@ fn scan(state: &ReaderState, model: &mut Model) {
             state.set_spool_image(image.unwrap_or_default());
             let (location_id, pending) = model.location(spool);
             state.set_offline_pending(pending);
-            state.set_can_write_spool(state.get_can_choose_tag_spool() && !pending);
+            state.set_can_write_spool(state.get_can_choose_tag_spool() && !pending && !archived);
             let location = LOCATIONS[location_id as usize - 1];
             let choices = LOCATIONS
                 .iter()
@@ -543,7 +552,13 @@ fn scan(state: &ReaderState, model: &mut Model) {
             };
             state.set_current_location_label(format!("{prefix}: {location}").into());
         }
-        let message = if let Some(spool) = spool {
+        let message = if archived {
+            if state.get_native_sticker() {
+                text("Sticker bleibt zugeordnet. Optionen unter • • •", "Sticker still assigned. See more actions.").to_owned()
+            } else {
+                text("Aus dem aktiven Bestand entfernt", "Removed from active inventory").to_owned()
+            }
+        } else if let Some(spool) = spool {
             let source = match mode {
                 Mode::Offline | Mode::Nowifi => text("SD-Cache", "SD cache"),
                 Mode::Checking => text("FilaMan wird geprüft", "Checking FilaMan"),
@@ -590,6 +605,8 @@ fn open_write(state: &ReaderState, model: &mut Model, spool: Spool) {
 
 fn close_dialog(state: &ReaderState, model: &mut Model) {
     state.set_wizard_step(0);
+    state.set_clearing_sticker(false);
+    state.set_release_retry(false);
     model.reset_session();
     state.set_tag_dialog(false);
     state.set_spool_picker(false);
@@ -616,6 +633,7 @@ fn show_spool_choices(state: &ReaderState, model: &Model) {
         .map(|spool| (spool.id(), spool.name().to_owned()))
         .collect();
     entries.extend(model.created.iter().map(|(id, data)| (*id, data.display_name())));
+    entries.retain(|(id, _)| !model.archived.contains(id));
     let start = model.choice_page.saturating_mul(PAGE_SIZE);
     state.set_spool_choice_previous(model.choice_page > 0);
     state.set_spool_choice_next(start + PAGE_SIZE < entries.len());
@@ -631,6 +649,34 @@ fn connect(view: &AppWindow, model: &Rc<RefCell<Model>>) {
     wizard::connect_wizard(view, model);
     let state = view.global::<ReaderState>();
     let (weak, model_ref) = (view.as_weak(), model.clone());
+    state.on_go_home(move || {
+        let v = weak.unwrap();
+        let state = v.global::<ReaderState>();
+        state.set_has_spool(false);
+        state.set_has_location_action(false);
+        state.set_can_write_spool(false);
+        state.set_native_sticker(false);
+        state.set_archived(false);
+        state.set_can_reuse_sticker(false);
+        state.set_filaman_spool_id("".into());
+        state.set_status_text(Message("Spule oder NFC-Tag auflegen", "Place a spool or NFC tag on the reader").text(state.get_german()).into());
+    });
+    let weak = view.as_weak();
+    let clear_model = model.clone();
+    state.on_clear_sticker(move || {
+        let v = weak.unwrap();
+        let state = v.global::<ReaderState>();
+        let mut model = clear_model.borrow_mut();
+        if !state.get_can_clear_sticker() { return; }
+        let Some(spool) = model.bound_spool() else { return };
+        model.start_session(spool);
+        model.clearing = true;
+        state.set_clearing_sticker(true);
+        state.set_tag_dialog(true);
+        state.set_tag_target(format!("{} #{} · {}", if state.get_german() {"Spule"} else {"Spool"}, spool.id(), state.get_material_name()).into());
+        scan(&state, &mut model);
+    });
+    let weak = view.as_weak();
     state.on_reuse_sticker(move || {
         let v = weak.unwrap();
         let state = v.global::<ReaderState>();
@@ -699,10 +745,14 @@ fn connect(view: &AppWindow, model: &Rc<RefCell<Model>>) {
         let state = view.global::<ReaderState>();
         let mut model = model_ref.borrow_mut();
         let creating = model.pending_creation.is_some();
+        let clearing = model.clearing;
+        let release_failed = clearing && model.fault == Fault::Binding;
         let result = model.confirm_write(reuse);
         state.set_reusing_sticker(false);
         state.set_tag_assigned(result.is_ok());
         let message = match result {
+            Ok(()) if clearing => Message("Sticker geleert und freigegeben. Spule bleibt erhalten.",
+                "Sticker cleared and released. Spool kept."),
             Ok(()) if reuse => Message(
                 "Sticker neu zugeordnet. Alte Spule bleibt erhalten.",
                 "Sticker reassigned. Previous spool kept.",
@@ -718,8 +768,14 @@ fn connect(view: &AppWindow, model: &Rc<RefCell<Model>>) {
             Err(error) => error,
         };
         state.set_creating_spool(model.pending_creation.is_some());
+        let retry = release_failed && !model.written() && model.preview().1;
+        state.set_release_retry(retry);
+        let message = if retry {
+            Message("Sticker leer. Freigabe nicht bestätigt. Erneut versuchen oder UID in FilaMan prüfen.",
+                "Sticker empty. FilaMan release not confirmed. Retry or check the UID in FilaMan.")
+        } else { message };
         model.write_result = Some(message);
-        state.set_tag_can_confirm(false);
+        state.set_tag_can_confirm(retry);
         state.set_tag_prompt(message.text(state.get_german()).into());
     });
 
@@ -748,6 +804,7 @@ fn connect(view: &AppWindow, model: &Rc<RefCell<Model>>) {
         }
     });
     let weak = view.as_weak();
+    let archive_model = model.clone();
     state.on_archive_spool(move || {
         let view = weak.unwrap();
         let state = view.global::<ReaderState>();
@@ -759,17 +816,13 @@ fn connect(view: &AppWindow, model: &Rc<RefCell<Model>>) {
             update_location_prompt(&state);
             return;
         }
-        // The simulator has a fixed inventory. Keep the confirmation reversible.
         state.set_confirming_archive(false);
         state.set_choosing_location(false);
-        state.set_status_text(
-            if state.get_german() {
-                "Archivierung nur als Vorschau"
-            } else {
-                "Archive preview only"
-            }
-            .into(),
-        );
+        let mut model = archive_model.borrow_mut();
+        if let Some(spool) = model.scanned_spool() {
+            model.archived.push(spool.id());
+            scan(&state, &mut model);
+        }
     });
     let weak = view.as_weak();
     state.on_cancel_import(move || {

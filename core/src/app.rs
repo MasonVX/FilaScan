@@ -173,8 +173,28 @@ pub fn init_app(
                         if controller.inventory_scope.is_some() && !scope_is_current {
                             controller.reset_filaman_context();
                         }
-                        state.set_can_reuse_sticker(scope_is_current && controller.can_reuse_present_sticker());
-                        state.set_can_write_spool(scope_is_current && controller.registered_spool_id.is_some()
+                        if state.get_native_sticker() {
+                            let ready = scope_is_current && controller.can_reuse_present_sticker() && state.get_can_choose_tag_spool();
+                            state.set_can_reuse_sticker(ready);
+                            state.set_can_clear_sticker(ready && service.can_clear_sticker());
+                            if !ready {
+                                let reason = if !state.get_can_choose_tag_spool() {
+                                    controller.t("Check FilaMan connection and plugin", "FilaMan-Verbindung und Plugin prüfen").into()
+                                } else if !service.can_reuse_sticker() {
+                                    controller.t("Requires FilaScan Import 0.4.1+", "Benötigt FilaScan Import ab 0.4.1").into()
+                                } else if state.get_filaman_busy() {
+                                    controller.t("Checking assignment…", "Zuordnung wird geprüft…").into()
+                                } else if controller.registered_spool_id.is_none() {
+                                    controller.t("Assignment not verified", "Zuordnung nicht bestätigt").into()
+                                } else if !state.get_sticker_issue().is_empty() {
+                                    state.get_sticker_issue()
+                                } else {
+                                    controller.t("Place the same sticker back on the reader", "Denselben Sticker erneut auflegen").into()
+                                };
+                                state.set_reuse_hint(reason);
+                            }
+                        }
+                        state.set_can_write_spool(!state.get_archived() && scope_is_current && controller.registered_spool_id.is_some()
                             && !controller.offline_pending && state.get_can_choose_tag_spool());
                     }
                 }
@@ -203,6 +223,18 @@ pub fn init_app(
         ui.unwrap().global::<ReaderState>().on_manage_location(move || {
             if let Some(controller) = weak.upgrade() {
                 controller.borrow_mut().open_location_management();
+            }
+        });
+    }
+    {
+        let weak = Rc::downgrade(&controller);
+        ui.unwrap().global::<ReaderState>().on_go_home(move || {
+            if let Some(controller) = weak.upgrade() {
+                let mut controller = controller.borrow_mut();
+                controller.active_tray_uid.clear();
+                controller.active_spool = None;
+                controller.reset_filaman_context();
+                controller.show_status(controller.t("Place a spool or NFC tag on the reader", "Spule oder NFC-Tag auflegen"));
             }
         });
     }
@@ -353,6 +385,10 @@ impl ReaderController {
         self.offline_pending = false;
         let window = self.ui.unwrap();
         let state = window.global::<ReaderState>();
+        state.set_archived(false);
+        state.set_native_sticker(false);
+        state.set_can_reuse_sticker(false);
+        state.set_can_clear_sticker(false);
         state.set_has_location_action(false);
         state.set_can_write_spool(false);
         state.set_offline_pending(false);
@@ -422,6 +458,7 @@ impl ReaderController {
         let state = window.global::<ReaderState>();
         state.set_filaman_busy(false);
         match result {
+            Ok(SpoolRegistration::Archived(id)) => self.show_archived_spool(id),
             Ok(SpoolRegistration::Existing {
                 spool_id,
                 location_id,
@@ -781,6 +818,27 @@ impl ReaderController {
         }
     }
 
+    fn show_archived_spool(&mut self, spool_id: u64) {
+        self.armed_for_location = false;
+        self.pending_locations.clear();
+        self.current_location_id = None;
+        self.offline_pending = false;
+        self.registered_spool_id = Some(spool_id);
+        self.close_location_selection();
+        let window = self.ui.unwrap();
+        let state = window.global::<ReaderState>();
+        state.set_has_location_action(false);
+        state.set_can_write_spool(false);
+        state.set_offline_pending(false);
+        state.set_archived(true);
+        state.set_filaman_spool_id(format!("#{spool_id}").into());
+        state.set_status_text(if state.get_native_sticker() {
+            self.t("Sticker still assigned. See more actions.", "Sticker bleibt zugeordnet. Optionen unter • • •")
+        } else {
+            self.t("Removed from active inventory", "Aus dem aktiven Bestand entfernt")
+        }.into());
+    }
+
     fn finish_spool_archive(&mut self, spool_id: u64, result: Result<ArchiveOutcome, String>) {
         let window = self.ui.unwrap();
         let state = window.global::<ReaderState>();
@@ -791,15 +849,7 @@ impl ReaderController {
         }
         match result {
             Ok(outcome) => {
-                self.reset_filaman_context();
-                state.set_status_text(
-                    if self.language() == Language::German {
-                        format!("Spule #{} in FilaMan archiviert", outcome.spool_id)
-                    } else {
-                        format!("Archived spool #{} in FilaMan", outcome.spool_id)
-                    }
-                    .into(),
-                );
+                self.show_archived_spool(outcome.spool_id);
             }
             Err(error) => {
                 state.set_moving_existing_spool(true);

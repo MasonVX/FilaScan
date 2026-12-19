@@ -103,9 +103,6 @@ export component SpoolView inherits Rectangle {
     private property <SpoolPage> page: SpoolPage.overview;
     private property <string> identifiers: ReaderState.external-id + "/" + ReaderState.tag-uid;
     changed identifiers => { root.page = SpoolPage.overview; }
-    changed show-write => {
-        if root.page == SpoolPage.actions { root.page = SpoolPage.overview; }
-    }
 
     // Include symbols used by Rust in the embedded bitmap font.
     Text { visible: false; text: "Ø°–ρ³"; }
@@ -245,6 +242,20 @@ export component SpoolView inherits Rectangle {
         HorizontalLayout {
             height: 42px;
             spacing: 8px;
+            ActionButton {
+                width: 82px;
+                label: root.de ? "Start" : "Home";
+                enabled: !ReaderState.filaman-busy;
+                clicked => { ReaderState.go-home(); }
+            }
+            if ReaderState.archived: Text {
+                horizontal-stretch: 1;
+                vertical-alignment: center;
+                horizontal-alignment: center;
+                color: Theme.caution;
+                font-size: Theme.body;
+                text: (root.de ? "Archiviert · Spule " : "Archived · Spool ") + ReaderState.filaman-spool-id;
+            }
             if ReaderState.has-location-action: ActionButton {
                 horizontal-stretch: 1;
                 border-width: 1px;
@@ -253,7 +264,7 @@ export component SpoolView inherits Rectangle {
                 enabled: !ReaderState.filaman-busy;
                 clicked => { ReaderState.manage-location(); }
             }
-            if !ReaderState.has-location-action: Rectangle { horizontal-stretch: 1; }
+            if !ReaderState.has-location-action && !ReaderState.archived: Rectangle { horizontal-stretch: 1; }
             ActionButton {
                 width: 56px;
                 label: "• • •";
@@ -283,8 +294,8 @@ export component SpoolView inherits Rectangle {
         TouchArea { clicked => { root.page = SpoolPage.overview; } }
         Rectangle {
             x: parent.width - self.width - 12px;
-            y: parent.height - self.height - 84px;
-            width: ReaderState.can-reuse-sticker ? 254px : 210px;
+            y: max(2px, parent.height - self.height - 84px);
+            width: ReaderState.native-sticker ? 274px : 210px;
             height: actions.preferred-height;
             background: Theme.canvas;
             border-width: 1px;
@@ -301,13 +312,31 @@ export component SpoolView inherits Rectangle {
                     label: root.de ? "Farbe anzeigen" : "Show color";
                     clicked => { root.page = SpoolPage.color-preview; }
                 }
-                if ReaderState.can-reuse-sticker && ReaderState.can-choose-tag-spool: ActionButton {
+                if ReaderState.native-sticker: ActionButton {
                     label: root.de ? "Sticker wiederverwenden" : "Reuse sticker";
-                    enabled: !ReaderState.filaman-busy;
+                    enabled: ReaderState.can-reuse-sticker && ReaderState.can-choose-tag-spool && !ReaderState.filaman-busy;
                     clicked => {
                         root.page = SpoolPage.overview;
                         ReaderState.reuse-sticker();
                     }
+                }
+                if ReaderState.native-sticker && ReaderState.can-clear-sticker: ActionButton {
+                    label: root.de ? "Sticker leeren" : "Clear sticker";
+                    normal-color: #49252d;
+                    enabled: !ReaderState.filaman-busy;
+                    clicked => {
+                        root.page = SpoolPage.overview;
+                        ReaderState.clear-sticker();
+                    }
+                }
+                if ReaderState.native-sticker && !ReaderState.can-reuse-sticker: Text {
+                    height: 34px;
+                    font-size: Theme.caption;
+                    color: Theme.caution;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                    wrap: word-wrap;
+                    text: ReaderState.reuse-hint;
                 }
                 if root.show-write: ActionButton {
                     label: root.de ? "Sticker hinzufügen" : "Add sticker";

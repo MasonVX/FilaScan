@@ -125,6 +125,7 @@ pub struct Model {
     target: Spool,
     bound: Option<Spool>,
     locations: BTreeMap<u64, (i32, bool)>,
+    pub archived: Vec<u64>,
     pub created: BTreeMap<u64, crate::spool::FilamentSpool>,
     pub choice_page: usize,
     pub(super) pending_creation: Option<(crate::spool::FilamentSpool, i32)>,
@@ -133,6 +134,7 @@ pub struct Model {
     retry_blank: Option<Vec<u8>>,
     pub web_request: bool,
     pub reuse_source: Option<u64>,
+    pub clearing: bool,
 }
 
 fn blank_ntag() -> Vec<u8> {
@@ -154,6 +156,7 @@ impl Default for Model {
             target: Spool::default(),
             bound: None,
             locations: [(42, (1, false)), (73, (2, false))].into_iter().collect(),
+            archived: Vec::new(),
             created: BTreeMap::new(),
             choice_page: 0,
             pending_creation: None,
@@ -162,6 +165,7 @@ impl Default for Model {
             retry_blank: None,
             web_request: false,
             reuse_source: None,
+            clearing: false,
         }
     }
 }
@@ -174,7 +178,7 @@ impl Model {
     pub fn plugin_version(&self) -> Option<&'static str> {
         let mode = if self.mode.offline() { self.last_connected } else { self.mode };
         match mode {
-            Mode::Online => Some("0.4.1"),
+            Mode::Online => Some("0.4.2"),
             Mode::Sticker => Some("0.3.0"),
             Mode::Legacy => Some("0.2.1"),
             _ => None,
@@ -265,6 +269,7 @@ impl Model {
         self.retry_blank = None;
         self.web_request = false;
         self.reuse_source = None;
+        self.clearing = false;
         self.pending_creation = None;
     }
 
@@ -307,14 +312,18 @@ impl Model {
             &self.memory
         };
         let retry = self.retry_blank.as_deref().filter(|_| uid == NTAG_UID);
-        let source = self.bound.filter(|s| *s != self.target).map(Spool::id);
+        let source = self.bound.filter(|s| self.clearing || *s != self.target).map(Spool::id);
         let preview = if let Some(old) = source {
             let original = retry.unwrap_or(memory);
             if self.mode != Mode::Online || self.web_request || self.tag != Tag::Ntag {
                 return (Message("Sticker bereits belegt.", "Sticker already assigned."), false);
             }
             self.reuse_source = Some(old);
-            type2::reuse_preview(original, memory, old, self.target.id()).ok_or(PreviewError::Ineligible)
+            if self.clearing {
+                type2::clear_preview(original, memory, old)
+            } else {
+                type2::reuse_preview(original, memory, old, self.target.id())
+            }.ok_or(PreviewError::Ineligible)
         } else {
             type2::preview_spool_write(memory, memory.len(), self.tag == Tag::Ntag, self.target.id(), retry)
         };
@@ -336,7 +345,10 @@ impl Model {
                 );
             }
         };
-        let message = if preview.already_written {
+        let message = if self.clearing {
+            Message("Sticker leeren und Zuordnung in FilaMan lösen? Die Spule und ihre Historie bleiben erhalten.",
+                "Erase the sticker and remove its assignment in FilaMan? The spool and its history will be kept.")
+        } else if preview.already_written {
             Message(
                 "Verifizierten Sticker zuordnen. Bitte bestätigen.",
                 "Confirm assignment of the verified sticker.",
@@ -450,7 +462,7 @@ impl Model {
                 "Sticker verified. FilaMan assignment failed. Present the sticker again.",
             ));
         }
-        self.bound = Some(self.target);
+        self.bound = (!self.clearing).then_some(self.target);
         self.reset_session();
         Ok(())
     }
@@ -544,6 +556,30 @@ mod tests {
             assert!(sim.confirm().is_err());
         }
         assert_eq!(sim.memory, blank_ntag());
+    }
+
+    #[test]
+    fn clear_needs_confirmation_and_verified_readback() {
+        for fault in [Fault::Interrupted, Fault::Swap, Fault::Readback, Fault::Binding] {
+            let mut sim = presented();
+            assert!(sim.preview().1);
+            sim.confirm().unwrap();
+            sim.clearing = true;
+            sim.tag = Tag::Bambu;
+            assert!(!sim.preview().1);
+            sim.tag = Tag::Ntag;
+            assert!(sim.preview().1);
+            assert!(sim.confirm().is_err());
+            assert!(sim.written());
+            sim.fault = fault;
+            assert!(sim.confirm_write(true).is_err());
+            assert_eq!(sim.bound, Some(Spool::Bambu));
+            sim.tag = Tag::Ntag;
+            assert!(sim.preview().1);
+            sim.confirm_write(true).unwrap();
+            assert!(sim.bound.is_none());
+            assert_eq!(sim.memory, blank_ntag());
+        }
     }
 
     #[test]

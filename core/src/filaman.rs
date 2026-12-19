@@ -123,6 +123,7 @@ pub struct FilaManLocation {
 
 #[derive(Debug)]
 pub enum SpoolRegistration {
+    Archived(u64),
     Existing {
         spool_id: u64,
         location_id: Option<u64>,
@@ -309,6 +310,10 @@ impl FilaManService {
 
     pub fn can_reuse_sticker(&self) -> bool {
         self.can_write_tags() && !self.is_offline() && self.plugin_features.get().is_some_and(|p| p.sticker_reuse)
+    }
+
+    pub fn can_clear_sticker(&self) -> bool {
+        self.can_reuse_sticker() && self.plugin_features.get().is_some_and(|p| p.sticker_clear)
     }
 
     pub fn can_write_tags(&self) -> bool {
@@ -907,6 +912,7 @@ impl FilaManService {
         let result = self.prepare_spool_inner(spool).await;
         self.busy.set(false);
         match &result {
+            Ok(SpoolRegistration::Archived(_)) => {}
             Ok(SpoolRegistration::Existing { spool_id, location_name, .. }) => {
                 *self.state.borrow_mut() = format!("Spool {spool_id} already registered");
                 self.log_info(&format!(
@@ -1058,6 +1064,13 @@ impl FilaManService {
             Ok(settings) => self.archive_spool_inner(&settings, spool_id).await,
             Err(error) => Err(error),
         };
+        if result.is_ok() && self.scope().as_ref() == Some(scope) {
+            if let Some(spool) = self.offline.archived_copy(scope, spool_id) {
+                if let Err(error) = self.update_native_cache(scope, &spool).await {
+                    self.log_warn(&format!("Archive cache update failed: {error}"));
+                }
+            }
+        }
         self.busy.set(false);
         match &result {
             Ok(response) => {
@@ -1118,13 +1131,13 @@ impl FilaManService {
             name: spool.name,
             details: spool.details,
             external_id: spool.external_id,
-            registration: SpoolRegistration::Existing {
+            registration: if spool.archived { SpoolRegistration::Archived(spool_id) } else { SpoolRegistration::Existing {
                 spool_id,
                 location_id: spool.location_id,
                 location_name,
                 locations,
                 offline,
-            },
+            } },
         })
     }
 
@@ -1161,17 +1174,39 @@ impl FilaManService {
         let response = self.api_request_with_settings(settings, Method::Get, &path, None, ApiAuthentication::DeviceToken).await?;
         let spool = cached_spool(&response).filter(|spool| {
             spool.spool_id == spool_id && spool.tag_uids.contains(uid)
-                && response.get("archived_at").is_none_or(Value::is_null)
         })
             .ok_or("This NFC tag is not assigned to the stated FilaMan spool")?;
         self.settings_for_scope(scope)?;
-        let locations = self.load_locations().await?;
+        let locations = if spool.archived { Vec::new() } else { self.load_locations().await? };
         self.settings_for_scope(scope)?;
         Ok((spool, locations))
     }
 
     pub fn pending_spool_location(&self, scope: &FilaManScope, spool_id: u64) -> Option<(u64, String)> {
         self.offline.pending_spool_location(scope, spool_id)
+    }
+
+    pub async fn release_sticker(&self, scope: &FilaManScope, spool_id: u64, uid: [u8; 7], verified_empty: bool) -> Result<(), String> {
+        if !self.can_clear_sticker() || self.offline.bindings().iter().any(|b| &b.scope == scope && b.uid == uid) {
+            return Err("Sticker release unavailable or assignment pending".into());
+        }
+        let settings = self.settings_for_scope(scope)?;
+        let body = json!({"spool_id": spool_id, "chip_uid": hex::encode_upper(uid), "verified_empty": verified_empty});
+        let response = with_timeout(HEARTBEAT_TIMEOUT, self.api_post_with_settings(
+            &settings, "/devices/filascan/rfid-tags/release", &body,
+        )).await.map_err(|_| "Sticker release timed out")??;
+        self.settings_for_scope(scope)?;
+        let expected = if verified_empty { "released" } else { "ready" };
+        if response.get("status").and_then(Value::as_str) != Some(expected)
+            || response.get("spool_id").and_then(Value::as_u64) != Some(spool_id)
+            || response.get("chip_uid").and_then(Value::as_str).and_then(parse_type2_uid) != Some(uid)
+        {
+            return Err("Unexpected sticker release response".into());
+        }
+        if verified_empty {
+            self.inventory_refresh_ticks.set(INVENTORY_REFRESH_HEARTBEATS);
+        }
+        Ok(())
     }
 
     pub async fn check_tag_binding(&self, scope: &FilaManScope, spool_id: u64, uid: [u8; 7], previous_spool_id: Option<u64>) -> Result<(), String> {
@@ -1876,6 +1911,7 @@ fn cached_spool(item: &Value) -> Option<CachedSpool> {
     let name = item.pointer("/filament/name").or_else(|| item.get("filament_name"))
         .and_then(Value::as_str).filter(|name| !name.trim().is_empty()).map(String::from);
     Some(CachedSpool {
+        archived: item.get("archived_at").is_some_and(|v| !v.is_null()),
         spool_id, external_id, tag_uids, name,
         details: NativeDetails::parse(item).map(Box::new),
         location_id: item.get("location_id").and_then(Value::as_u64),

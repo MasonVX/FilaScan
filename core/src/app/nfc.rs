@@ -11,6 +11,7 @@ pub(super) struct WriteSession {
     creation: Option<Creation>,
     created_for: Option<[u8; 7]>,
     source: Option<u64>,
+    clearing: bool,
     web: Option<(embassy_time::Instant, String)>,
     candidate: Option<Sticker>,
     writing_uid: Option<[u8; 7]>,
@@ -44,6 +45,12 @@ struct Sticker {
 
 pub(super) fn connect_ui(controller: &Rc<RefCell<ReaderController>>, window: &AppWindow) {
     let state = window.global::<ReaderState>();
+    let weak = Rc::downgrade(controller);
+    state.on_clear_sticker(move || {
+        if let Some(controller) = weak.upgrade() {
+            controller.borrow_mut().begin_clear_sticker();
+        }
+    });
     let weak = Rc::downgrade(controller);
     state.on_reuse_sticker(move || {
         if let Some(controller) = weak.upgrade() {
@@ -81,6 +88,8 @@ pub(super) fn connect_ui(controller: &Rc<RefCell<ReaderController>>, window: &Ap
             if !state.get_tag_busy() {
                 controller.end_web_write(None, "Cancelled on FilaScan");
                 controller.nfc_session = None;
+                state.set_clearing_sticker(false);
+                state.set_release_retry(false);
                 state.set_tag_dialog(false);
                 state.set_spool_picker(false);
                 controller.spool_choice_scope = None;
@@ -241,6 +250,24 @@ impl ReaderController {
         self.filaman.finish_web_write(scope, id, request.issued_at, None, "FilaScan busy or unavailable");
     }
 
+    fn begin_clear_sticker(&mut self) {
+        if !self.can_reuse_present_sticker() || !self.filaman.can_clear_sticker() || self.nfc_session.is_some() {
+            return;
+        }
+        let Some((id, scope)) = self.registered_spool_id.zip(self.inventory_scope.clone()) else { return };
+        let Some((uid, original)) = self.present_sticker.clone() else { return };
+        let window = self.ui.unwrap();
+        let state = window.global::<ReaderState>();
+        self.open_write_dialog(None, scope, format!("{} #{id} · {}", self.t("Spool", "Spule"), state.get_material_name()));
+        let Some(session) = self.nfc_session.as_mut() else { return };
+        session.clearing = true;
+        session.spool_id = Some(id);
+        session.source = Some(id);
+        session.retry = Some((uid, original.clone()));
+        state.set_clearing_sticker(true);
+        self.preview_sticker(uid, &original, original.len(), true);
+    }
+
     fn begin_tag_write(&mut self, spool_id: u64, scope: FilaManScope, name: SharedString) {
         let target = if name.is_empty() {
             format!("FilaMan #{spool_id}")
@@ -262,7 +289,7 @@ impl ReaderController {
         }
         self.close_location_selection();
         self.armed_for_location = false;
-        self.nfc_session = Some(WriteSession { scope, spool_id, creation: None, created_for: None, source: None, web: None, candidate: None, writing_uid: None, retry: None });
+        self.nfc_session = Some(WriteSession { scope, spool_id, creation: None, created_for: None, source: None, clearing: false, web: None, candidate: None, writing_uid: None, retry: None });
         state.set_spool_picker(false);
         state.set_reusing_sticker(false);
         state.set_tag_assigned(false);
@@ -332,8 +359,14 @@ impl ReaderController {
     pub(super) fn handle_nfc_event(&mut self, event: &ReaderEvent) -> bool {
         let window = self.ui.unwrap();
         let state = window.global::<ReaderState>();
+        state.set_sticker_issue("".into());
         match event {
             ReaderEvent::Type2TagRead { tag, user_memory, capacity, writable, write_blocked, .. } => {
+                if !writable {
+                    state.set_sticker_issue(self.t("Write access not confirmed. Scan again.", "Schreibzugriff unklar. Erneut auflegen.").into());
+                } else if shared::type2::reusable_spool(user_memory).is_none() {
+                    state.set_sticker_issue(self.t("Not a FilaScan spool sticker", "Kein FilaScan-Spulensticker").into());
+                }
                 if let Some(reason) = write_blocked {
                     self.log_warn(reason);
                 }
@@ -344,6 +377,10 @@ impl ReaderController {
             _ => self.present_sticker = None,
         }
         state.set_can_reuse_sticker(false);
+        state.set_can_clear_sticker(false);
+        if state.get_release_retry() {
+            return true;
+        }
         if state.get_wizard_step() > 0 {
             if state.get_wizard_step() == 6 {
                 if let ReaderEvent::Type2TagRead { tag, user_memory, .. } = event {
@@ -415,15 +452,31 @@ impl ReaderController {
                 None => memory,
             };
             let preview = if session.web.is_none() && writable && memory.len() == capacity && self.filaman.can_reuse_sticker() {
-                shared::type2::reuse_preview(original, memory, old, session.spool_id.unwrap_or(u64::MAX))
+                if session.clearing {
+                    shared::type2::clear_preview(original, memory, old)
+                } else {
+                    shared::type2::reuse_preview(original, memory, old, session.spool_id.unwrap_or(u64::MAX))
+                }
             } else { None };
             let Some(preview) = preview else {
+                if session.clearing {
+                    state.set_tag_prompt(self.t("Place the same writable sticker on the reader.", "Denselben beschreibbaren Sticker auflegen.").into());
+                    return;
+                }
                 state.set_tag_prompt(self.t("Sticker cannot be reused. Use a blank sticker.",
                     "Wiederverwendung nicht möglich. Leeren Sticker auflegen.").into());
                 return;
             };
             session.candidate = Some(Sticker { uid, original: memory.to_vec(), replacement: preview.replacement,
                 already_written: preview.already_written, recovery_blank: preview.recovery_blank });
+            if session.clearing {
+                state.set_tag_prompt(self.t(
+                    "Erase the sticker and remove its assignment in FilaMan? The spool and its history will be kept.",
+                    "Sticker leeren und Zuordnung in FilaMan lösen? Die Spule und ihre Historie bleiben erhalten."
+                ).into());
+                state.set_tag_can_confirm(true);
+                return;
+            }
             state.set_reusing_sticker(true);
             let name = if self.registered_spool_id == Some(old) && self.inventory_scope == self.filaman.scope()
                 && self.active_tray_uid == format!("filaman:{old}:{}", hex::encode_upper(uid)) {
@@ -557,6 +610,12 @@ impl ReaderController {
             return;
         }
         let Some(session) = self.nfc_session.as_ref() else { return };
+        if session.clearing && state.get_release_retry() {
+            if let Some((id, uid)) = session.spool_id.zip(session.writing_uid) {
+                self.release_empty_sticker(session.scope.clone(), id, uid);
+            }
+            return;
+        }
         let Some(sticker) = session.candidate.clone() else { return };
         if session.creation.is_some() {
             self.create_for_sticker(sticker);
@@ -565,6 +624,7 @@ impl ReaderController {
         let scope = session.scope.clone();
         let Some(spool_id) = session.spool_id else { return };
         let source = session.source;
+        let clearing = session.clearing;
         let web = session.web.as_ref().map(|(_, stamp)| stamp.clone());
         let service = self.filaman.clone();
         let weak = self.self_ref.clone();
@@ -574,6 +634,9 @@ impl ReaderController {
         state.set_tag_prompt(self.t("Checking NFC assignment in FilaMan…", "NFC-Zuordnung in FilaMan wird geprüft…").into());
         if spawner.spawn_heap(async move {
             let result = async {
+                if clearing {
+                    return service.release_sticker(&scope, spool_id, sticker.uid, false).await;
+                }
                 service.check_tag_binding(&scope, spool_id, sticker.uid, source).await?;
                 if let Some(stamp) = web {
                     service.verify_web_write(&scope, spool_id, &stamp).await?;
@@ -591,7 +654,9 @@ impl ReaderController {
     fn start_verified_write(&mut self, sticker: Sticker, result: Result<(), String>) {
         if let Err(error) = result {
             self.log_warn(&format!("FilaMan NFC check failed: {error}"));
-            let text = if error.contains("HTTP 409") {
+            let text = if self.nfc_session.as_ref().is_some_and(|s| s.clearing) {
+                self.t("Assignment check failed. Sticker unchanged.", "Zuordnung nicht bestätigt. Sticker unverändert.")
+            } else if error.contains("HTTP 409") {
                 self.t("Tag already assigned or spool RFID slots are full", "Tag zugeordnet oder RFID-Plätze der Spule belegt")
             } else {
                 self.t("NFC check failed. Check the FilaMan plugin and connection.", "NFC-Prüfung fehlgeschlagen. FilaMan-Plugin und Verbindung prüfen.")
@@ -600,7 +665,8 @@ impl ReaderController {
             return;
         }
         let Some(session) = self.nfc_session.as_mut() else { return };
-        if (session.source.is_some() && !self.filaman.can_reuse_sticker())
+        if (session.clearing && !self.filaman.can_clear_sticker())
+            || (session.source.is_some() && !self.filaman.can_reuse_sticker())
             || session.candidate.as_ref().is_none_or(|current| current.uid != sticker.uid || current.original != sticker.original)
             || self.filaman.scope().as_ref() != Some(&session.scope) || !self.filaman.can_write_tags()
         {
@@ -637,6 +703,10 @@ impl ReaderController {
         }
         let scope = session.scope.clone();
         let Some(spool_id) = session.spool_id else { return };
+        if session.clearing {
+            self.release_empty_sticker(scope, spool_id, confirmed_uid);
+            return;
+        }
         let source = session.source;
         self.log_info("NFC sticker verified, starting FilaMan assignment");
         let service = self.filaman.clone();
@@ -690,6 +760,53 @@ impl ReaderController {
         }).is_err() {
             self.show_tag_error(self.t("Sticker verified. Scan again to assign it.", "Sticker verifiziert. Zur Zuordnung erneut scannen."));
         }
+    }
+
+    // Only the reader's verified readback enters this path. Retrying the
+    // server request never writes to the sticker a second time.
+    fn release_empty_sticker(&mut self, scope: FilaManScope, id: u64, uid: [u8; 7]) {
+        let window = self.ui.unwrap();
+        let state = window.global::<ReaderState>();
+        state.set_tag_busy(true);
+        state.set_tag_can_confirm(false);
+        state.set_tag_prompt(self.t("Sticker empty. Releasing in FilaMan…", "Sticker leer. Zuordnung wird gelöst…").into());
+        let service = self.filaman.clone();
+        let weak = self.self_ref.clone();
+        let spawner = self.framework.borrow().spawner;
+        if spawner.spawn_heap(async move {
+            let result = service.release_sticker(&scope, id, uid, true).await;
+            if let Some(controller) = weak.upgrade() {
+                controller.borrow_mut().finish_release(result);
+            }
+        }).is_err() {
+            self.finish_release(Err("Could not start sticker release".into()));
+        }
+    }
+
+    fn finish_release(&mut self, result: Result<(), String>) {
+        let window = self.ui.unwrap();
+        let state = window.global::<ReaderState>();
+        self.active_tray_uid.clear();
+        self.active_spool = None;
+        self.reset_filaman_context();
+        state.set_has_spool(false);
+        state.set_tag_busy(false);
+        state.set_release_retry(result.is_err());
+        state.set_tag_can_confirm(result.is_err());
+        state.set_tag_assigned(result.is_ok());
+        let message = match result {
+            Ok(()) => {
+                self.nfc_session = None;
+                self.t("Sticker cleared and released. Spool kept.", "Sticker geleert und freigegeben. Spule bleibt erhalten.")
+            }
+            Err(error) => {
+                self.log_warn(&format!("Empty sticker release failed: {error}"));
+                self.t("Sticker empty. FilaMan release not confirmed. Retry or check the UID in FilaMan.",
+                    "Sticker leer. Freigabe nicht bestätigt. Erneut versuchen oder UID in FilaMan prüfen.")
+            }
+        };
+        state.set_tag_prompt(message.into());
+        state.set_status_text(message.into());
     }
 
     fn show_tag_error(&mut self, message: &str) {
@@ -800,7 +917,9 @@ impl ReaderController {
                         } else if let Some(name) = spool.name {
                             state.set_material_name(name.into());
                         }
-                        if let SpoolRegistration::Existing { spool_id, location_id, location_name, locations, offline } = spool.registration {
+                        if let SpoolRegistration::Archived(_) = spool.registration {
+                            controller.show_archived_spool(spool_id);
+                        } else if let SpoolRegistration::Existing { spool_id, location_id, location_name, locations, offline } = spool.registration {
                             controller.show_registered_spool(spool_id, scope, location_id, location_name, locations, offline);
                         }
                     }
@@ -821,6 +940,7 @@ impl ReaderController {
         let state = window.global::<ReaderState>();
         state.set_reading(false);
         state.set_has_spool(true);
+        state.set_native_sticker(true);
         state.set_material_name(format!("{} #{spool_id}", self.t("Spool", "Spule")).into());
         state.set_material_detail("FilaMan · NFC".into());
         state.set_color_name("".into());

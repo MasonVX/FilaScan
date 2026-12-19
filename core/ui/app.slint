@@ -84,6 +84,9 @@ export global ReaderState {
     callback cancel-import();
     callback manage-location();
     callback archive-spool();
+    callback go-home();
+    in-out property <bool> archived: false;
+    in-out property <bool> native-sticker: false;
 
     in-out property <bool> can-create-spool: false;
     in-out property <string> wizard-notice: "";
@@ -106,6 +109,12 @@ export global ReaderState {
     in-out property <bool> can-reuse-sticker: false;
     in-out property <bool> reusing-sticker: false;
     callback reuse-sticker();
+    callback clear-sticker();
+    in-out property <bool> can-clear-sticker: false;
+    in-out property <bool> clearing-sticker: false;
+    in-out property <bool> release-retry: false;
+    in-out property <string> sticker-issue: "";
+    in-out property <string> reuse-hint: "";
     in-out property <bool> can-write-spool: false;
     in-out property <bool> creation-submitted: false;
     in-out property <bool> creating-spool: false;

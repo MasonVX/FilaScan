@@ -22,7 +22,8 @@ export component NfcTagView inherits Rectangle {
             font-size: Theme.title;
             font-weight: 700;
             vertical-alignment: center;
-            text: ReaderState.german ? "NFC-Sticker schreiben" : "Write NFC sticker";
+            text: ReaderState.clearing-sticker ? (ReaderState.german ? "Sticker leeren" : "Clear sticker")
+                : ReaderState.german ? "NFC-Sticker schreiben" : "Write NFC sticker";
         }
 
         if !ReaderState.spool-picker: Text {
@@ -86,7 +87,9 @@ export component NfcTagView inherits Rectangle {
             vertical-stretch: 1;
             if ReaderState.tag-can-confirm: ActionButton {
                 y: parent.height - self.height;
-                label: ReaderState.reusing-sticker && !root.approving
+                label: ReaderState.release-retry ? (ReaderState.german ? "Freigabe erneut versuchen" : "Retry release")
+                    : ReaderState.clearing-sticker ? (ReaderState.german ? "Sticker jetzt leeren" : "Clear sticker now")
+                    : ReaderState.reusing-sticker && !root.approving
                     ? (ReaderState.german ? "Sticker wiederverwenden" : "Reuse sticker")
                     : root.approving ? (ReaderState.creating-spool
                         ? (ReaderState.german ? "Spule anlegen und Sticker umschreiben" : "Create spool and rewrite sticker")
@@ -94,10 +97,13 @@ export component NfcTagView inherits Rectangle {
                     : ReaderState.creating-spool
                     ? (ReaderState.german ? "Spule anlegen und Sticker schreiben" : "Create spool and write sticker")
                     : (ReaderState.german ? "Bestätigen" : "Confirm");
-                primary: true;
+                primary: !ReaderState.clearing-sticker || ReaderState.release-retry;
+                normal-color: #792d38;
                 enabled: !ReaderState.tag-busy;
                 clicked => {
-                    if ReaderState.reusing-sticker && !root.approving {
+                    if ReaderState.clearing-sticker {
+                        ReaderState.confirm-tag-write(true);
+                    } else if ReaderState.reusing-sticker && !root.approving {
                         root.approving = true;
                     } else {
                         ReaderState.confirm-tag-write(root.approving);
@@ -118,14 +124,14 @@ export component NfcTagView inherits Rectangle {
                 enabled: !ReaderState.tag-busy;
                 clicked => { ReaderState.wizard-back(); }
             }
-            if !root.approving && !ReaderState.creating-spool && !ReaderState.spool-picker && ReaderState.can-choose-tag-spool: ActionButton {
+            if !ReaderState.clearing-sticker && !root.approving && !ReaderState.creating-spool && !ReaderState.spool-picker && ReaderState.can-choose-tag-spool: ActionButton {
                 label: ReaderState.german ? "Andere Spule" : "Other spool";
                 enabled: !ReaderState.tag-busy;
                 clicked => { ReaderState.choose-tag-spool(); }
             }
             CloseButton {
                 label: ReaderState.tag-assigned && !ReaderState.spool-picker ? (ReaderState.german ? "Fertig" : "Done")
-                    : ReaderState.creating-spool || ReaderState.reusing-sticker ? (ReaderState.german ? "Abbrechen" : "Cancel")
+                    : ReaderState.creating-spool || ReaderState.reusing-sticker || ReaderState.clearing-sticker ? (ReaderState.german ? "Abbrechen" : "Cancel")
                     : (ReaderState.german ? "Schließen" : "Close");
                 enabled: !ReaderState.tag-busy;
                 clicked => { ReaderState.cancel-tag-write(); }

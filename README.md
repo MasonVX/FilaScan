@@ -22,6 +22,8 @@ WebAssembly. NFC, FilaMan and firmware updates are simulated.
 | Import a new Bambu Lab or OpenPrintTag spool | No | No | Yes |
 | Archive a spool | No | No | Yes, online |
 | Write and assign a blank NTAG213, NTAG215 or NTAG216 sticker | No | No | Yes, online with plugin 0.3.0+ |
+| Reassign a FilaScan sticker (development firmware) | No | No | Yes, online with plugin 0.4.1+ |
+| Clear a FilaScan sticker (development firmware) | No | No | Yes, online with plugin 0.4.2+ |
 
 Beta 6 supports [creating a spool from the FilaMan catalog](docs/filaman-new-spool.md)
 and starting a sticker write from FilaMan. Both require an online scanner
@@ -238,6 +240,12 @@ again. A new spool created before an interruption remains in FilaMan.
 
 Factory tags, location tags, foreign content and stickers with additional
 records cannot be reused this way. Web requests cannot initiate a transfer.
+
+With FilaScan Import 0.4.2+, choose **••• → Clear sticker** and confirm on
+the device to erase the FilaScan record and release the UID. This works for
+active and archived spools. Archiving alone leaves the sticker assigned.
+If release fails after readback, retry in the dialog or check the RFID slot
+in FilaMan before using the sticker again. **Home** returns to the start screen.
 
 #### Moving, importing and archiving spools
 
