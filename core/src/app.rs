@@ -1129,6 +1129,10 @@ impl ReaderController {
 }
 
 impl RfidReaderObserver for ReaderController {
+    fn needs_full_sticker(&self) -> bool {
+        self.nfc_session.is_some()
+    }
+
     fn on_reader_available(&mut self, reader: Option<ReaderKind>) {
         let ui = self.ui.unwrap();
         let state = ui.global::<ReaderState>();

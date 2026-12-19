@@ -146,6 +146,13 @@ pub fn preview_spool_write(
     }
 }
 
+/// Display only. The unread tail must never be treated as blank for a write.
+pub fn has_spool_preview(memory: &[u8]) -> bool {
+    let record = &memory[reserved_prefix_len(memory)..];
+    matches!(record, [3, len, ..] if record.get(2 + *len as usize) == Some(&0xfe))
+        && reusable_spool(memory).is_some()
+}
+
 /// Only an exact, single FilaScan spool record with unused trailing bytes may be reused.
 pub fn reusable_spool(memory: &[u8]) -> Option<u64> {
     let ReadResult::Found(tag) = decode_user_memory(memory) else { return None };
@@ -290,6 +297,29 @@ fn recover_pages(blank: &[u8], current: &[u8], replacement: &[u8], image: Vec<u8
 mod tests {
     use super::*;
     use filascan_formats::filaman::encode_spool;
+
+    #[test]
+    fn fast_display_needs_a_complete_canonical_record_but_clear_checks_the_tail() {
+        for prefix in [false, true] {
+            for id in ["66", "18446744073709551615"] {
+                let mut blank = [0; 872];
+                if prefix { blank[..8].copy_from_slice(&[1, 3, 0xa0, 0x0c, 0x34, 3, 0, 0xfe]); }
+                assert!(!has_spool_preview(&blank[..48]));
+                let record = encode_spool(id, 872).unwrap();
+                let mut image = prepare_write(&blank, &record, 872).unwrap();
+                let end = reserved_prefix_len(&image) + record.len();
+                for n in 0..end { assert!(!has_spool_preview(&image[..n])); }
+                let bytes = end.div_ceil(16) * 16;
+                assert!(has_spool_preview(&image[..bytes]));
+                if id == "66" { assert_eq!(bytes, 48); }
+                image[800] = 9;
+                assert!(clear_preview(&image, &image, id.parse().unwrap()).is_none());
+                image[end - 1] = 0;
+                assert!(!has_spool_preview(&image[..bytes]));
+            }
+        }
+        assert!(!has_spool_preview(&encode_spool("not-an-id", 144).unwrap()));
+    }
 
     #[test]
     fn clear_only_the_confirmed_record_and_preserve_lock_control() {

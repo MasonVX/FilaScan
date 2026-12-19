@@ -367,7 +367,13 @@ impl ReaderController {
         match event {
             ReaderEvent::Type2TagRead { tag, user_memory, capacity, writable, .. } => {
                 let Ok(uid) = <[u8; 7]>::try_from(tag.uid.as_slice()) else { return true };
-                self.log_info(&format!("NFC Type 2 sticker read: {capacity} bytes, writable={writable}"));
+                if user_memory.len() < *capacity {
+                    self.log_info(&format!("NTAG spool identified: {}/{capacity} bytes read (display only)", user_memory.len()));
+                    // A dialog may have opened during a quick scan. Wait for the full read.
+                    if state.get_tag_dialog() { return true; }
+                } else {
+                    self.log_info(&format!("NFC Type 2 sticker read: {capacity} bytes, writable={writable}"));
+                }
                 if state.get_tag_dialog() {
                     self.preview_sticker(uid, user_memory, *capacity, *writable);
                 } else if !state.get_spool_picker() {
@@ -379,8 +385,13 @@ impl ReaderController {
                 self.finish_tag_write(uid, result);
                 true
             }
+            ReaderEvent::Retrying { tag_uid, next_attempt, detail } if tag_uid.len() == 7 => {
+                self.log_warn(&format!("NTAG {}: {detail}. Retrying scan #{next_attempt}", hex::encode_upper(tag_uid)));
+                true
+            }
             ReaderEvent::TagRemoved | ReaderEvent::Reading { .. } | ReaderEvent::UnsupportedTag { .. }
             | ReaderEvent::ReadFailed { .. } if self.nfc_session.is_some() => {
+                if let ReaderEvent::ReadFailed { detail, .. } = event { self.log_warn(detail); }
                 if let Some(session) = self.nfc_session.as_mut().filter(|session| session.writing_uid.is_none()) {
                     session.candidate = None;
                     state.set_tag_can_confirm(false);

@@ -44,45 +44,59 @@ struct Type2Scan {
     content_state: ContentState,
 }
 
-// Retry only the failed READ, never a WRITE. After an RF reset, a different
-// sticker must not supply any part of the original sticker's snapshot.
-async fn read_ntag_pages(pn5180: &mut Device, uid: &[u8], page: u8) -> Result<[u8; 16], String> {
-    let mut bytes = [0; 16];
-    for attempt in 1..=3 {
-        if attempt > 1 {
-            match pn5180.reacquire_type_a().await {
-                Ok(Some(target)) if target.uid == uid => {}
-                Ok(Some(_)) => return Err(format!("NTAG changed while reading page {page}")),
-                _ if attempt < 3 => continue,
-                _ => return Err(format!("NTAG could not be reselected for page {page}")),
-            }
-        }
-        let result = pn5180.transceive_type_a(&[0x30, page], &mut bytes, Duration::from_millis(50)).await;
-        match result {
-            Ok(16) => return Ok(bytes),
-            _ if attempt < 3 => continue,
-            Ok(n) => return Err(format!("NTAG page {page} returned {n} bytes instead of 16")),
-            Err(error) => return Err(format!("NTAG read page {page} failed: {error:?}")),
-        }
+fn read_error(error: Pn5180Error) -> String {
+    match error {
+        Pn5180Error::ReceiveStatus(status) => format!(
+            "RX 0x{status:06x}{}{}{}",
+            if status & (1 << 16) != 0 { " CRC/parity error" } else { "" },
+            if status & (1 << 17) != 0 { " protocol error" } else { "" },
+            if status & (1 << 18) != 0 { " collision" } else { "" },
+        ),
+        other => format!("{other:?}"),
     }
-    unreachable!()
 }
 
-async fn read_type2(pn5180: &mut Device, uid: &[u8]) -> Result<Option<Type2Scan>, String> {
-    let mut version = [0; 8];
-    let version_len = match pn5180.transceive_type_a(&[0x60], &mut version, Duration::from_millis(50)).await {
-        Ok(length) => length,
-        Err(Pn5180Error::ResponseTimeout | Pn5180Error::TagStatus(_)) => return Ok(None),
-        Err(error) => return Err(format!("NTAG GET_VERSION failed: {error:?}")),
-    };
-    if version_len != 8 {
-        return Ok(None);
+// Only GET_VERSION and READ. Retry once in ACTIVE before cycling the RF field.
+async fn read_ntag<const N: usize>(
+    pn5180: &mut Device, uid: &[u8], page: Option<u8>,
+) -> Result<[u8; N], String> {
+    let command = [0x30, page.unwrap_or_default()];
+    let command: &[u8] = if page.is_some() { &command } else { &[0x60] };
+    let operation = || page.map_or_else(|| String::from("GET_VERSION"), |p| format!("READ page {p}"));
+    let mut bytes = [0; N];
+    let mut last_error = String::new();
+    for attempt in 1..=3 {
+        if attempt == 2 {
+            Timer::after_millis(5).await;
+        } else if attempt == 3 {
+            match pn5180.reacquire_type_a().await {
+                Ok(Some(target)) if target.uid == uid => {}
+                Ok(Some(_)) => return Err(format!("NTAG changed during {}", operation())),
+                Ok(None) => return Err(format!("NTAG {}: {last_error}; no tag on reselection", operation())),
+                Err(e) => return Err(format!("NTAG {}: {last_error}; reselection: {}", operation(), read_error(e))),
+            }
+        }
+        last_error = match pn5180.transceive_type_a(command, &mut bytes, Duration::from_millis(50)).await {
+            Ok(n) if n == N => return Ok(bytes),
+            Ok(n) => format!("received {n}/{N} bytes"),
+            Err(e) => read_error(e),
+        };
     }
+    Err(format!("NTAG {} failed after 3 attempts: {last_error}", operation()))
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum ScanMode { Display, Full }
+
+async fn read_type2(pn5180: &mut Device, uid: &[u8], mode: ScanMode) -> Result<Option<Type2Scan>, String> {
+    if uid.len() != 7 { return Ok(None); }
+    Timer::after_millis(10).await;
+    let version = read_ntag::<8>(pn5180, uid, None).await?;
     let Some(model) = type2::identify_ntag(&version) else {
         return Ok(None);
     };
 
-    let pages = read_ntag_pages(pn5180, uid, 0).await?;
+    let pages = read_ntag::<16>(pn5180, uid, Some(0)).await?;
     let static_locks = [pages[10], pages[11]];
     let page3: [u8; 4] = pages[12..16].try_into().map_err(|_| "invalid page 3")?;
     let Some(capacity) = type2::decode_capacity(model, &page3) else {
@@ -92,15 +106,22 @@ async fn read_type2(pn5180: &mut Device, uid: &[u8]) -> Result<Option<Type2Scan>
     let mut user_memory = Vec::with_capacity(capacity.bytes);
     for offset in (0..capacity.bytes / 4).step_by(4) {
         let page = type2::USER_START_PAGE + offset as u8;
-        let response = read_ntag_pages(pn5180, uid, page).await?;
+        let response = read_ntag::<16>(pn5180, uid, Some(page)).await?;
         let count = core::cmp::min(16, capacity.bytes - user_memory.len());
         user_memory.extend_from_slice(&response[..count]);
+        if mode == ScanMode::Display && user_memory.len() < capacity.bytes
+            && type2::has_spool_preview(&user_memory)
+        {
+            return Ok(Some(Type2Scan {
+                capacity: capacity.bytes, user_memory, write_blocked: None, content_state: ContentState::Filaman,
+            }));
+        }
     }
     let content_state = type2::content_state(&user_memory);
     let write_blocked = if !capacity.writable {
         Some("NTAG Capability Container restricts access".into())
     } else {
-        match read_ntag_pages(pn5180, uid, model.dynamic_lock_page()).await {
+        match read_ntag::<16>(pn5180, uid, Some(model.dynamic_lock_page())).await {
             Ok(config) => type2::write_block_reason(&static_locks, &config).map(String::from),
             Err(error) => Some(format!("NTAG write protection unknown: {error}")),
         }
@@ -145,7 +166,7 @@ async fn run_type2_write(pn5180: &mut Device, request: Type2WriteRequest) -> Res
     if target.uid != request.uid {
         return Err("a different Type 2 tag is selected".into());
     }
-    let Some(scan) = read_type2(pn5180, &request.uid).await? else {
+    let Some(scan) = read_type2(pn5180, &request.uid, ScanMode::Full).await? else {
         return Err("confirmed tag is no longer a supported NTAG213/215/216".into());
     };
     if let Some(reason) = scan.write_blocked {
@@ -164,7 +185,7 @@ async fn run_type2_write(pn5180: &mut Device, request: Type2WriteRequest) -> Res
     if target.uid != request.uid {
         return Err("a different Type 2 tag is selected for readback".into());
     }
-    let Some(verified) = read_type2(pn5180, &request.uid).await? else {
+    let Some(verified) = read_type2(pn5180, &request.uid, ScanMode::Full).await? else {
         return Err("PN5180: no NTAG detected during readback".into());
     };
     if verified.user_memory != image {
@@ -186,6 +207,8 @@ pub async fn run(reader: Rc<RefCell<RfidReader>>, mut pn5180: Device) {
     let mut completed_uid: Option<Vec<u8>> = None;
     let mut pending_uid: Option<Vec<u8>> = None;
     let mut handled_type2_uid: Option<Vec<u8>> = None;
+    let mut preview_only = false;
+    let mut retry_after = None;
     let mut pending_blocks = HashMap::new();
     let mut pending_attempt = 0_u8;
     let mut stalled_attempts = 0_u8;
@@ -316,6 +339,7 @@ pub async fn run(reader: Rc<RefCell<RfidReader>>, mut pn5180: Device) {
             }
             let first_missing = *missing_since.get_or_insert_with(Instant::now);
             if first_missing.elapsed() >= TAG_REMOVAL_GRACE {
+                retry_after = None;
                 if completed_uid.take().is_some() || pending_uid.take().is_some() {
                     reader.borrow().notify_event(ReaderEvent::TagRemoved);
                 }
@@ -347,6 +371,12 @@ pub async fn run(reader: Rc<RefCell<RfidReader>>, mut pn5180: Device) {
             });
         }
 
+        // Opening a write/clear dialog while the sticker is still present
+        // upgrades the display-only scan to a complete, verified snapshot.
+        if handled_type2_uid.as_ref() == Some(&uid) && preview_only && reader.borrow().needs_full_sticker() {
+            handled_type2_uid = None;
+            completed_uid = None;
+        }
         if handled_type2_uid.as_ref() == Some(&uid) {
             let request = { reader.borrow_mut().take_type2_write_request_for(&uid) };
             if let Some(request) = request {
@@ -368,9 +398,17 @@ pub async fn run(reader: Rc<RefCell<RfidReader>>, mut pn5180: Device) {
 
         // Do not switch to the other tag of the same spool halfway through a
         // payload read. Keep retrying the UID that started this placement.
-        if pending_uid.as_ref().is_some_and(|pending| pending != &uid) {
-            Timer::after(POLL_INTERVAL).await;
-            continue;
+        if let Some(previous) = pending_uid.as_ref().filter(|previous| **previous != uid) {
+            if previous.len() != 7 {
+                Timer::after(POLL_INTERVAL).await;
+                continue;
+            }
+            // Failed NTAG scans hold no partial payload. Start from scratch
+            // if the sticker was exchanged between two polls.
+            pending_uid = None;
+            pending_attempt = 0;
+            retry_after = None;
+            reader.borrow().notify_event(ReaderEvent::TagRemoved);
         }
 
         let tag = TagIdentity {
@@ -378,10 +416,19 @@ pub async fn run(reader: Rc<RefCell<RfidReader>>, mut pn5180: Device) {
             protocol: TagProtocol::Iso14443A { atqa: target.atqa, sak: target.sak },
         };
         if !is_mifare_classic_1k(target.atqa, target.sak) || uid.len() != 4 {
-            match read_type2(&mut pn5180, &uid).await {
+            if retry_after.is_some_and(|deadline| Instant::now() < deadline) {
+                Timer::after(POLL_INTERVAL).await;
+                continue;
+            }
+            let mode = if reader.borrow().needs_full_sticker() { ScanMode::Full } else { ScanMode::Display };
+            match read_type2(&mut pn5180, &uid, mode).await {
                 Ok(Some(scan)) => {
                     let state = scan.content_state;
-                    let writable = scan.write_blocked.is_none();
+                    preview_only = scan.user_memory.len() != scan.capacity;
+                    let writable = !preview_only && scan.write_blocked.is_none();
+                    pending_uid = None;
+                    pending_attempt = 0;
+                    retry_after = None;
                     reader.borrow().notify_event(ReaderEvent::Type2TagRead {
                         tag: tag.clone(),
                         user_memory: scan.user_memory,
@@ -402,12 +449,26 @@ pub async fn run(reader: Rc<RefCell<RfidReader>>, mut pn5180: Device) {
                 }
                 Ok(None) => {}
                 Err(detail) => {
-                    reader.borrow().notify_event(ReaderEvent::ReadFailed { tag_uid: Some(uid.clone()), detail });
-                    completed_uid = Some(uid);
+                    // A failed read is not a completed placement. Keep polling
+                    // for removal and back off without flooding the event log.
+                    pending_uid = Some(uid.clone());
+                    pending_attempt = pending_attempt.saturating_add(1);
+                    if pending_attempt <= 2 {
+                        reader.borrow().notify_event(ReaderEvent::Retrying {
+                            tag_uid: uid, next_attempt: pending_attempt + 1, detail,
+                        });
+                    } else if pending_attempt == 3 {
+                        reader.borrow().notify_event(ReaderEvent::ReadFailed { tag_uid: Some(uid), detail });
+                    }
+                    if pending_attempt >= 3 {
+                        retry_after = Some(Instant::now() + Duration::from_secs(2));
+                    }
                     Timer::after(POLL_INTERVAL).await;
+                    prefetched_target = reacquire_with_recovery(&mut pn5180).await;
                     continue;
                 }
             }
+            pending_uid = None;
             reader.borrow().notify_event(ReaderEvent::UnsupportedTag {
                 tag,
                 detail: "expected MIFARE Classic 1K or verified NTAG213/215/216",

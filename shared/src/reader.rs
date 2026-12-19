@@ -123,6 +123,7 @@ pub enum ReaderEvent {
 }
 
 pub trait RfidReaderObserver {
+    fn needs_full_sticker(&self) -> bool;
     fn on_reader_available(&mut self, reader: Option<ReaderKind>);
     fn on_reader_event(&mut self, event: &ReaderEvent);
 }
@@ -133,6 +134,11 @@ pub struct RfidReader {
 }
 
 impl RfidReader {
+    pub(crate) fn needs_full_sticker(&self) -> bool {
+        self.observers.iter().filter_map(|observer| observer.upgrade())
+            .any(|observer| observer.borrow().needs_full_sticker())
+    }
+
     pub fn subscribe(&mut self, observer: alloc::rc::Weak<RefCell<dyn RfidReaderObserver>>) {
         self.observers.push(observer);
     }
