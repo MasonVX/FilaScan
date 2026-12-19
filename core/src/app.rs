@@ -1129,7 +1129,7 @@ impl ReaderController {
 }
 
 impl RfidReaderObserver for ReaderController {
-    fn needs_full_sticker(&self) -> bool {
+    fn needs_sticker_window(&self) -> bool {
         self.nfc_session.is_some()
     }
 

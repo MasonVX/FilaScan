@@ -58,17 +58,23 @@ pub struct Type2WriteRequest {
 }
 
 impl Type2WriteRequest {
-    /// Match the exact scan again before preparing any modified pages.
+    pub(crate) fn check_end(&self) -> Option<usize> {
+        crate::type2::write_end(&self.expected_user_memory, self.replacement_user_memory.len())
+    }
+
+    /// Recheck the lock TLV and all affected pages, including final padding.
     pub(crate) fn checked_image(&self, memory: &[u8], capacity: usize) -> Option<Vec<u8>> {
-        if memory != self.expected_user_memory || memory.len() != capacity {
+        let end = self.check_end()?;
+        if end > capacity || memory != self.expected_user_memory.get(..end)? {
             return None;
         }
+        let memory = &self.expected_user_memory;
         let replacement = &self.replacement_user_memory;
         match (self.reuse_source, self.recovery_blank.as_deref()) {
             (Some(source), Some(original)) => crate::type2::reuse_image(original, memory, source, replacement),
             (Some(_), None) => None,
             (None, Some(blank)) => crate::type2::interrupted_write_image(blank, memory, replacement),
-            (None, None) => crate::type2::prepare_write(memory, replacement, capacity),
+            (None, None) => crate::type2::prepare_write(memory, replacement, memory.len()),
         }
     }
 }
@@ -123,7 +129,7 @@ pub enum ReaderEvent {
 }
 
 pub trait RfidReaderObserver {
-    fn needs_full_sticker(&self) -> bool;
+    fn needs_sticker_window(&self) -> bool;
     fn on_reader_available(&mut self, reader: Option<ReaderKind>);
     fn on_reader_event(&mut self, event: &ReaderEvent);
 }
@@ -134,9 +140,9 @@ pub struct RfidReader {
 }
 
 impl RfidReader {
-    pub(crate) fn needs_full_sticker(&self) -> bool {
+    pub(crate) fn needs_sticker_window(&self) -> bool {
         self.observers.iter().filter_map(|observer| observer.upgrade())
-            .any(|observer| observer.borrow().needs_full_sticker())
+            .any(|observer| observer.borrow().needs_sticker_window())
     }
 
     pub fn subscribe(&mut self, observer: alloc::rc::Weak<RefCell<dyn RfidReaderObserver>>) {
@@ -144,7 +150,7 @@ impl RfidReader {
     }
 
     /// Queue a write after preview and server preflight. The hardware task
-    /// requires the same UID and exact user-memory snapshot before writing.
+    /// requires the same UID and matching target pages before writing.
     pub fn request_type2_write(
         &mut self,
         uid: Vec<u8>,

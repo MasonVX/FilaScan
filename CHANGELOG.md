@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.0-beta.9 - 2026-12-19
+
+- Speed up NTAG scans on both PN5180 and PN532 readers. FilaScan checks the first 64 bytes for a blank sticker and can reject recognizable foreign records early.
+- Recheck the target pages before writing or clearing and verify the written pages afterward. Data beyond the checked area can remain hidden on the sticker.
+
 ## 0.3.0-beta.8 - 2026-12-19
 
 - PN5180 readers now retry failed NTAG scans while the sticker stays in place. The web console reports reception errors in plain language.

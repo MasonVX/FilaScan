@@ -222,6 +222,11 @@ Import 0.3.0 or newer, an authorized device and an online connection for the
 first assignment. A UID owned by another entry or a full pair of RFID slots
 is reported as a conflict.
 
+Use a dedicated sticker. FilaScan checks the first 64 bytes of user memory
+for a blank sticker. Data farther back may remain on the chip and become
+hidden from other NFC apps. Before writing, FilaScan checks the UID, write
+protection and target pages. It reads those pages back before assignment.
+
 If writing stops partway through, keep the dialog open and present the same
 sticker again. If assignment fails after verification, the display tells you
 whether FilaScan saved it for automatic retry or you need to scan the sticker
@@ -238,8 +243,9 @@ This works for active and archived spools. Archiving alone leaves the sticker as
 
 If writing is interrupted, keep the dialog open and present the same sticker.
 If release fails after readback, retry in the dialog or check the RFID slot
-in FilaMan before using the sticker again. Factory tags, location tags, foreign
-content and stickers with additional records cannot be cleared.
+in FilaMan before using the sticker again. Factory tags, location tags and
+detected foreign records cannot be cleared. **Clear sticker** removes the
+FilaScan reference only. It does not erase the entire chip.
 
 Choose **Done** to return home. Use **Write NFC sticker** or **Create new spool**
 to assign the empty sticker. The back arrow on the spool screen also returns home.

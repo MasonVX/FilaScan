@@ -319,6 +319,7 @@ impl Model {
         } else {
             &self.memory
         };
+        let memory = &memory[..memory.len().min(type2::STICKER_WINDOW)];
         let retry = self.retry_blank.as_deref().filter(|_| uid == NTAG_UID);
         let preview = if self.clearing {
             if self.mode != Mode::Online || self.web_request || self.bound != Some(self.target) {
@@ -375,7 +376,7 @@ impl Model {
         };
         self.candidate = Some(Candidate {
             uid,
-            original: memory.clone(),
+            original: memory.to_vec(),
             preview,
         });
         (message, true)
@@ -402,7 +403,9 @@ impl Model {
             "Bitte den Sticker erneut auflegen.",
             "Present the sticker again.",
         ))?;
-        if self.tag.uid() != Some(candidate.uid) || self.memory != candidate.original {
+        let end = type2::write_end(&candidate.original, candidate.preview.replacement.len())
+            .ok_or(Message("Ungültige NFC-Schreibdaten.", "Invalid NFC data."))?;
+        if self.tag.uid() != Some(candidate.uid) || !self.memory.starts_with(&candidate.original[..end]) {
             return Err(Message(
                 "Sticker oder Inhalt hat sich geändert. Erneut auflegen.",
                 "Sticker or data changed. Present the sticker again.",
@@ -415,11 +418,11 @@ impl Model {
         let preview = candidate.preview;
         if !preview.already_written {
             let image = match &preview.recovery_blank {
-                Some(original) if clear => type2::reuse_image(original, &self.memory, self.target.id(), &preview.replacement),
+                Some(original) if clear => type2::reuse_image(original, &candidate.original, self.target.id(), &preview.replacement),
                 Some(blank) => {
-                    type2::interrupted_write_image(blank, &self.memory, &preview.replacement)
+                    type2::interrupted_write_image(blank, &candidate.original, &preview.replacement)
                 }
-                None => type2::prepare_write(&self.memory, &preview.replacement, self.memory.len()),
+                None => type2::prepare_write(&candidate.original, &preview.replacement, candidate.original.len()),
             }
             .ok_or(Message(
                 "Der Sticker darf nicht beschrieben werden.",
@@ -451,9 +454,12 @@ impl Model {
             }
             let mut readback = self.memory.clone();
             if fault == Fault::Readback {
-                readback[0] ^= 1;
+                readback[end - 1] ^= 1;
             }
-            if readback != image {
+            if pages.readback().any(|(page, expected)| {
+                let start = usize::from(page - type2::USER_START_PAGE) * 4;
+                !readback[start..].starts_with(expected)
+            }) {
                 return Err(Message(
                     "Rücklesekontrolle fehlgeschlagen. Sticker erneut auflegen.",
                     "Verification failed. Present the sticker again.",
@@ -486,6 +492,31 @@ mod tests {
             tag: Tag::Ntag,
             ..Model::default()
         }
+    }
+
+    #[test]
+    fn write_and_clear_preserve_data_beyond_the_window() {
+        let mut sim = presented();
+        sim.memory[64] = 42;
+        assert!(sim.preview().1);
+        sim.confirm().unwrap();
+        assert_eq!(sim.memory[64], 42);
+        sim.start_session(Spool::Bambu);
+        sim.clearing = true;
+        assert!(sim.preview().1);
+        sim.confirm_write(true).unwrap();
+        assert_eq!(sim.memory[64], 42);
+        assert_eq!(sim.memory[..64], blank_ntag()[..64]);
+    }
+
+    #[test]
+    fn refuses_changed_target_pages() {
+        let mut sim = presented();
+        assert!(sim.preview().1);
+        sim.memory[32] = 42;
+        assert!(sim.confirm().is_err());
+        assert_eq!(sim.memory[32], 42);
+        assert!(sim.bound_spool().is_none());
     }
 
     #[test]

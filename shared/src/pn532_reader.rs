@@ -11,7 +11,7 @@ use crate::{
     reader::{ReaderEvent, ReaderKind, RfidReader, TagFormat, TagIdentity, TagPayload, TagProtocol, Type2WriteRequest},
     nfc,
     pn532_ext::Esp32TimerAsync,
-    type2::{self, ContentState},
+    type2::{self, ContentState, ScanMode},
 };
 
 struct Type2Scan {
@@ -21,8 +21,22 @@ struct Type2Scan {
     content_state: ContentState,
 }
 
+async fn read_pages<I: pn532::Interface>(
+    pn532: &mut pn532::Pn532<I, Esp32TimerAsync, 64>, page: u8,
+) -> Result<[u8; 16], String> {
+    let response = pn532
+        .process(&pn532::Request::ntag_read(page), 17, Duration::from_millis(300))
+        .await
+        .map_err(|error| format!("NTAG read page {page} failed: {error:?}"))?;
+    if response.first() != Some(&0) {
+        return Err(format!("NTAG read page {page} failed"));
+    }
+    response[1..].try_into().map_err(|_| format!("Invalid NTAG response at page {page}"))
+}
+
 async fn read_type2<I: pn532::Interface>(
     pn532: &mut pn532::Pn532<I, Esp32TimerAsync, 64>,
+    mode: ScanMode,
 ) -> Result<Option<Type2Scan>, String> {
     let version = pn532
         .process(
@@ -52,23 +66,20 @@ async fn read_type2<I: pn532::Interface>(
         return Err("NTAG Capability Container is invalid or unsupported".into());
     };
 
-    let mut user_memory = Vec::with_capacity(capacity.bytes);
-    let page_count = capacity.bytes / 4;
+    let limit = mode.limit(capacity.bytes);
+    let mut user_memory = Vec::with_capacity(limit.min(type2::STICKER_WINDOW));
+    let page_count = limit / 4;
     for offset in (0..page_count).step_by(4) {
         let page = type2::USER_START_PAGE + offset as u8;
-        let response = pn532
-            .process(&pn532::Request::ntag_read(page), 17, Duration::from_millis(300))
-            .await
-            .map_err(|error| format!("NTAG read page {page} failed: {error:?}"))?;
-        if response.len() != 17 || response[0] != 0 {
-            return Err(format!("NTAG read page {page} returned an invalid response"));
-        }
-        let remaining = capacity.bytes - user_memory.len();
+        let response = read_pages(pn532, page).await?;
+        let remaining = limit - user_memory.len();
         let count = core::cmp::min(16, remaining);
-        user_memory.extend_from_slice(&response[1..1 + count]);
+        user_memory.extend_from_slice(&response[..count]);
+        if mode.complete(&user_memory) { break; }
     }
     let content_state = type2::content_state(&user_memory);
-    let writable = if capacity.writable {
+    let check_locks = matches!(mode, ScanMode::Check(_)) || user_memory.len() == capacity.bytes.min(type2::STICKER_WINDOW);
+    let writable = if capacity.writable && check_locks {
         let config = pn532
             .process(&pn532::Request::ntag_read(model.dynamic_lock_page()), 17, Duration::from_millis(300))
             .await;
@@ -134,7 +145,8 @@ async fn run_type2_write<I: pn532::Interface>(
 ) {
     let result = async {
         confirm_pn532_uid(pn532, &request.uid).await?;
-        let Some(scan) = read_type2(pn532).await? else {
+        let end = request.check_end().ok_or("Invalid NTAG write range")?;
+        let Some(scan) = read_type2(pn532, ScanMode::Check(end)).await? else {
             return Err("confirmed tag is no longer a supported NTAG213/215/216".into());
         };
         if !scan.writable {
@@ -144,11 +156,11 @@ async fn run_type2_write<I: pn532::Interface>(
             .ok_or("NTAG contents changed or do not match the confirmed operation")?;
         write_type2_image(pn532, &image, request.replacement_user_memory.len()).await?;
         confirm_pn532_uid(pn532, &request.uid).await?;
-        let Some(verified) = read_type2(pn532).await? else {
-            return Err("NTAG disappeared before readback verification".into());
-        };
-        if verified.user_memory != image {
-            return Err("NTAG readback did not match the written image".into());
+        let pages = type2::write_pages(&image, request.replacement_user_memory.len()).ok_or("Invalid NTAG write range")?;
+        for (page, expected) in pages.readback() {
+            if !read_pages(pn532, page).await?.starts_with(expected) {
+                return Err(format!("NTAG readback mismatch at page {page}"));
+            }
         }
         Ok(())
     }
@@ -227,6 +239,7 @@ pub async fn run(
     // activation. Do not issue InRelease/InSelect between MIFARE attempts.
     let mut completed_uid: Option<Vec<u8>> = None;
     let mut completed_uid_last_seen = embassy_time::Instant::now();
+    let mut preview_only = false;
     let mut handled_type2_uid: Option<Vec<u8>> = None;
     let mut pending_uid: Option<Vec<u8>> = None;
     let mut pending_blocks = HashMap::new();
@@ -292,6 +305,9 @@ pub async fn run(
             });
         }
 
+        if handled_type2_uid.as_ref() == Some(&uid) && preview_only && reader.borrow().needs_sticker_window() {
+            handled_type2_uid = None;
+        }
         if handled_type2_uid.as_ref() == Some(&uid) {
             let request = { reader.borrow_mut().take_type2_write_request_for(&uid) };
             if let Some(request) = request {
@@ -302,9 +318,12 @@ pub async fn run(
         }
 
         if !is_mifare_classic {
-            match read_type2(&mut pn532).await {
+            let mode = if reader.borrow().needs_sticker_window() { ScanMode::Prepare } else { ScanMode::Display };
+            match read_type2(&mut pn532, mode).await {
                 Ok(Some(scan)) => {
                     let state = scan.content_state;
+                    preview_only = scan.user_memory.len() < scan.capacity.min(type2::STICKER_WINDOW)
+                        && state == ContentState::Filaman;
                     let writable = scan.writable;
                     reader.borrow().notify_event(ReaderEvent::Type2TagRead {
                         tag: tag.clone(),

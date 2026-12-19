@@ -342,7 +342,8 @@ impl ReaderController {
                     self.log_warn(reason);
                 }
                 self.present_sticker = <[u8; 7]>::try_from(tag.uid.as_slice()).ok()
-                    .filter(|_| *writable && user_memory.len() == *capacity && (shared::type2::write_eligible(user_memory) || shared::type2::reusable_spool(user_memory).is_some()))
+                    .filter(|_| *writable && user_memory.len() == (*capacity).min(shared::type2::STICKER_WINDOW)
+                        && (shared::type2::write_eligible(user_memory) || shared::type2::reusable_spool(user_memory).is_some()))
                     .map(|uid| (uid, user_memory.clone()));
             }
             _ => self.present_sticker = None,
@@ -367,15 +368,15 @@ impl ReaderController {
         match event {
             ReaderEvent::Type2TagRead { tag, user_memory, capacity, writable, .. } => {
                 let Ok(uid) = <[u8; 7]>::try_from(tag.uid.as_slice()) else { return true };
-                if user_memory.len() < *capacity {
+                if user_memory.len() < (*capacity).min(shared::type2::STICKER_WINDOW) && shared::type2::has_spool_preview(user_memory) {
                     self.log_info(&format!("NTAG spool identified: {}/{capacity} bytes read (display only)", user_memory.len()));
-                    // A dialog may have opened during a quick scan. Wait for the full read.
+                    // A dialog may have opened during a quick scan. Wait for the write window.
                     if state.get_tag_dialog() { return true; }
                 } else {
-                    self.log_info(&format!("NFC Type 2 sticker read: {capacity} bytes, writable={writable}"));
+                    self.log_info(&format!("NFC Type 2 sticker read: {}/{capacity} bytes, writable={writable}", user_memory.len()));
                 }
                 if state.get_tag_dialog() {
-                    self.preview_sticker(uid, user_memory, *capacity, *writable);
+                    self.preview_sticker(uid, user_memory, (*capacity).min(shared::type2::STICKER_WINDOW), *writable);
                 } else if !state.get_spool_picker() {
                     self.open_type2_tag(uid, decode_user_memory(user_memory));
                 }

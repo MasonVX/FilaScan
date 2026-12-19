@@ -4,6 +4,55 @@ use filascan_formats::filaman::{ReadResult, decode_user_memory, encode_spool};
 
 pub const USER_START_PAGE: u8 = 4;
 pub const MAX_USER_MEMORY: usize = 888;
+/// Covers even a 20-digit spool ID, lock TLV and final page padding.
+pub const STICKER_WINDOW: usize = 64;
+
+#[derive(Clone, Copy, PartialEq)]
+pub enum ScanMode {
+    Display,
+    Prepare,
+    Check(usize),
+}
+
+impl ScanMode {
+    pub fn limit(self, capacity: usize) -> usize {
+        match self {
+            Self::Check(end) => end.min(capacity),
+            _ => capacity,
+        }
+    }
+
+    /// Never classify an incomplete NDEF message as blank. Continue reading
+    /// longer FilaMan records, including legacy location references.
+    pub fn complete(self, memory: &[u8]) -> bool {
+        if matches!(self, Self::Check(_)) { return false; }
+        if self == Self::Display && has_spool_preview(memory) { return true; }
+        let record = &memory[reserved_prefix_len(memory)..];
+        // A single non-MIME record (e.g. URI or text) cannot carry FilaMan JSON.
+        // A multi-record message may still contain a later FilaMan record.
+        let header = match record {
+            [3, 0xff, _, _, header, ..] | [3, 1..=254, header, ..] => Some(*header),
+            _ => None,
+        };
+        if header.is_some_and(|h| h & 0xc0 == 0xc0 && h & 7 != 2) { return true; }
+        if let [3, len @ 1..=254, ..] = record {
+            if record.get(2 + *len as usize) == Some(&0xfe) {
+                return memory.len() >= STICKER_WINDOW
+                    || matches!(decode_user_memory(memory), ReadResult::Foreign);
+            }
+        }
+        if memory.len() < STICKER_WINDOW { return false; }
+        // Interrupted FilaScan writes invalidate the header before writing
+        // the body. Recovery must see the same window as the original scan.
+        if record.starts_with(&[3, 0]) || (record.starts_with(&[0; 4])
+            && record.iter().copied().find(|&b| b != 0) != Some(3)) {
+            return true;
+        }
+        !matches!(decode_user_memory(memory),
+            ReadResult::Malformed(filascan_formats::filaman::DecodeError::InvalidTlv))
+    }
+}
+
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NtagModel {
@@ -146,7 +195,7 @@ pub fn preview_spool_write(
     }
 }
 
-/// Display only. The unread tail must never be treated as blank for a write.
+/// Display only. A shorter preview cannot authorize a write.
 pub fn has_spool_preview(memory: &[u8]) -> bool {
     let record = &memory[reserved_prefix_len(memory)..];
     matches!(record, [3, len, ..] if record.get(2 + *len as usize) == Some(&0xfe))
@@ -202,7 +251,7 @@ pub fn reuse_image(original: &[u8], current: &[u8], source: u64, replacement: &[
     recover_pages(original, current, replacement, image)
 }
 
-/// Build a capacity-sized write image. Only blank tags are writable; the
+/// Build a write image covering the inspected window. Only blank tags are writable; the
 /// hardware layer will not overwrite a bound or foreign NDEF record.
 pub fn prepare_write(expected: &[u8], replacement: &[u8], capacity: usize) -> Option<Vec<u8>> {
     if expected.len() != capacity || replacement.is_empty() {
@@ -246,14 +295,25 @@ pub struct WritePages<'a> {
     pub header_page: u8,
     pub invalidated: [u8; 4],
     pub committed: &'a [u8; 4],
-    body: &'a [[u8; 4]],
+    written: &'a [u8],
 }
 
 impl<'a> WritePages<'a> {
+    /// NTAG READ returns four pages. Compare only the pages actually written.
+    pub fn readback(&self) -> impl Iterator<Item = (u8, &'a [u8])> {
+        let start = self.header_page;
+        self.written.chunks(16).enumerate().map(move |(i, bytes)| (start + 4 * i as u8, bytes))
+    }
+
     pub fn body(&self) -> impl Iterator<Item = (u8, &'a [u8; 4])> {
         let start = self.header_page + 1;
-        self.body.iter().enumerate().map(move |(offset, data)| (start + offset as u8, data))
+        self.written[4..].as_chunks::<4>().0.iter().enumerate().map(move |(offset, data)| (start + offset as u8, data))
     }
+}
+
+pub fn write_end(image: &[u8], replacement_len: usize) -> Option<usize> {
+    let end = reserved_prefix_len(image).checked_add(replacement_len)?.div_ceil(4).checked_mul(4)?;
+    (replacement_len > 0 && end <= image.len()).then_some(end)
 }
 
 pub fn write_pages(image: &[u8], replacement_len: usize) -> Option<WritePages<'_>> {
@@ -262,10 +322,10 @@ pub fn write_pages(image: &[u8], replacement_len: usize) -> Option<WritePages<'_
     }
     let prefix = reserved_prefix_len(image);
     let (offset, invalidated) = invalidated_header(image, prefix)?;
-    let end = prefix.checked_add(replacement_len)?.div_ceil(4).checked_mul(4)?;
+    let end = write_end(image, replacement_len)?;
     let committed = image.get(offset..offset + 4)?.try_into().ok()?;
-    let (body, _) = image.get(offset + 4..end)?.as_chunks::<4>();
-    Some(WritePages { header_page: USER_START_PAGE + (offset / 4) as u8, invalidated, committed, body })
+    let written = image.get(offset..end)?;
+    Some(WritePages { header_page: USER_START_PAGE + (offset / 4) as u8, invalidated, committed, written })
 }
 
 /// Reconstruct the intermediate images this writer itself could have left.
@@ -299,7 +359,54 @@ mod tests {
     use filascan_formats::filaman::encode_spool;
 
     #[test]
-    fn fast_display_needs_a_complete_canonical_record_but_clear_checks_the_tail() {
+    fn short_scan_stops_at_the_window_or_a_complete_foreign_record() {
+        let mut bytes = [0; 872];
+        for n in [16, 32, 48] { assert!(!ScanMode::Prepare.complete(&bytes[..n])); }
+        bytes[64] = 0x42;
+        assert!(ScanMode::Prepare.complete(&bytes[..64]));
+        assert!(write_eligible(&bytes[..64]));
+        bytes[63] = 1;
+        assert!(!write_eligible(&bytes[..64]));
+        let foreign = [3, 5, 0xd1, 1, 1, b'U', 0, 0xfe];
+        assert!(ScanMode::Prepare.complete(&foreign));
+        assert!(!write_eligible(&foreign));
+        assert!(ScanMode::Prepare.complete(&[3, 90, 0xd1, 1, 86, b'U']));
+        assert!(!ScanMode::Prepare.complete(&[3, 90, 0x91, 1, 1, b'U']));
+        let long = encode_spool(&"9".repeat(90), 872).unwrap();
+        assert!(!ScanMode::Display.complete(&long[..64]));
+        assert!(ScanMode::Display.complete(&long));
+        assert!(!ScanMode::Check(64).complete(&foreign));
+        assert_eq!(ScanMode::Check(40).limit(872), 40);
+    }
+
+    #[test]
+    fn readback_covers_only_written_pages_including_padding() {
+        for prefix in [0, 5] {
+            for id in ["66", "18446744073709551615"] {
+                let mut blank = [0; STICKER_WINDOW];
+                if prefix == 5 { blank[..8].copy_from_slice(&[1, 3, 0xa0, 0x0c, 0x34, 3, 0, 0xfe]); }
+                let record = encode_spool(id, 872).unwrap();
+                let image = prepare_write(&blank, &record, blank.len()).unwrap();
+                let end = (prefix + record.len()).div_ceil(4) * 4;
+                assert_eq!(write_end(&image, record.len()), Some(end));
+                assert_eq!(write_end(&image[..end-1], record.len()), None);
+                let pages = write_pages(&image, record.len()).unwrap();
+                let mut at = prefix / 4 * 4;
+                if id == "66" { assert_eq!(pages.readback().count(), 3); }
+                for (page, expected) in pages.readback() {
+                    assert_eq!(usize::from(page - USER_START_PAGE) * 4, at);
+                    assert_eq!(expected, &image[at..at + expected.len()]);
+                    at += expected.len();
+                }
+                assert_eq!(at, end);
+                let preview = clear_preview(&image, &image, id.parse().unwrap()).unwrap();
+                assert_eq!(write_end(&image, preview.replacement.len()), Some(end));
+            }
+        }
+    }
+
+    #[test]
+    fn fast_display_needs_a_complete_canonical_record_and_clear_checks_supplied_bytes() {
         for prefix in [false, true] {
             for id in ["66", "18446744073709551615"] {
                 let mut blank = [0; 872];

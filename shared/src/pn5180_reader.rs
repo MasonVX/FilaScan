@@ -10,7 +10,7 @@ use crate::{
     reader::{ReaderEvent, ReaderKind, RfidReader, TagFormat, TagIdentity, TagPayload, TagProtocol, Type2WriteRequest},
     nfc,
     pn5180::{Error as Pn5180Error, Pn5180},
-    type2::{self, ContentState},
+    type2::{self, ContentState, ScanMode},
 };
 
 type Device = Pn5180<
@@ -85,9 +85,6 @@ async fn read_ntag<const N: usize>(
     Err(format!("NTAG {} failed after 3 attempts: {last_error}", operation()))
 }
 
-#[derive(Clone, Copy, PartialEq)]
-enum ScanMode { Display, Full }
-
 async fn read_type2(pn5180: &mut Device, uid: &[u8], mode: ScanMode) -> Result<Option<Type2Scan>, String> {
     if uid.len() != 7 { return Ok(None); }
     Timer::after_millis(10).await;
@@ -103,21 +100,21 @@ async fn read_type2(pn5180: &mut Device, uid: &[u8], mode: ScanMode) -> Result<O
         return Err("NTAG Capability Container is invalid or unsupported".into());
     };
 
-    let mut user_memory = Vec::with_capacity(capacity.bytes);
-    for offset in (0..capacity.bytes / 4).step_by(4) {
+    let limit = mode.limit(capacity.bytes);
+    let mut user_memory = Vec::with_capacity(limit.min(type2::STICKER_WINDOW));
+    for offset in (0..limit / 4).step_by(4) {
         let page = type2::USER_START_PAGE + offset as u8;
         let response = read_ntag::<16>(pn5180, uid, Some(page)).await?;
-        let count = core::cmp::min(16, capacity.bytes - user_memory.len());
+        let count = core::cmp::min(16, limit - user_memory.len());
         user_memory.extend_from_slice(&response[..count]);
-        if mode == ScanMode::Display && user_memory.len() < capacity.bytes
-            && type2::has_spool_preview(&user_memory)
-        {
-            return Ok(Some(Type2Scan {
-                capacity: capacity.bytes, user_memory, write_blocked: None, content_state: ContentState::Filaman,
-            }));
-        }
+        if mode.complete(&user_memory) { break; }
     }
     let content_state = type2::content_state(&user_memory);
+    if user_memory.len() < capacity.bytes.min(type2::STICKER_WINDOW) && !matches!(mode, ScanMode::Check(_)) {
+        return Ok(Some(Type2Scan {
+            capacity: capacity.bytes, user_memory, write_blocked: None, content_state,
+        }));
+    }
     let write_blocked = if !capacity.writable {
         Some("NTAG Capability Container restricts access".into())
     } else {
@@ -166,7 +163,8 @@ async fn run_type2_write(pn5180: &mut Device, request: Type2WriteRequest) -> Res
     if target.uid != request.uid {
         return Err("a different Type 2 tag is selected".into());
     }
-    let Some(scan) = read_type2(pn5180, &request.uid, ScanMode::Full).await? else {
+    let end = request.check_end().ok_or("Invalid NTAG write range")?;
+    let Some(scan) = read_type2(pn5180, &request.uid, ScanMode::Check(end)).await? else {
         return Err("confirmed tag is no longer a supported NTAG213/215/216".into());
     };
     if let Some(reason) = scan.write_blocked {
@@ -185,11 +183,12 @@ async fn run_type2_write(pn5180: &mut Device, request: Type2WriteRequest) -> Res
     if target.uid != request.uid {
         return Err("a different Type 2 tag is selected for readback".into());
     }
-    let Some(verified) = read_type2(pn5180, &request.uid, ScanMode::Full).await? else {
-        return Err("PN5180: no NTAG detected during readback".into());
-    };
-    if verified.user_memory != image {
-        return Err("NTAG readback did not match the written image".into());
+    let pages = type2::write_pages(&image, request.replacement_user_memory.len()).ok_or("Invalid NTAG write range")?;
+    for (page, expected) in pages.readback() {
+        let bytes = read_ntag::<16>(pn5180, &request.uid, Some(page)).await?;
+        if !bytes.starts_with(expected) {
+            return Err(format!("NTAG readback mismatch at page {page}"));
+        }
     }
     Ok(())
 }
@@ -372,8 +371,8 @@ pub async fn run(reader: Rc<RefCell<RfidReader>>, mut pn5180: Device) {
         }
 
         // Opening a write/clear dialog while the sticker is still present
-        // upgrades the display-only scan to a complete, verified snapshot.
-        if handled_type2_uid.as_ref() == Some(&uid) && preview_only && reader.borrow().needs_full_sticker() {
+        // upgrades the display-only scan to a checked write window.
+        if handled_type2_uid.as_ref() == Some(&uid) && preview_only && reader.borrow().needs_sticker_window() {
             handled_type2_uid = None;
             completed_uid = None;
         }
@@ -420,12 +419,13 @@ pub async fn run(reader: Rc<RefCell<RfidReader>>, mut pn5180: Device) {
                 Timer::after(POLL_INTERVAL).await;
                 continue;
             }
-            let mode = if reader.borrow().needs_full_sticker() { ScanMode::Full } else { ScanMode::Display };
+            let mode = if reader.borrow().needs_sticker_window() { ScanMode::Prepare } else { ScanMode::Display };
             match read_type2(&mut pn5180, &uid, mode).await {
                 Ok(Some(scan)) => {
                     let state = scan.content_state;
-                    preview_only = scan.user_memory.len() != scan.capacity;
-                    let writable = !preview_only && scan.write_blocked.is_none();
+                    preview_only = scan.user_memory.len() < scan.capacity.min(type2::STICKER_WINDOW)
+                        && state == ContentState::Filaman;
+                    let writable = scan.user_memory.len() == scan.capacity.min(type2::STICKER_WINDOW) && scan.write_blocked.is_none();
                     pending_uid = None;
                     pending_attempt = 0;
                     retry_after = None;
