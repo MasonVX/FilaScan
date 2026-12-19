@@ -52,9 +52,21 @@ impl NtagModel {
 }
 
 pub fn unlocked_for_write(static_locks: &[u8], lock_and_config: &[u8]) -> bool {
-    static_locks == [0, 0]
-        && lock_and_config.get(..4) == Some(&[0x00, 0x00, 0x00, 0xbd])
-        && lock_and_config.get(7) == Some(&0xff) // AUTH0: password protection disabled.
+    write_block_reason(static_locks, lock_and_config).is_none()
+}
+
+pub fn write_block_reason(static_locks: &[u8], config: &[u8]) -> Option<&'static str> {
+    if static_locks != [0, 0] {
+        Some("NTAG static lock bits set")
+    } else if config.len() < 8 || config[3] != 0xbd {
+        Some("NTAG lock configuration not recognized")
+    } else if config[..3] != [0, 0, 0] {
+        Some("NTAG dynamic lock bits set")
+    } else if config[7] != 0xff {
+        Some("NTAG password protection configured")
+    } else {
+        None
+    }
 }
 
 /// Decode the Type 2 Capability Container from page 3 (E1, mapping version,
@@ -297,6 +309,10 @@ mod tests {
     fn rejects_static_locks_dynamic_locks_and_password_protection() {
         let config = [0, 0, 0, 0xbd, 0, 0, 0, 0xff];
         assert!(unlocked_for_write(&[0, 0], &config));
+        assert_eq!(write_block_reason(&[0, 0], &config[..4]), Some("NTAG lock configuration not recognized"));
+        let mut unknown = config;
+        unknown[3] = 0;
+        assert!(!unlocked_for_write(&[0, 0], &unknown));
         assert!(!unlocked_for_write(&[0, 1], &config));
         let mut locked = config;
         locked[0] = 1;

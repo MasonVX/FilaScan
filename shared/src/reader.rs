@@ -113,6 +113,7 @@ pub enum ReaderEvent {
         user_memory: Vec<u8>,
         capacity: usize,
         writable: bool,
+        write_blocked: Option<String>,
         content_state: crate::type2::ContentState,
     },
     Type2WriteComplete {

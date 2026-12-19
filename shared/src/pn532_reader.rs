@@ -311,6 +311,7 @@ pub async fn run(
                         user_memory: scan.user_memory,
                         capacity: scan.capacity,
                         writable,
+                        write_blocked: None,
                         content_state: state,
                     });
                     handled_type2_uid = Some(uid.clone());

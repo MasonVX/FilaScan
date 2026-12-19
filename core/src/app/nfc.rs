@@ -333,7 +333,10 @@ impl ReaderController {
         let window = self.ui.unwrap();
         let state = window.global::<ReaderState>();
         match event {
-            ReaderEvent::Type2TagRead { tag, user_memory, capacity, writable, .. } => {
+            ReaderEvent::Type2TagRead { tag, user_memory, capacity, writable, write_blocked, .. } => {
+                if let Some(reason) = write_blocked {
+                    self.log_warn(reason);
+                }
                 self.present_sticker = <[u8; 7]>::try_from(tag.uid.as_slice()).ok()
                     .filter(|_| *writable && user_memory.len() == *capacity && (shared::type2::write_eligible(user_memory) || shared::type2::reusable_spool(user_memory).is_some()))
                     .map(|uid| (uid, user_memory.clone()));
