@@ -22,11 +22,11 @@ WebAssembly. NFC, FilaMan and firmware updates are simulated.
 | Import a new Bambu Lab or OpenPrintTag spool | No | No | Yes |
 | Archive a spool | No | No | Yes, online |
 | Write and assign a blank NTAG213, NTAG215 or NTAG216 sticker | No | No | Yes, online with plugin 0.3.0+ |
-| Clear a FilaScan sticker (development firmware) | No | No | Yes, online with plugin 0.4.2+ |
+| Clear a FilaScan sticker | No | No | Yes, online with plugin 0.4.2+ |
 
-Beta 6 supports [creating a spool from the FilaMan catalog](docs/filaman-new-spool.md)
+Beta 6 and later support [creating a spool from the FilaMan catalog](docs/filaman-new-spool.md)
 and starting a sticker write from FilaMan. Both require an online scanner
-authorized in FilaScan Import 0.4.0.
+authorized in FilaScan Import 0.4.0 or later.
 
 Both readers support Bambu Lab tags and the listed NFC stickers. OpenPrintTag
 requires the **PN5180**. Factory tags are read-only.
@@ -227,9 +227,9 @@ sticker again. If assignment fails after verification, the display tells you
 whether FilaScan saved it for automatic retry or you need to scan the sticker
 again.
 
-#### Reusing a sticker (development firmware)
+#### Reusing a sticker
 
-With FilaScan Import 0.4.2+ online, scan the sticker and choose
+With [FilaScan Import 0.4.2](https://github.com/MasonVX/filascan-import/releases/tag/filascan-import-v0.4.2) or later online, scan the sticker and choose
 **••• → Clear sticker**. The option remains available after you lift the
 sticker. Put the same sticker back and confirm on the device. FilaScan
 checks the UID, erases the FilaScan record, verifies the result and releases

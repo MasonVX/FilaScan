@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.0-beta.7 - 2026-12-19
+
+- Clear a FilaScan sticker from an active or archived spool with FilaScan Import 0.4.2+. The scanner asks for the same sticker again if removed.
+- Show archived spools clearly and return home with the back arrow. The browser demo now keeps the scanned spool visible after removal.
+- Retry intermittent PN5180 sticker reads and report why writing is unavailable.
+- Select the newly flashed firmware after a USB install even after an earlier OTA update.
+
 ## 0.3.0-beta.6 - 2026-12-18
 
 - Create a spool from the FilaMan catalog and assign a blank NFC sticker on the scanner.
