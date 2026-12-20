@@ -295,7 +295,7 @@ pub struct WritePages<'a> {
     pub header_page: u8,
     pub invalidated: [u8; 4],
     pub committed: &'a [u8; 4],
-    written: &'a [u8],
+    pub(crate) written: &'a [u8],
 }
 
 impl<'a> WritePages<'a> {

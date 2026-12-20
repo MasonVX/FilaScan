@@ -48,36 +48,7 @@ pub struct TagIdentity {
     pub protocol: TagProtocol,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Type2WriteRequest {
-    pub uid: Vec<u8>,
-    pub expected_user_memory: Vec<u8>,
-    pub replacement_user_memory: Vec<u8>,
-    pub reuse_source: Option<u64>,
-    pub recovery_blank: Option<Vec<u8>>,
-}
-
-impl Type2WriteRequest {
-    pub(crate) fn check_end(&self) -> Option<usize> {
-        crate::type2::write_end(&self.expected_user_memory, self.replacement_user_memory.len())
-    }
-
-    /// Recheck the lock TLV and all affected pages, including final padding.
-    pub(crate) fn checked_image(&self, memory: &[u8], capacity: usize) -> Option<Vec<u8>> {
-        let end = self.check_end()?;
-        if end > capacity || memory != self.expected_user_memory.get(..end)? {
-            return None;
-        }
-        let memory = &self.expected_user_memory;
-        let replacement = &self.replacement_user_memory;
-        match (self.reuse_source, self.recovery_blank.as_deref()) {
-            (Some(source), Some(original)) => crate::type2::reuse_image(original, memory, source, replacement),
-            (Some(_), None) => None,
-            (None, Some(blank)) => crate::type2::interrupted_write_image(blank, memory, replacement),
-            (None, None) => crate::type2::prepare_write(memory, replacement, memory.len()),
-        }
-    }
-}
+pub use crate::type2_write::Type2WriteRequest;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Type2WriteRequestError {

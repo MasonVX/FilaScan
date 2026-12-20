@@ -57,6 +57,9 @@ mod spool_view;
 #[allow(dead_code)]
 mod type2;
 #[cfg(test)]
+#[path = "../../shared/src/type2_write.rs"]
+mod type2_write;
+#[cfg(test)]
 mod ui_tests;
 
 use model::{Fault, Message, Mode, Model, Spool, Tag};

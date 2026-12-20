@@ -12,6 +12,7 @@ use crate::{
     nfc,
     pn532_ext::Esp32TimerAsync,
     type2::{self, ContentState, ScanMode},
+    type2_write::{Failure, StickerIo},
 };
 
 struct Type2Scan {
@@ -83,7 +84,12 @@ async fn read_type2<I: pn532::Interface>(
         let config = pn532
             .process(&pn532::Request::ntag_read(model.dynamic_lock_page()), 17, Duration::from_millis(300))
             .await;
-        config.is_ok_and(|bytes| bytes.len() == 17 && bytes[0] == 0 && type2::unlocked_for_write(&static_locks, &bytes[1..]))
+        match config {
+            Ok(bytes) if bytes.len() == 17 && bytes[0] == 0 =>
+                type2::unlocked_for_write(&static_locks, &bytes[1..]),
+            _ if matches!(mode, ScanMode::Check(_)) => return Err("NTAG lock read failed".into()),
+            _ => false,
+        }
     } else {
         false
     };
@@ -95,47 +101,40 @@ async fn read_type2<I: pn532::Interface>(
     }))
 }
 
-async fn write_type2_image<I: pn532::Interface>(
-    pn532: &mut pn532::Pn532<I, Esp32TimerAsync, 64>,
-    image: &[u8],
-    replacement_len: usize,
-) -> Result<(), String> {
-    // Keep the NDEF TLV invalid until the body is present. For NTAG213's
-    // standard lock-control TLV, preserve page 4 and invalidate the empty
-    // NDEF length in page 5 instead.
-    let pages = type2::write_pages(image, replacement_len).ok_or("Invalid Type 2 write image")?;
-    let invalidated = pn532
-        .process(
-            &pn532::Request::ntag_write(pages.header_page, &pages.invalidated),
-            1,
-            Duration::from_millis(300),
-        )
-        .await
-        .map_err(|error| format!("NTAG could not invalidate old NDEF: {error:?}"))?;
-    if invalidated.first() != Some(&0) {
-        return Err("NTAG refused NDEF invalidation".into());
-    }
-    for (page, data) in pages.body() {
-        let response = pn532
-            .process(&pn532::Request::ntag_write(page, data), 1, Duration::from_millis(300))
+impl<I: pn532::Interface> StickerIo for pn532::Pn532<I, Esp32TimerAsync, 64> {
+    async fn pause(&mut self) { Timer::after_millis(100).await; }
+
+    async fn select(&mut self, uid: &[u8]) -> Result<(), Failure> {
+        let response = self
+            .process(&pn532::Request::INLIST_ONE_ISO_A_TARGET, 17, Duration::from_millis(500))
             .await
-            .map_err(|error| format!("NTAG write page {page} failed: {error:?}"))?;
-        if response.first() != Some(&0) {
-            return Err(format!("NTAG refused write to page {page}"));
+            .map_err(|e| Failure::Retry(format!("NTAG selection failed: {e:?}")))?;
+        if response.len() < 7 || response[0] != 1 {
+            return Err(Failure::Retry("NTAG not detected".into()));
         }
+        if response.get(6..6 + response[5] as usize) != Some(uid) {
+            return Err(Failure::Stop("Different NTAG selected".into()));
+        }
+        Ok(())
     }
-    let response = pn532
-        .process(
-            &pn532::Request::ntag_write(pages.header_page, pages.committed),
-            1,
-            Duration::from_millis(300),
-        )
-        .await
-        .map_err(|error| format!("NTAG commit page write failed: {error:?}"))?;
-    if response.first() != Some(&0) {
-        return Err("NTAG refused NDEF commit".into());
+
+    async fn inspect(&mut self, _uid: &[u8], end: usize) -> Result<Vec<u8>, Failure> {
+        let scan = read_type2(self, ScanMode::Check(end)).await.map_err(Failure::Retry)?
+            .ok_or_else(|| Failure::Stop("Unsupported NTAG".into()))?;
+        if !scan.writable { return Err(Failure::Stop("NTAG write protected".into())); }
+        Ok(scan.user_memory)
     }
-    Ok(())
+
+    async fn write(&mut self, page: u8, data: &[u8; 4]) -> Result<(), String> {
+        let response = self.process(&pn532::Request::ntag_write(page, data), 1, Duration::from_millis(300))
+            .await.map_err(|e| format!("NTAG page {page}: {e:?}"))?;
+        if response.first() != Some(&0) { return Err(format!("NTAG refused page {page}")); }
+        Ok(())
+    }
+
+    async fn read(&mut self, _uid: &[u8], page: u8) -> Result<[u8; 16], Failure> {
+        read_pages(self, page).await.map_err(Failure::Retry)
+    }
 }
 
 async fn run_type2_write<I: pn532::Interface>(
@@ -143,47 +142,8 @@ async fn run_type2_write<I: pn532::Interface>(
     pn532: &mut pn532::Pn532<I, Esp32TimerAsync, 64>,
     request: Type2WriteRequest,
 ) {
-    let result = async {
-        confirm_pn532_uid(pn532, &request.uid).await?;
-        let end = request.check_end().ok_or("Invalid NTAG write range")?;
-        let Some(scan) = read_type2(pn532, ScanMode::Check(end)).await? else {
-            return Err("confirmed tag is no longer a supported NTAG213/215/216".into());
-        };
-        if !scan.writable {
-            return Err("NTAG Capability Container is read-only or protected".into());
-        }
-        let image = request.checked_image(&scan.user_memory, scan.capacity)
-            .ok_or("NTAG contents changed or do not match the confirmed operation")?;
-        write_type2_image(pn532, &image, request.replacement_user_memory.len()).await?;
-        confirm_pn532_uid(pn532, &request.uid).await?;
-        let pages = type2::write_pages(&image, request.replacement_user_memory.len()).ok_or("Invalid NTAG write range")?;
-        for (page, expected) in pages.readback() {
-            if !read_pages(pn532, page).await?.starts_with(expected) {
-                return Err(format!("NTAG readback mismatch at page {page}"));
-            }
-        }
-        Ok(())
-    }
-    .await;
+    let result = request.execute(pn532).await;
     reader.borrow().notify_event(ReaderEvent::Type2WriteComplete { uid: request.uid, result });
-}
-
-async fn confirm_pn532_uid<I: pn532::Interface>(
-    pn532: &mut pn532::Pn532<I, Esp32TimerAsync, 64>,
-    expected_uid: &[u8],
-) -> Result<(), String> {
-    let response = pn532
-        .process(&pn532::Request::INLIST_ONE_ISO_A_TARGET, 17, Duration::from_millis(500))
-        .await
-        .map_err(|error| format!("could not reselect confirmed Type 2 tag: {error:?}"))?;
-    if response.len() < 7 || response[0] != 1 {
-        return Err("confirmed Type 2 tag is no longer present".into());
-    }
-    let uid_len = response[5] as usize;
-    if 6 + uid_len > response.len() || &response[6..6 + uid_len] != expected_uid {
-        return Err("a different Type 2 tag is selected".into());
-    }
-    Ok(())
 }
 
 pub async fn run(

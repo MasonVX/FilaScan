@@ -7,10 +7,11 @@ use hashbrown::HashMap;
 use log::{error, info, warn};
 
 use crate::{
-    reader::{ReaderEvent, ReaderKind, RfidReader, TagFormat, TagIdentity, TagPayload, TagProtocol, Type2WriteRequest},
+    reader::{ReaderEvent, ReaderKind, RfidReader, TagFormat, TagIdentity, TagPayload, TagProtocol},
     nfc,
     pn5180::{Error as Pn5180Error, Pn5180},
     type2::{self, ContentState, ScanMode},
+    type2_write::{Failure, StickerIo},
 };
 
 type Device = Pn5180<
@@ -59,7 +60,7 @@ fn read_error(error: Pn5180Error) -> String {
 // Only GET_VERSION and READ. Retry once in ACTIVE before cycling the RF field.
 async fn read_ntag<const N: usize>(
     pn5180: &mut Device, uid: &[u8], page: Option<u8>,
-) -> Result<[u8; N], String> {
+) -> Result<[u8; N], Failure> {
     let command = [0x30, page.unwrap_or_default()];
     let command: &[u8] = if page.is_some() { &command } else { &[0x60] };
     let operation = || page.map_or_else(|| String::from("GET_VERSION"), |p| format!("READ page {p}"));
@@ -71,9 +72,9 @@ async fn read_ntag<const N: usize>(
         } else if attempt == 3 {
             match pn5180.reacquire_type_a().await {
                 Ok(Some(target)) if target.uid == uid => {}
-                Ok(Some(_)) => return Err(format!("NTAG changed during {}", operation())),
-                Ok(None) => return Err(format!("NTAG {}: {last_error}; no tag on reselection", operation())),
-                Err(e) => return Err(format!("NTAG {}: {last_error}; reselection: {}", operation(), read_error(e))),
+                Ok(Some(_)) => return Err(Failure::Stop(format!("NTAG changed during {}", operation()))),
+                Ok(None) => return Err(Failure::Retry(format!("NTAG {}: {last_error}; no tag on reselection", operation()))),
+                Err(e) => return Err(Failure::Retry(format!("NTAG {}: {last_error}; reselection: {}", operation(), read_error(e)))),
             }
         }
         last_error = match pn5180.transceive_type_a(command, &mut bytes, Duration::from_millis(50)).await {
@@ -82,10 +83,10 @@ async fn read_ntag<const N: usize>(
             Err(e) => read_error(e),
         };
     }
-    Err(format!("NTAG {} failed after 3 attempts: {last_error}", operation()))
+    Err(Failure::Retry(format!("NTAG {} failed after 3 attempts: {last_error}", operation())))
 }
 
-async fn read_type2(pn5180: &mut Device, uid: &[u8], mode: ScanMode) -> Result<Option<Type2Scan>, String> {
+async fn read_type2(pn5180: &mut Device, uid: &[u8], mode: ScanMode) -> Result<Option<Type2Scan>, Failure> {
     if uid.len() != 7 { return Ok(None); }
     Timer::after_millis(10).await;
     let version = read_ntag::<8>(pn5180, uid, None).await?;
@@ -95,9 +96,9 @@ async fn read_type2(pn5180: &mut Device, uid: &[u8], mode: ScanMode) -> Result<O
 
     let pages = read_ntag::<16>(pn5180, uid, Some(0)).await?;
     let static_locks = [pages[10], pages[11]];
-    let page3: [u8; 4] = pages[12..16].try_into().map_err(|_| "invalid page 3")?;
+    let page3: [u8; 4] = pages[12..16].try_into().map_err(|_| Failure::Stop("invalid page 3".into()))?;
     let Some(capacity) = type2::decode_capacity(model, &page3) else {
-        return Err("NTAG Capability Container is invalid or unsupported".into());
+        return Err(Failure::Stop("NTAG Capability Container is invalid or unsupported".into()));
     };
 
     let limit = mode.limit(capacity.bytes);
@@ -120,77 +121,40 @@ async fn read_type2(pn5180: &mut Device, uid: &[u8], mode: ScanMode) -> Result<O
     } else {
         match read_ntag::<16>(pn5180, uid, Some(model.dynamic_lock_page())).await {
             Ok(config) => type2::write_block_reason(&static_locks, &config).map(String::from),
-            Err(error) => Some(format!("NTAG write protection unknown: {error}")),
+            Err(error) if matches!(mode, ScanMode::Check(_)) => return Err(error),
+            Err(error) => Some(format!("NTAG write protection unknown: {}", error.detail())),
         }
     };
     Ok(Some(Type2Scan { capacity: capacity.bytes, user_memory, write_blocked, content_state }))
 }
 
-async fn write_type2_image(
-    pn5180: &mut Device,
-    image: &[u8],
-    replacement_len: usize,
-) -> Result<(), String> {
-    let pages = type2::write_pages(image, replacement_len).ok_or("Invalid Type 2 write image")?;
-    pn5180
-        .write_type_a_page(pages.header_page, &pages.invalidated)
-        .await
-        .map_err(|error| format!("NTAG could not invalidate old NDEF: {error:?}"))?;
+impl StickerIo for Device {
+    async fn pause(&mut self) { Timer::after_millis(100).await; }
 
-    for (page, data) in pages.body() {
-        pn5180
-            .write_type_a_page(page, data)
-            .await
-            .map_err(|error| format!("NTAG write page {page} failed: {error:?}"))?;
-    }
-    pn5180
-        .write_type_a_page(pages.header_page, pages.committed)
-        .await
-        .map_err(|error| format!("NTAG commit page write failed: {error:?}"))?;
-    Ok(())
-}
-
-async fn run_type2_write(pn5180: &mut Device, request: Type2WriteRequest) -> Result<(), String> {
-    // The polling loop just selected this NTAG. WUPA is not a valid command
-    // in ACTIVE. Restart the RF field before both independent UID checks.
-    let Some(target) = pn5180
-        .reacquire_type_a()
-        .await
-        .map_err(|error| format!("could not reselect confirmed Type 2 tag: {error:?}"))?
-    else {
-        return Err("PN5180: no tag detected before writing".into());
-    };
-    if target.uid != request.uid {
-        return Err("a different Type 2 tag is selected".into());
-    }
-    let end = request.check_end().ok_or("Invalid NTAG write range")?;
-    let Some(scan) = read_type2(pn5180, &request.uid, ScanMode::Check(end)).await? else {
-        return Err("confirmed tag is no longer a supported NTAG213/215/216".into());
-    };
-    if let Some(reason) = scan.write_blocked {
-        return Err(reason);
-    }
-    let image = request.checked_image(&scan.user_memory, scan.capacity)
-        .ok_or("NTAG contents changed or do not match the confirmed operation")?;
-    write_type2_image(pn5180, &image, request.replacement_user_memory.len()).await?;
-    let Some(target) = pn5180
-        .reacquire_type_a()
-        .await
-        .map_err(|error| format!("could not reselect NTAG for readback: {error:?}"))?
-    else {
-        return Err("PN5180: no NTAG detected during readback".into());
-    };
-    if target.uid != request.uid {
-        return Err("a different Type 2 tag is selected for readback".into());
-    }
-    let pages = type2::write_pages(&image, request.replacement_user_memory.len()).ok_or("Invalid NTAG write range")?;
-    for (page, expected) in pages.readback() {
-        let bytes = read_ntag::<16>(pn5180, &request.uid, Some(page)).await?;
-        if !bytes.starts_with(expected) {
-            return Err(format!("NTAG readback mismatch at page {page}"));
+    async fn select(&mut self, uid: &[u8]) -> Result<(), Failure> {
+        // WUPA is invalid in ACTIVE. Restart the field before each UID check.
+        match self.reacquire_type_a().await {
+            Ok(Some(tag)) if tag.uid == uid => Ok(()),
+            Ok(Some(_)) => Err(Failure::Stop("Different NTAG selected".into())),
+            Ok(None) => Err(Failure::Retry("NTAG not detected".into())),
+            Err(e) => Err(Failure::Retry(read_error(e))),
         }
     }
-    Ok(())
+
+    async fn inspect(&mut self, uid: &[u8], end: usize) -> Result<Vec<u8>, Failure> {
+        let scan = read_type2(self, uid, ScanMode::Check(end)).await?
+            .ok_or_else(|| Failure::Stop("Unsupported NTAG".into()))?;
+        if let Some(reason) = scan.write_blocked { return Err(Failure::Stop(reason)); }
+        Ok(scan.user_memory)
+    }
+
+    async fn write(&mut self, page: u8, data: &[u8; 4]) -> Result<(), String> {
+        self.write_type_a_page(page, data).await.map_err(|e| format!("NTAG page {page}: {e:?}"))
+    }
+
+    async fn read(&mut self, uid: &[u8], page: u8) -> Result<[u8; 16], Failure> {
+        read_ntag(self, uid, Some(page)).await
+    }
 }
 
 pub async fn run(reader: Rc<RefCell<RfidReader>>, mut pn5180: Device) {
@@ -379,7 +343,7 @@ pub async fn run(reader: Rc<RefCell<RfidReader>>, mut pn5180: Device) {
         if handled_type2_uid.as_ref() == Some(&uid) {
             let request = { reader.borrow_mut().take_type2_write_request_for(&uid) };
             if let Some(request) = request {
-                let result = run_type2_write(&mut pn5180, request.clone()).await;
+                let result = request.execute(&mut pn5180).await;
                 reader.borrow().notify_event(ReaderEvent::Type2WriteComplete { uid: request.uid, result });
             }
             Timer::after(POLL_INTERVAL).await;
@@ -441,14 +405,15 @@ pub async fn run(reader: Rc<RefCell<RfidReader>>, mut pn5180: Device) {
                     completed_uid = Some(uid.clone());
                     let request = { reader.borrow_mut().take_type2_write_request_for(&uid) };
                     if let Some(request) = request {
-                        let result = run_type2_write(&mut pn5180, request.clone()).await;
+                        let result = request.execute(&mut pn5180).await;
                         reader.borrow().notify_event(ReaderEvent::Type2WriteComplete { uid: request.uid, result });
                     }
                     Timer::after(POLL_INTERVAL).await;
                     continue;
                 }
                 Ok(None) => {}
-                Err(detail) => {
+                Err(error) => {
+                    let detail = error.detail();
                     // A failed read is not a completed placement. Keep polling
                     // for removal and back off without flooding the event log.
                     pending_uid = Some(uid.clone());

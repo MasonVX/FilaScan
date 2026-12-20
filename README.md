@@ -227,8 +227,11 @@ for a blank sticker. Data farther back may remain on the chip and become
 hidden from other NFC apps. Before writing, FilaScan checks the UID, write
 protection and target pages. It reads those pages back before assignment.
 
-If writing stops partway through, keep the dialog open and present the same
-sticker again. If assignment fails after verification, the display tells you
+Keep the sticker in place. FilaScan makes up to three attempts to write or
+clear it, checking the UID, protection and page contents before each attempt.
+It skips data pages that already match and stops if it detects a different
+sticker or unexpected data. If prompted, keep the dialog open and present
+the same sticker again. If assignment fails after verification, the display tells you
 whether FilaScan saved it for automatic retry or you need to scan the sticker
 again.
 
