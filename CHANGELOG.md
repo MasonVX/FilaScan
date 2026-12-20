@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.0-beta.11 - 2026-12-20
+
+### New features
+
+- Trigger printer auto-assignment on online scans with FilaScan Import 0.5.0+
+
 ## 0.3.0-beta.10 - 2026-12-20
 
 - PN5180 and PN532 readers now make up to three attempts to write or clear an NFC sticker when communication is interrupted.
