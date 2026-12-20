@@ -1,5 +1,48 @@
 # FilaScan-Simulator
 
+## Interaktives UI-Flowchart
+
+Im Projektverzeichnis mit Python 3 und der stabilen Rust-Toolchain ausführen.
+
+```sh
+./scripts/generate-ui-flow.sh
+```
+
+Danach `dist/ui-flow.html` lokal im Browser öffnen. Die HTML-Datei enthält
+alle 480 × 320 großen PNGs und benötigt weder Server noch Internet. Für die
+erste Generierung müssen die beiden Produktbilder in `simulator/.images/`
+vorliegen oder vom Simulator heruntergeladen werden können.
+
+**Alle** zeigt den gesamten Baum. Die übrigen Register zeigen einzelne
+Abläufe mit ihren Voraussetzungen. Ziehen verschiebt die Karte, das Mausrad
+zoomt. Mit der Miniaturkarte oder **Ansicht finden** zu einem Knoten springen.
+Ein Klick öffnet den Screenshot in Originalgröße mit den angrenzenden
+Schritten. **Vollbild** vergrößert ihn, Escape schließt die Vorschau.
+
+Die Karte zeigt reguläre Beispielpfade der deutschen Online-Simulation.
+Gleiche Ansichten können in mehreren Pfaden vorkommen. Zurück, Abbrechen und
+der globale Statusaufruf werden nicht an jedem Knoten wiederholt. Die Pfeile
+in der Vorschau navigieren im Diagramm, nicht auf einem echten Gerät.
+
+### Neue Ansichten ergänzen
+
+Die Pfade stehen in `simulator/flow/spool.py`, `simulator/flow/nfc.py` und
+für Geräteupdates in `simulator/generate_flow.py`. Ein neuer Schritt erhält
+ID, Titel, Ausgangsknoten, Aktionsbeschriftung, Simulatorbefehle und erwartete
+Ansicht. Eltern müssen vor den Kindern definiert sein. Beispiel aus der Spulenansicht:
+
+```python
+add("location", "Lagerort auswählen", "bambu", "Lagerort antippen",
+    [tap(140, 262)], "location")
+```
+
+Der Generator spielt jeden Pfad in einem eigenen Simulatorprozess ab.
+Bei falscher Ansicht, fehlenden Produktbildern oder unverändertem Bild zum
+Vorgänger bleibt die letzte erfolgreiche HTML-Datei erhalten. Private Overlays
+der Spulenansicht melden alle `spool`. Dort erkennt der Bildvergleich einen
+wirkungslosen Tipp, aber nicht jedes falsch geöffnete Menü. Neue Pfade werden
+bewusst ergänzt, die Bilder und Verbindungen entstehen bei jedem Lauf neu.
+
 ## Im Browser ausprobieren
 
 [Öffentliche Beta-Demo starten](https://masonvx.github.io/FilaScan/demo/beta/)

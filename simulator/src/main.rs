@@ -103,6 +103,8 @@ enum Action {
         value: Language,
     },
     Snapshot,
+    #[cfg(not(target_arch = "wasm32"))]
+    UpdateAt { seconds: u8 },
     WebWrite,
     Tag {
         value: Tag,
@@ -162,6 +164,8 @@ struct Snapshot {
     language: Language,
     #[cfg(not(target_arch = "wasm32"))]
     frame: String,
+    #[cfg(not(target_arch = "wasm32"))]
+    screen: &'static str,
     message: String,
     mode: Mode,
     plugin_version: Option<&'static str>,
@@ -178,6 +182,54 @@ struct Snapshot {
     update_countdown: i32,
     current_version: String,
     update_failure: bool,
+}
+
+// Expose the active view to native screenshot and navigation checks.
+// SpoolView's private overlays share the "spool" state.
+#[cfg(not(target_arch = "wasm32"))]
+fn screen_name(s: &ReaderState) -> &'static str {
+    if s.get_update_page_visible() {
+        return match () {
+            _ if s.get_update_countdown() > 0 => "countdown",
+            _ if s.get_update_installing() => "installing",
+            _ if s.get_update_confirming() => "update-confirm",
+            _ if s.get_update_beta() => "beta",
+            _ => "update",
+        };
+    }
+    if s.get_status_visible() {
+        return "status";
+    }
+    if s.get_wizard_step() > 0 {
+        return match s.get_wizard_step() {
+            1 => "wizard-maker",
+            2 => "wizard-material",
+            3 => "wizard-filament",
+            4 => "wizard-details",
+            5 => "wizard-location",
+            6 => "wizard-location-tag",
+            _ => "unknown",
+        };
+    }
+    if s.get_spool_picker() {
+        return "nfc-picker";
+    }
+    if s.get_tag_dialog() {
+        return match (s.get_clearing_sticker(), s.get_tag_assigned(), s.get_tag_can_confirm()) {
+            (true, true, _) => "clear-result",
+            (true, false, true) => "clear-ready",
+            (true, false, false) => "clear-wait",
+            (false, true, _) => "nfc-success",
+            (_, _, true) if s.get_creating_spool() => "wizard-ready",
+            (_, _, false) if s.get_creating_spool() => "wizard-wait",
+            (_, _, true) => "nfc-ready",
+            _ => "nfc-wait",
+        };
+    }
+    if s.get_choosing_location() {
+        return if s.get_confirming_archive() { "archive-confirm" } else { "location" };
+    }
+    if s.get_archived() { "archived" } else if s.get_has_spool() { "spool" } else { "home" }
 }
 
 struct Simulator {
@@ -240,6 +292,8 @@ impl Simulator {
             },
             #[cfg(not(target_arch = "wasm32"))]
             frame: encode_frame(&self.pixels)?,
+            #[cfg(not(target_arch = "wasm32"))]
+            screen: screen_name(&state),
             message: message.to_string(),
             mode: model.mode,
             plugin_version: model.plugin_version(),
@@ -296,6 +350,13 @@ fn encode_frame(pixels: &SharedPixelBuffer<Rgb8Pixel>) -> Result<String, png::En
 fn apply_action(action: Action, view: &AppWindow, state: &ReaderState, model: &RefCell<Model>) {
     match action {
         Action::Snapshot => {}
+        #[cfg(not(target_arch = "wasm32"))]
+        Action::UpdateAt { seconds } => {
+            // Drive the normal OTA state machine at a reproducible point in the demo.
+            if let Some(started) = &mut model.borrow_mut().update_started {
+                *started = Instant::now() - Duration::from_secs(seconds.into());
+            }
+        }
         Action::WebWrite => {
             if state.get_can_create_spool() && state.get_can_choose_tag_spool() && state.get_wizard_step() == 0
                 && !state.get_tag_dialog() && !state.get_spool_picker() && !state.get_choosing_location()

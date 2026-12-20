@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="de">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FilaScan · UI-Flow</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#172e35;--muted:#54696f;--line:#d5dfde;--accent:#08786e}
+body{margin:0;height:100dvh;display:flex;flex-direction:column;background:#f2f6f5;color:var(--ink);font:14px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+button,select{font:inherit;color:inherit;cursor:pointer;background:white;border:1px solid var(--line);border-radius:8px;padding:9px 13px}
+button:hover,select:hover{background:#e5efee}
+:focus-visible{outline:3px solid #23afa0;outline-offset:3px}
+header,nav,.bar,.title,.tools,footer{display:flex;align-items:center;gap:12px}
+header,nav{padding:0 24px;background:white}
+header{height:66px;flex-shrink:0}
+header strong{font-size:20px;letter-spacing:-.7px}
+header span{font-size:17px;border-left:1px solid var(--line);padding-left:14px}
+small{color:var(--muted);font:12px ui-monospace,monospace}
+select{margin-left:auto;max-width:min(38vw,310px)}
+nav{gap:5px;padding-bottom:12px;overflow-x:auto;flex-shrink:0;border-bottom:1px solid var(--line)}
+nav button{white-space:nowrap;font-weight:550;border:0;color:var(--muted)}
+nav button[aria-pressed=true]{color:white;background:var(--ink)}
+nav b{margin-left:7px;opacity:.73;font-size:12px}
+main{position:relative;flex:1;overflow:hidden;touch-action:none;cursor:grab;background-image:radial-gradient(#cfdad8 1px,transparent 1px);background-size:18px 18px}
+main:active{cursor:grabbing}
+#graph{position:absolute;transform-origin:0 0;user-select:none}
+#graph svg{position:absolute;overflow:visible;pointer-events:none}
+.node{position:absolute;width:292px;height:228px;background:white;border-radius:14px;padding:7px;box-shadow:0 3px 8px #1838380d,0 1px 2px #18383812;cursor:zoom-in}
+.node:hover,.node.active{background:white;border-color:var(--accent);box-shadow:0 0 0 2px var(--accent),0 6px 16px #163d381c}
+.title{height:34px;padding:0 5px 5px;gap:7px;font-size:15px;font-weight:620;letter-spacing:-.3px}
+.title span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.title small{color:var(--c);font-weight:bold;font-size:13px}
+.node img{display:block;width:100%;border-radius:8px;pointer-events:none}
+.edge{position:absolute;transform:translate(-50%,-50%);white-space:nowrap;font-weight:550;font-size:14px;background:#f2f6f5;padding:4px 9px;border-radius:6px;color:var(--c)}
+.tools{position:absolute;bottom:18px;left:50%;transform:translateX(-50%);gap:2px;background:white;box-shadow:0 3px 18px #172e3520;padding:5px;border:1px solid var(--line);border-radius:12px;white-space:nowrap}
+.tools button{border:0;font-weight:600}
+.tools output{width:54px;text-align:center;font-variant-numeric:tabular-nums}
+#map{position:absolute;right:18px;bottom:18px;border:1px solid var(--line);border-radius:10px;background:#fffe;cursor:crosshair}
+footer{padding:8px 22px;background:white;border-top:1px solid var(--line);font-size:12px;color:var(--muted);justify-content:space-between}
+dialog{padding:18px;border:0;color:var(--ink);border-radius:16px;box-shadow:0 16px 70px #11232d44;width:min(516px,96vw)}
+dialog::backdrop{background:#0b1c25b8}
+.bar{justify-content:space-between}
+h2{font-size:18px;letter-spacing:-.35px;margin:0}
+#preview{display:block;width:100%;max-height:59vh;object-fit:contain;background:#0b1722;border-radius:9px;margin:14px 0;cursor:zoom-in}
+dialog.large{width:100vw;height:100dvh;max-width:none;max-height:none;border-radius:0;display:flex;flex-direction:column}
+.large #preview{min-height:0;flex:1;max-height:none;cursor:zoom-out}
+#links{display:flex;flex-wrap:wrap;gap:6px}
+#links button{font-size:13px}
+#via{margin-top:5px;color:var(--muted);font-size:13px}
+@media(max-width:740px){header,nav{padding-inline:10px}header small,footer span:last-child,#map{display:none}.tools button{padding:8px}header{gap:8px}header span{font-size:14px;padding-left:8px}header strong{font-size:17px}footer{justify-content:center}}
+</style>
+<header>
+<svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#12363b"/><g stroke="#6ce2cc" stroke-width="2" fill="none"><circle cx="16" cy="16" r="9"/><circle cx="16" cy="16" r="4"/><path d="M25 16v10"/></g></svg>
+<strong>FilaScan</strong><span>UI-Flow</span><small>__REVISION__</small>
+<select id="jump" aria-label="Ansicht suchen"><option value="">Ansicht finden …</option></select>
+</header>
+<nav aria-label="Abläufe"></nav>
+<main id="stage" tabindex="0" aria-label="Flussdiagramm">
+<div id="graph"></div>
+<svg id="map" width="136" height="108" aria-label="Miniaturkarte"></svg>
+<div class="tools">
+<button id="minus" aria-label="Verkleinern">−</button><output id="zoom"></output><button id="plus" aria-label="Vergrößern">+</button>
+<button id="fit">Einpassen</button><button id="start">Zum Start</button>
+</div>
+</main>
+<footer><span id="stats"></span><span>Ziehen zum Verschieben · Mausrad zum Zoomen · Klick für Details</span></footer>
+<dialog>
+<div class="bar"><div><h2></h2><div id="via"></div></div><button id="close">Schließen</button></div>
+<img id="preview" alt=""><div id="links"></div>
+</dialog>
+<script>
+const data=__SCREENS__;
+const $=s=>document.querySelector(s), stage=$('main'), graph=$('#graph'), map=$('#map'), dialog=$('dialog');
+const byId=new Map(data.map(n=>[n.id,n]));
+const colors={'Start':'#12665d','Spulen':'#2163a0','NFC schreiben':'#7a4aa0','Neue Spule':'#08786e','Gerät & Updates':'#a45120','Sticker leeren':'#9a4558'};
+const W=292,H=228,DX=326,DY=324;
+let visible=[],width,height,scale=1,x=0,y=0,group='Spulen',focused,dragged=false;
+const children=n=>data.filter(c=>c.parent===n.id);
+function button(parent,text,action){
+  const b=document.createElement('button');b.textContent=text;b.onclick=action;parent.append(b);return b;
+}
+data.forEach((n,i)=>{
+  n.nr=String(i+1).padStart(2,'0');
+  n.color=colors[n.group];
+  $('#jump').add(new Option(n.nr+' · '+n.title,n.id));
+});
+for(const name of ['Alle',...Object.keys(colors).filter(n=>n!=='Start')]){
+  const b=button($('nav'),name,()=>draw(name));
+  b.dataset.name=name;
+  if(name==='Alle'){
+    const count=document.createElement('b');count.textContent=data.length;b.append(count);
+  }
+}
+function draw(name){
+  group=name;graph.replaceChildren();focused=null;
+  document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.name===name));
+  const included=new Set();
+  for(let n of data)if(name==='Alle'||n.group===name){
+    while(n){included.add(n);n=byId.get(n.parent)}
+  }
+  visible=data.filter(n=>included.has(n));
+  let next=0; height=0;
+  function place(n,level){
+    const kids=children(n).filter(c=>included.has(c));
+    kids.forEach(c=>place(c,level+1));
+    n.x=kids.length?(kids[0].x+kids[kids.length-1].x)/2:next++*DX;
+    n.y=level*DY;height=Math.max(height,n.y+H);
+  }
+  place(data[0],0);width=(next-1)*DX+W;
+  let paths='';
+  for(const n of visible){
+    if(!n.parent)continue;
+    const p=byId.get(n.parent),a=p.x+W/2,b=n.x+W/2,mid=p.y+H+24;
+    paths+='<path d="M'+a+' '+(p.y+H)+' V'+mid+' H'+b+' V'+(n.y-7)+'" fill="none" stroke="#92aaa9" stroke-width="2"/>'+
+      '<path d="M'+(b-5)+' '+(n.y-10)+'h10l-5 8Z" fill="'+n.color+'"/>';
+  }
+  graph.innerHTML='<svg width="'+width+'" height="'+height+'">'+paths+'</svg>';
+  for(const n of visible){
+    if(n.parent){
+      const label=document.createElement('span');label.className='edge';label.textContent=n.label;
+      label.style.cssText='left:'+(n.x+W/2)+'px;top:'+(n.y-41)+'px;--c:'+n.color;
+      graph.append(label);
+    }
+    const b=button(graph,'',()=>{if(!dragged)openNode(n)});
+    n.el=b;b.className='node';b.title=n.title;
+    b.style.cssText='left:'+n.x+'px;top:'+n.y+'px;--c:'+n.color;
+    b.innerHTML='<div class="title"><small>'+n.nr+'</small><span></span></div><img alt="" draggable="false">';
+    b.querySelector('span').textContent=n.title;
+    b.querySelector('img').src='data:image/png;base64,'+n.frame;
+    b.onfocus=()=>{if(b.matches(':focus-visible')&&!dialog.open)center(n)};
+  }
+  $('#stats').textContent=visible.length+' Ansichten · '+(visible.length-1)+' Übergänge · 480 × 320 px';
+  map.setAttribute('viewBox',[-50,-50,width+100,height+100].join(' '));
+  map.innerHTML=visible.map(n=>'<rect x="'+n.x+'" y="'+n.y+'" width="'+W+'" height="'+H+'" rx="22" fill="'+n.color+'" opacity=".65"/>').join('')+
+    '<rect id="viewport" stroke="#172e35" stroke-width="1.5" vector-effect="non-scaling-stroke" fill="#16383e12"/>';
+  if(name==='Alle')fit();
+  else if(name==='Sticker leeren')focus(byId.get('clear-menu'));
+  else start();
+}
+function render(){
+  graph.style.transform='translate('+x+'px,'+y+'px) scale('+scale+')';
+  $('#zoom').textContent=Math.round(scale*100)+' %';
+  const v=$('#viewport');
+  for(const [k,val] of Object.entries({x:-x/scale,y:-y/scale,width:stage.clientWidth/scale,height:stage.clientHeight/scale}))v.setAttribute(k,val);
+}
+function start(){
+  scale=Math.min(1,(stage.clientWidth-48)/width, (stage.clientHeight-108)/(2*DY+H));
+  scale=Math.max(.56,scale);x=width*scale<=stage.clientWidth?(stage.clientWidth-width*scale)/2:stage.clientWidth/2-(data[0].x+W/2)*scale;y=22;render();
+}
+function fit(){
+  scale=Math.min(1.25,(stage.clientWidth-44)/width,(stage.clientHeight-94)/height);
+  x=(stage.clientWidth-width*scale)/2;y=(stage.clientHeight-68-height*scale)/2;render();
+}
+function center(n){
+  x=stage.clientWidth/2-(n.x+W/2)*scale;y=(stage.clientHeight-60)/2-(n.y+H/2)*scale;render();
+}
+function zoom(f,cx=stage.clientWidth/2,cy=stage.clientHeight/2){
+  const z=Math.min(3,Math.max(.06,scale*f));x=cx+(x-cx)*z/scale;y=cy+(y-cy)*z/scale;scale=z;render();
+}
+function focus(n){
+  if(!visible.includes(n))draw(n.group);
+  focused?.el.classList.remove('active');focused=n;n.el.classList.add('active');
+  scale=Math.max(.92,scale);center(n);
+}
+function openNode(n){
+  focused?.el.classList.remove('active');focused=n;n.el.classList.add('active');
+  $('h2').textContent=n.nr+' · '+n.title;
+  $('#via').textContent=n.parent?byId.get(n.parent).title+' → '+n.label:'Start des Ablaufs';
+  $('#preview').src=n.el.querySelector('img').src;$('#preview').alt=n.title;
+  const links=$('#links');links.replaceChildren();
+  const go=t=>{focus(t);openNode(t)};
+  if(n.parent)button(links,'← '+byId.get(n.parent).title,()=>go(byId.get(n.parent)));
+  for(const c of children(n))button(links,c.label+' →',()=>go(c));
+  button(links,dialog.classList.contains('large')?'Originalgröße':'Vollbild',()=>{dialog.classList.toggle('large');openNode(n)});
+  if(!dialog.open)dialog.showModal();
+}
+$('#preview').onclick=()=>$('#links button:last-child').click();
+$('#close').onclick=()=>dialog.close();
+dialog.onclose=()=>dialog.classList.remove('large');
+dialog.onclick=e=>{const r=dialog.getBoundingClientRect();if(e.target===dialog&&(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom))dialog.close()};
+$('#jump').onchange=e=>{const n=byId.get(e.target.value);if(n)focus(n);e.target.value=''};
+$('#minus').onclick=()=>zoom(.8);$('#plus').onclick=()=>zoom(1.25);
+$('#fit').onclick=fit;$('#start').onclick=start;
+stage.onwheel=e=>{
+  e.preventDefault();const r=stage.getBoundingClientRect();
+  zoom(Math.exp(-Math.max(-120,Math.min(120,e.deltaY))*.003),e.clientX-r.left,e.clientY-r.top);
+};
+let drag;
+stage.onpointerdown=e=>{
+  dragged=false;if(e.target.closest('.tools,#map')||e.button!==0)return;
+  drag={x:e.clientX,y:e.clientY,ox:x,oy:y};
+};
+stage.onpointermove=e=>{
+  if(!drag)return;
+  const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
+  if(!dragged&&Math.hypot(dx,dy)<4)return;
+  if(!dragged)stage.setPointerCapture(e.pointerId);
+  dragged=true;x=drag.ox+dx;y=drag.oy+dy;render();
+};
+stage.onpointerup=stage.onpointercancel=()=>{drag=null;setTimeout(()=>dragged=false,0)};
+map.onclick=e=>{
+  const pt=new DOMPoint(e.clientX,e.clientY).matrixTransform(map.getScreenCTM().inverse());
+  x=stage.clientWidth/2-pt.x*scale;y=stage.clientHeight/2-pt.y*scale;render();
+};
+stage.onkeydown=e=>{
+  if(e.target!==stage)return;
+  const delta={ArrowDown:[0,-90],ArrowUp:[0,90],ArrowRight:[-90,0],ArrowLeft:[90,0]}[e.key];
+  if(delta){e.preventDefault();x+=delta[0];y+=delta[1];render()}
+};
+window.onresize=()=>group==='Alle'?fit():start();
+draw(group);
+</script>
+</html>
