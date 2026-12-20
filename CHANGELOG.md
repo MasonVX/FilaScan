@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.0-beta.12 - 2026-12-20
+
+### New features
+
+- Generate an interactive UI flowchart with Slint screenshots
+- Write location stickers and scan them to move or import a spool
+
 ## 0.3.0-beta.11 - 2026-12-20
 
 ### New features
