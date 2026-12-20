@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.0-beta.10 - 2026-12-20
+
+- PN5180 and PN532 readers now make up to three attempts to write or clear an NFC sticker when communication is interrupted.
+- Each retry checks the sticker UID, write protection and target pages. FilaScan skips matching data pages and stops if it detects another sticker or unexpected contents.
+
 ## 0.3.0-beta.9 - 2026-12-19
 
 - Speed up NTAG scans on both PN5180 and PN532 readers. FilaScan checks the first 64 bytes for a blank sticker and can reject recognizable foreign records early.
