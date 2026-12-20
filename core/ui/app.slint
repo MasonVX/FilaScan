@@ -114,6 +114,9 @@ export global ReaderState {
     in-out property <bool> creation-submitted: false;
     in-out property <bool> creating-spool: false;
     in-out property <bool> tag-dialog: false;
+    in-out property <bool> tag-kind-picker: false;
+    in-out property <bool> writing-location: false;
+    callback choose-location-tag();
     in-out property <bool> spool-picker: false;
     in-out property <bool> tag-busy: false;
     in-out property <bool> tag-assigned: false;

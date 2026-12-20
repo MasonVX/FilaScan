@@ -21,6 +21,7 @@ WebAssembly. NFC, FilaMan and firmware updates are simulated.
 | Queue moves offline using the cached inventory on microSD | No | Yes | Yes |
 | Import a new Bambu Lab or OpenPrintTag spool | No | No | Yes |
 | Archive a spool | No | No | Yes, online |
+| Write a sticker for a regular storage location without an identifier | No | No | Yes, online |
 | Write and assign a blank NTAG213, NTAG215 or NTAG216 sticker | No | No | Yes, online with plugin 0.3.0+ |
 | Arm automatic printer slot assignment after scanning a registered spool | No | No | Yes, online with plugin 0.5.0+ |
 | Clear a FilaScan sticker | No | No | Yes, online with plugin 0.4.2+ |
@@ -215,7 +216,7 @@ or **FilaScan Import** after checking the connection.
 #### Writing an NFC sticker
 
 On a recognized spool, open **•••** and select **Add sticker**, or open **Write NFC sticker**
-from the idle screen and select an existing spool. Place a blank NTAG213,
+from the idle screen, choose **Spool sticker** and select an existing spool. Place a blank NTAG213,
 NTAG215 or NTAG216 sticker on the reader and confirm the displayed spool and
 tag. FilaScan writes and verifies the spool reference, then sends the sticker UID
 to the FilaScan Import plugin for that existing spool. This requires FilaScan
@@ -256,9 +257,15 @@ to assign the empty sticker. The back arrow on the spool screen also returns hom
 
 #### Moving, importing and archiving spools
 
-To move an identified spool, scan a FilaMan location tag already assigned to
-a regular storage location. After the move request, scan the spool again to
-assign another location. See the [implementation and test plan](docs/filaman-nfc.md).
+To label a shelf, open **Write NFC sticker → Location sticker** while online
+with FilaScan Import. Select a regular FilaMan location without an identifier,
+place a blank NTAG213, NTAG215 or NTAG216 on the reader and confirm. FilaScan
+reads the sticker back before registering its UID with FilaMan.
+
+Scan the spool, wait for its details and replace it with the location sticker.
+The move starts immediately, without opening a menu. Scan the spool again
+before moving it elsewhere. For a new factory spool waiting for a storage
+location, scanning the location sticker confirms the import. See the [implementation and test plan](docs/filaman-nfc.md).
 
 After a scan, FilaScan first checks whether that source identity is already registered.
 For an existing spool, its current location appears as a button in the spool

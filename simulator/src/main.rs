@@ -62,7 +62,7 @@ mod type2_write;
 #[cfg(test)]
 mod ui_tests;
 
-use model::{Fault, Message, Mode, Model, Spool, Tag};
+use model::{Fault, Message, Mode, Model, MoveResult, Spool, Tag};
 
 slint::include_modules!();
 
@@ -176,6 +176,7 @@ struct Snapshot {
     bound: bool,
     scanned_spool_id: Option<u64>,
     bound_spool_id: Option<u64>,
+    written_location: Option<&'static str>,
     image_loaded: bool,
     update_installing: bool,
     update_progress: i32,
@@ -211,6 +212,7 @@ fn screen_name(s: &ReaderState) -> &'static str {
             _ => "unknown",
         };
     }
+    if s.get_tag_kind_picker() { return "nfc-kind"; }
     if s.get_spool_picker() {
         return "nfc-picker";
     }
@@ -301,6 +303,7 @@ impl Simulator {
             supports_swipe: true,
             tag: model.tag,
             written: model.written(),
+            written_location: model.written_location().and_then(|id| LOCATIONS.get(id as usize - 1)).copied(),
             bound: model.bound_spool().is_some(),
             scanned_spool_id: model.scanned_spool().map(Spool::id),
             bound_spool_id: model.bound_spool().map(Spool::id),
@@ -400,11 +403,32 @@ fn apply_action(action: Action, view: &AppWindow, state: &ReaderState, model: &R
         }
         Action::Tag { value } => {
             let mut model = model.borrow_mut();
+            let location = match value { Tag::Location => Some(3), Tag::Ntag => model.written_location(), _ => None };
+            if let Some(id) = location.filter(|_| matches!(state.get_wizard_step(), 5 | 6)) {
+                model.tag = value;
+                state.set_wizard_location(LOCATIONS[id as usize - 1].into());
+                state.set_wizard_step(4);
+                return;
+            }
+            if state.get_tag_kind_picker() || (location.is_some() && state.get_confirming_archive()) {
+                return;
+            }
+            if let Some(location) = location.filter(|id| (1..=LOCATIONS.len() as i32).contains(id)) {
+                if !state.get_tag_dialog() && !state.get_spool_picker() && state.get_wizard_step() == 0 && model.tag != value {
+                    model.move_to_tag(location);
+                    model.tag = value;
+                    state.set_choosing_location(false);
+                    scan(state, &mut model);
+                    return;
+                }
+            }
+            if value != Tag::None { model.move_result = None; }
             if value != Tag::None && !state.get_tag_dialog() && !state.get_spool_picker() && state.get_wizard_step() == 0 {
                 if model.tag != value {
                     state.set_choosing_location(false);
                 }
                 model.displayed_tag = value;
+                model.move_armed = model.scanned_spool().is_some();
             }
             model.write_result = None;
             model.tag = value;
@@ -534,6 +558,9 @@ fn scan(state: &ReaderState, model: &mut Model) {
     update_location_prompt(state);
     if state.get_wizard_step() > 0 { return; }
     if state.get_spool_picker() {
+        if state.get_writing_location() {
+            state.set_tag_prompt(text("Lagerort ohne Sticker auswählen", "Select a location without a sticker").into());
+        } else {
         state.set_tag_prompt(
             text(
                 "Vorhandene FilaMan-Spule auswählen",
@@ -541,6 +568,7 @@ fn scan(state: &ReaderState, model: &mut Model) {
             )
             .into(),
         );
+        }
     }
     if state.get_tag_dialog() {
         if model.write_result.is_none() {
@@ -637,6 +665,18 @@ fn scan(state: &ReaderState, model: &mut Model) {
             }
             .to_owned()
         };
+        let message = match model.move_result {
+            Some(MoveResult::ScanFirst) => text("Bitte zuerst eine Spule scannen", "Scan a spool first").into(),
+            Some(MoveResult::Unavailable) => text("Spule kann nicht verschoben werden", "Spool cannot be moved").into(),
+            Some(MoveResult::AlreadyHere) => text("Spule befindet sich bereits hier", "Spool is already here").into(),
+            Some(MoveResult::Moved(_)) if mode.offline() =>
+                text("Offline gespeichert; Standort wird später synchronisiert", "Stored offline; location will be synchronized later").into(),
+            Some(MoveResult::Moved(id)) => {
+                let name = LOCATIONS[id as usize - 1];
+                if de { format!("Spule nach {name} verschoben") } else { format!("Spool moved to {name}") }
+            }
+            None => message,
+        };
         state.set_status_text(message.into());
     }
 }
@@ -648,6 +688,8 @@ fn open_write(state: &ReaderState, model: &mut Model, spool: Spool) {
     model.start_session(spool);
     state.set_choosing_location(false);
     state.set_spool_picker(false);
+    state.set_tag_kind_picker(false);
+    state.set_writing_location(false);
     state.set_tag_dialog(true);
     let name = model.created.get(&spool.id()).map(|data| format!("{} · {}", data.display_name(), data.color_name))
         .unwrap_or_else(|| spool.name().to_owned());
@@ -657,10 +699,14 @@ fn open_write(state: &ReaderState, model: &mut Model, spool: Spool) {
 
 fn close_dialog(state: &ReaderState, model: &mut Model) {
     if state.get_tag_dialog() && state.get_tag_assigned() {
-        model.displayed_tag = if state.get_clearing_sticker() { Tag::None } else { Tag::Ntag };
+        if !state.get_writing_location() {
+            model.displayed_tag = if state.get_clearing_sticker() { Tag::None } else { Tag::Ntag };
+        }
     }
     state.set_wizard_step(0);
     state.set_clearing_sticker(false);
+    state.set_writing_location(false);
+    state.set_tag_kind_picker(false);
     state.set_release_retry(false);
     model.reset_session();
     state.set_tag_dialog(false);
@@ -707,6 +753,8 @@ fn connect(view: &AppWindow, model: &Rc<RefCell<Model>>) {
     let home_model = model.clone();
     state.on_go_home(move || {
         home_model.borrow_mut().displayed_tag = Tag::None;
+        home_model.borrow_mut().move_armed = false;
+        home_model.borrow_mut().move_result = None;
         let v = weak.unwrap();
         let state = v.global::<ReaderState>();
         state.set_has_spool(false);
@@ -738,6 +786,8 @@ fn connect(view: &AppWindow, model: &Rc<RefCell<Model>>) {
         let view = weak.unwrap();
         let state = view.global::<ReaderState>();
         state.set_tag_dialog(false);
+        state.set_tag_kind_picker(false);
+        state.set_writing_location(false);
         state.set_spool_picker(true);
         let mut model = model_ref.borrow_mut();
         model.choice_page = 0;
@@ -752,6 +802,22 @@ fn connect(view: &AppWindow, model: &Rc<RefCell<Model>>) {
         );
     });
 
+    let weak = view.as_weak();
+    let picker_model = model.clone();
+    state.on_choose_location_tag(move || {
+        let assigned = picker_model.borrow().written_location();
+        let view = weak.unwrap();
+        let state = view.global::<ReaderState>();
+        state.set_tag_kind_picker(false);
+        state.set_writing_location(true);
+        state.set_spool_picker(true);
+        state.set_tag_prompt(Message("Lagerort ohne Sticker auswählen", "Select a location without a sticker").text(state.get_german()).into());
+        state.set_spool_choices(ModelRc::new(VecModel::from(LOCATIONS.iter().enumerate().map(|(index, name)| SpoolChoice {
+            id: index as i32 + 1, name: format!("#{} · {name}", index + 1).into(),
+        }).filter(|choice| choice.id != 3 && Some(choice.id) != assigned).collect::<Vec<_>>())));
+        state.set_spool_choice_previous(false);
+        state.set_spool_choice_next(false);
+    });
     let (weak, model_ref) = (view.as_weak(), model.clone());
     state.on_spool_choice_step(move |direction| {
         let view = weak.unwrap();
@@ -766,10 +832,24 @@ fn connect(view: &AppWindow, model: &Rc<RefCell<Model>>) {
     });
     let (weak, model_ref) = (view.as_weak(), model.clone());
     state.on_tag_spool_selected(move |id, _| {
+        let view = weak.unwrap();
+        let state = view.global::<ReaderState>();
+        if state.get_writing_location() {
+            if id != 3 && (1..=LOCATIONS.len() as i32).contains(&id) {
+                let mut model = model_ref.borrow_mut();
+                model.reset_session();
+                model.target_location = Some(id);
+                state.set_spool_picker(false);
+                state.set_tag_dialog(true);
+                state.set_tag_target(format!("{} · #{id} · {}", if state.get_german() {"Lagerort"} else {"Location"}, LOCATIONS[id as usize - 1]).into());
+                scan(&state, &mut model);
+            }
+            return;
+        }
         let spool = u64::try_from(id).ok().and_then(|id| model_ref.borrow().spool_by_id(id));
         if let Some(spool) = spool {
             open_write(
-                &weak.unwrap().global::<ReaderState>(),
+                &state,
                 &mut model_ref.borrow_mut(),
                 spool,
             );
@@ -797,10 +877,12 @@ fn connect(view: &AppWindow, model: &Rc<RefCell<Model>>) {
         let mut model = model_ref.borrow_mut();
         let creating = model.pending_creation.is_some();
         let clearing = model.clearing;
+        let location_write = model.target_location.is_some();
         let release_failed = clearing && model.fault == Fault::Binding;
         let result = model.confirm_write(clear);
         state.set_tag_assigned(result.is_ok());
         let message = match result {
+            Ok(()) if location_write => Message("Lagerort-Sticker verifiziert und zugeordnet.", "Location sticker verified and assigned."),
             Ok(()) if clearing => Message("Sticker geleert und freigegeben. Spule bleibt erhalten.",
                 "Sticker cleared and released. Spool kept."),
             Ok(()) if creating => Message(
@@ -844,6 +926,8 @@ fn connect(view: &AppWindow, model: &Rc<RefCell<Model>>) {
             let mut model = model_ref.borrow_mut();
             if let Some(spool) = model.scanned_spool() {
                 model.set_location(spool, id);
+                model.move_armed = false;
+                model.move_result = None;
             }
             state.set_choosing_location(false);
             scan(&state, &mut model);

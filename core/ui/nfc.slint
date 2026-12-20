@@ -3,7 +3,39 @@ import { ActionButton, CloseButton, Theme } from "components.slint";
 
 export component NfcTagView inherits Rectangle {
     background: Theme.canvas;
-    VerticalLayout {
+    if ReaderState.tag-kind-picker: Rectangle {
+        Text {
+            x: 12px; y: 10px; height: 28px;
+            color: Theme.ink;
+            font-size: Theme.title;
+            font-weight: 700;
+            text: ReaderState.german ? "NFC-Sticker schreiben" : "Write NFC sticker";
+        }
+        ActionButton {
+            x: 12px; y: 76px; width: parent.width - 24px; height: 58px;
+            label: ReaderState.german ? "Spulen-Sticker" : "Spool sticker";
+            clicked => {
+                ReaderState.tag-kind-picker = false;
+                ReaderState.writing-location = false;
+                ReaderState.choose-tag-spool();
+            }
+        }
+        ActionButton {
+            x: 12px; y: 146px; width: parent.width - 24px; height: 58px;
+            label: ReaderState.german ? "Lagerort-Sticker" : "Location sticker";
+            clicked => {
+                ReaderState.tag-kind-picker = false;
+                ReaderState.writing-location = true;
+                ReaderState.choose-location-tag();
+            }
+        }
+        CloseButton {
+            x: 12px; y: 262px; width: parent.width - 24px;
+            label: ReaderState.german ? "Abbrechen" : "Cancel";
+            clicked => { ReaderState.tag-kind-picker = false; ReaderState.cancel-tag-write(); }
+        }
+    }
+    if !ReaderState.tag-kind-picker: VerticalLayout {
         padding-left: 12px;
         padding-right: 12px;
         padding-top: 10px;
@@ -17,6 +49,7 @@ export component NfcTagView inherits Rectangle {
             font-weight: 700;
             vertical-alignment: center;
             text: ReaderState.clearing-sticker ? (ReaderState.german ? "Sticker leeren" : "Clear sticker")
+                : ReaderState.writing-location ? (ReaderState.german ? "Lagerort-Sticker" : "Location sticker")
                 : ReaderState.german ? "NFC-Sticker schreiben" : "Write NFC sticker";
         }
 
@@ -92,7 +125,7 @@ export component NfcTagView inherits Rectangle {
         HorizontalLayout {
             height: 42px;
             spacing: 8px;
-            if ReaderState.can-create-spool && !ReaderState.tag-busy && ReaderState.spool-picker: ActionButton {
+            if !ReaderState.writing-location && ReaderState.can-create-spool && !ReaderState.tag-busy && ReaderState.spool-picker: ActionButton {
                 label: ReaderState.german ? "Neue Spule anlegen" : "Create new spool";
                 clicked => { ReaderState.start-spool-wizard(); }
             }
@@ -101,14 +134,14 @@ export component NfcTagView inherits Rectangle {
                 enabled: !ReaderState.tag-busy;
                 clicked => { ReaderState.wizard-back(); }
             }
-            if !ReaderState.clearing-sticker && !ReaderState.creating-spool && !ReaderState.spool-picker && ReaderState.can-choose-tag-spool: ActionButton {
+            if !ReaderState.writing-location && !ReaderState.clearing-sticker && !ReaderState.creating-spool && !ReaderState.spool-picker && ReaderState.can-choose-tag-spool: ActionButton {
                 label: ReaderState.german ? "Andere Spule" : "Other spool";
                 enabled: !ReaderState.tag-busy;
                 clicked => { ReaderState.choose-tag-spool(); }
             }
             CloseButton {
                 label: ReaderState.tag-assigned && !ReaderState.spool-picker ? (ReaderState.german ? "Fertig" : "Done")
-                    : ReaderState.creating-spool || ReaderState.clearing-sticker ? (ReaderState.german ? "Abbrechen" : "Cancel")
+                    : ReaderState.writing-location || ReaderState.creating-spool || ReaderState.clearing-sticker ? (ReaderState.german ? "Abbrechen" : "Cancel")
                     : (ReaderState.german ? "Schließen" : "Close");
                 enabled: !ReaderState.tag-busy;
                 clicked => { ReaderState.cancel-tag-write(); }

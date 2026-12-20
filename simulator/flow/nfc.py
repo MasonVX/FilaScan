@@ -7,13 +7,24 @@ def routes(add):
 
     ntag = {"action": "tag", "value": "ntag"}
 
-    add("nfc-picker", "Vorhandene Spule auswählen", "home",
-        "NFC-Sticker schreiben", [tap(200, 237)], "nfc-picker")
+    add("nfc-kind", "Stickerart auswählen", "home",
+        "NFC-Sticker schreiben", [tap(200, 237)], "nfc-kind")
+    add("nfc-picker", "Vorhandene Spule auswählen", "nfc-kind",
+        "Spulen-Sticker auswählen", [tap(240, 105)], "nfc-picker")
     add("nfc-wait", "Sticker für vorhandene Spule", "nfc-picker",
         "Bambu Lab PLA Basic auswählen", [tap(200, 110)], "nfc-wait")
     add("nfc-ready", "Leeren Sticker bestätigen", "nfc-wait",
         "Leeren NTAG auflegen", [ntag], "nfc-ready")
     add("nfc-success", "Sticker zugeordnet", "nfc-ready",
+        "Schreiben bestätigen", [tap(240, 235)], "nfc-success")
+
+    add("location-tag-picker", "Lagerort auswählen", "nfc-kind",
+        "Lagerort-Sticker auswählen", [tap(240, 175)], "nfc-picker")
+    add("location-tag-wait", "Sticker für Lagerort", "location-tag-picker",
+        "Trockenbox 2 auswählen", [tap(200, 190)], "nfc-wait")
+    add("location-tag-ready", "Leeren Sticker für Lagerort bestätigen", "location-tag-wait",
+        "Leeren NTAG auflegen", [ntag], "nfc-ready")
+    add("location-tag-result", "Lagerort-Sticker geschrieben", "location-tag-ready",
         "Schreiben bestätigen", [tap(240, 235)], "nfc-success")
 
     add("web-write", "Schreibauftrag aus FilaMan", "home",

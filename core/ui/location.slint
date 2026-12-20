@@ -25,6 +25,11 @@ export component LocationSelectionView inherits Rectangle {
                     : (root.de ? "Zu FilaMan hinzufügen" : "Add to FilaMan");
         }
 
+        if !ReaderState.confirming-archive && ReaderState.location-prompt == "": Text {
+            color: Theme.muted;
+            font-size: Theme.caption;
+            text: root.de ? "Lagerort antippen oder Sticker scannen" : "Tap a location or scan its sticker";
+        }
         if ReaderState.offline-pending: Text {
             color: Theme.caution;
             font-size: Theme.caption;

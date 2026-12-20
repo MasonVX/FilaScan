@@ -48,7 +48,7 @@ export component IdleView inherits Rectangle {
                 primary: true;
                 label: ReaderState.german ? "NFC-Sticker schreiben" : "Write NFC sticker";
                 enabled: ReaderState.can-choose-tag-spool && !ReaderState.reading && !ReaderState.filaman-busy;
-                clicked => { ReaderState.choose-tag-spool(); }
+                clicked => { ReaderState.tag-kind-picker = true; }
             }
             if ReaderState.can-create-spool: ActionButton {
                 label: ReaderState.german ? "Neue Spule anlegen" : "Create new spool";

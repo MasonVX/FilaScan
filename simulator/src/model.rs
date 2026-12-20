@@ -55,6 +55,7 @@ pub enum Tag {
     Prusament,
     Ntag,
     Locked,
+    Location,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -114,6 +115,14 @@ impl Message {
     }
 }
 
+#[derive(Clone, Copy)]
+pub enum MoveResult {
+    ScanFirst,
+    Unavailable,
+    AlreadyHere,
+    Moved(i32),
+}
+
 pub struct Model {
     pub write_result: Option<Message>,
     pub mode: Mode,
@@ -136,6 +145,9 @@ pub struct Model {
     /// Removing a tag ends RF contact but keeps the last spool on screen.
     pub displayed_tag: Tag,
     pub clearing: bool,
+    pub target_location: Option<i32>,
+    pub move_result: Option<MoveResult>,
+    pub move_armed: bool,
 }
 
 fn blank_ntag() -> Vec<u8> {
@@ -167,6 +179,9 @@ impl Default for Model {
             web_request: false,
             displayed_tag: Tag::None,
             clearing: false,
+            target_location: None,
+            move_result: None,
+            move_armed: false,
         }
     }
 }
@@ -212,6 +227,27 @@ impl Model {
     pub fn bound_spool(&self) -> Option<Spool> {
         self.bound
             .filter(|spool| self.written_spool() == Some(*spool))
+    }
+
+    pub fn written_location(&self) -> Option<i32> {
+        let ReadResult::Found(tag) = decode_user_memory(&self.memory) else { return None };
+        tag.location_id?.parse().ok()
+    }
+
+    pub fn move_to_tag(&mut self, location: i32) {
+        let Some(spool) = self.scanned_spool().filter(|_| self.move_armed) else {
+            self.move_result = Some(MoveResult::ScanFirst);
+            return;
+        };
+        self.move_armed = false;
+        if self.archived.contains(&spool.id()) || !(self.mode.connected() || self.mode.offline()) {
+            self.move_result = Some(MoveResult::Unavailable);
+        } else if self.location(spool).0 == location {
+            self.move_result = Some(MoveResult::AlreadyHere);
+        } else {
+            self.set_location(spool, location);
+            self.move_result = Some(MoveResult::Moved(location));
+        }
     }
 
     pub fn scanned_spool(&self) -> Option<Spool> {
@@ -270,6 +306,7 @@ impl Model {
         self.retry_blank = None;
         self.web_request = false;
         self.clearing = false;
+        self.target_location = None;
         self.pending_creation = None;
     }
 
@@ -326,6 +363,8 @@ impl Model {
                 return (Message("Zuordnung nicht bestätigt.", "Assignment not verified."), false);
             }
             type2::clear_preview(retry.unwrap_or(memory), memory, self.target.id()).ok_or(PreviewError::Ineligible)
+        } else if let Some(location) = self.target_location {
+            type2::preview_location_write(memory, memory.len(), self.tag == Tag::Ntag, location as u64, retry)
         } else if type2::reusable_spool(memory).is_some_and(|id| id != self.target.id()) {
             return (Message("Sticker bereits belegt. Zuerst im Menü der bisherigen Spule leeren.",
                 "Sticker already assigned. Clear it from its spool menu first."), false);
@@ -466,13 +505,17 @@ impl Model {
                 ));
             }
         }
-        if fault == Fault::Binding {
+        if fault == Fault::Binding && self.target_location.is_none() {
             return Err(Message(
                 "Sticker verifiziert. FilaMan-Zuordnung fehlgeschlagen. Sticker erneut auflegen.",
                 "Sticker verified. FilaMan assignment failed. Present the sticker again.",
             ));
         }
-        self.bound = (!self.clearing).then_some(self.target);
+        if self.target_location.is_some() {
+            self.bound = None;
+        } else {
+            self.bound = (!self.clearing).then_some(self.target);
+        }
         self.reset_session();
         Ok(())
     }

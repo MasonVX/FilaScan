@@ -1206,6 +1206,51 @@ impl FilaManService {
         self.offline.pending_spool_location(scope, spool_id)
     }
 
+    async fn location_record(&self, scope: &FilaManScope, id: u64) -> Result<Value, String> {
+        let settings = self.settings_for_scope(scope)?;
+        let record = self.api_request_with_settings(&settings, Method::Get,
+            &format!("/locations/{id}"), None, ApiAuthentication::DeviceToken).await?;
+        self.settings_for_scope(scope)?;
+        if record.get("id").and_then(Value::as_u64) != Some(id) || is_ineligible_location(&record) {
+            return Err("Invalid or managed location".into());
+        }
+        Ok(record)
+    }
+
+    // The scale endpoint can transfer a chip from another owner. Check both
+    // sides before writing and again after physical verification.
+    pub async fn check_location_tag(&self, scope: &FilaManScope, id: u64, uid: [u8; 7]) -> Result<(), String> {
+        if !self.can_write_tags() || self.is_offline() || self.offline.bindings().iter().any(|b| b.uid == uid) {
+            return Err("Location tag unavailable or assignment pending".into());
+        }
+        let settings = self.settings_for_scope(scope)?;
+        let result = self.api_post_with_settings(&settings, "/devices/filascan/rfid-tags/resolve",
+            &json!({"chip_uid": hex::encode_upper(uid)})).await?;
+        if result.get("status").and_then(Value::as_str) != Some("not_found")
+            || result.get("chip_uid").and_then(Value::as_str).and_then(parse_type2_uid) != Some(uid)
+            || !location_identifier_free(&self.location_record(scope, id).await?)
+        {
+            return Err("Sticker or location already assigned".into());
+        }
+        Ok(())
+    }
+
+    pub async fn bind_location_tag(&self, scope: &FilaManScope, id: u64, uid: [u8; 7]) -> Result<(), String> {
+        self.check_location_tag(scope, id, uid).await?;
+        let settings = self.settings_for_scope(scope)?;
+        let body = json!({"success": true, "location_id": id, "tag_uuid": hex::encode_upper(uid)});
+        self.inventory_refresh_ticks.set(INVENTORY_REFRESH_HEARTBEATS);
+        let result = self.api_post_with_settings(&settings, "/devices/rfid-result", &body).await;
+        // A timeout may still have committed the assignment. Never replay it blindly.
+        let record = self.location_record(scope, id).await?;
+        if record.get("identifier").and_then(Value::as_str).and_then(parse_type2_uid) != Some(uid) {
+            result?;
+            return Err("Location assignment not confirmed".into());
+        }
+        self.offline.update_location_tag(scope, id, uid);
+        Ok(())
+    }
+
     pub async fn release_sticker(&self, scope: &FilaManScope, spool_id: u64, uid: [u8; 7], verified_empty: bool) -> Result<(), String> {
         if !self.can_clear_sticker() || self.offline.bindings().iter().any(|b| &b.scope == scope && b.uid == uid) {
             return Err("Sticker release unavailable or assignment pending".into());
@@ -1395,6 +1440,20 @@ impl FilaManService {
     }
 
     async fn load_locations(&self) -> Result<Vec<FilaManLocation>, String> {
+        self.location_list(false).await
+    }
+
+    pub async fn list_location_choices(&self, scope: &FilaManScope) -> Result<SpoolChoicePage, String> {
+        self.settings_for_scope(scope)?;
+        let locations = self.location_list(true).await?;
+        self.settings_for_scope(scope)?;
+        Ok(SpoolChoicePage {
+            spools: locations.into_iter().map(|l| (l.id, Some(l.name))).collect(),
+            has_next: false,
+        })
+    }
+
+    async fn location_list(&self, unassigned_only: bool) -> Result<Vec<FilaManLocation>, String> {
         let mut locations = Vec::new();
         for page in 1..=20 {
             let response = self.api_get(&format!("/locations?page={page}&page_size=200")).await?;
@@ -1403,7 +1462,7 @@ impl FilaManService {
                 .and_then(Value::as_array)
                 .ok_or_else(|| "FilaMan location list response is invalid".to_string())?;
             for item in items {
-                if is_ineligible_location(item) {
+                if is_ineligible_location(item) || (unassigned_only && !location_identifier_free(item)) {
                     continue;
                 }
                 let Some(id) = item.get("id").and_then(Value::as_u64) else {
@@ -2088,6 +2147,14 @@ fn starts_with_bambulab(value: &str) -> bool {
         .get(.."bambulab".len())
         .map(|prefix| prefix.eq_ignore_ascii_case("bambulab"))
         .unwrap_or(false)
+}
+
+fn location_identifier_free(location: &Value) -> bool {
+    match location.get("identifier") {
+        Some(Value::Null) => true,
+        Some(Value::String(value)) => value.trim().is_empty(),
+        _ => false,
+    }
 }
 
 fn is_ineligible_location(location: &Value) -> bool {

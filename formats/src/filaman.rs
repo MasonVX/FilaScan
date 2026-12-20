@@ -45,6 +45,7 @@ pub enum ReadResult {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EncodeError {
     InvalidSpoolId,
+    InvalidLocationId,
     PayloadTooLarge,
     CapacityTooSmall,
 }
@@ -92,6 +93,22 @@ pub fn encode_spool(spool_id: &str, capacity: usize) -> Result<Vec<u8>, EncodeEr
     }
     let mut object = Map::new();
     object.insert("spool_id".into(), Value::String(String::from(spool_id)));
+    encode_object(object, capacity)
+}
+
+/// Encode a location-only reference with a positive decimal identifier.
+pub fn encode_location(location_id: &str, capacity: usize) -> Result<Vec<u8>, EncodeError> {
+    if !location_id.bytes().all(|b| b.is_ascii_digit())
+        || !location_id.parse::<u64>().is_ok_and(|id| id > 0)
+    {
+        return Err(EncodeError::InvalidLocationId);
+    }
+    let mut object = Map::new();
+    object.insert("location_id".into(), Value::String(String::from(location_id)));
+    encode_object(object, capacity)
+}
+
+fn encode_object(object: Map<String, Value>, capacity: usize) -> Result<Vec<u8>, EncodeError> {
     let payload =
         serde_json::to_vec(&Value::Object(object)).map_err(|_| EncodeError::PayloadTooLarge)?;
     if payload.len() > MAX_JSON_PAYLOAD {
@@ -397,6 +414,19 @@ mod tests {
                 location_id: None
             })
         );
+    }
+
+    #[test]
+    fn location_is_a_positive_string_only() {
+        let bytes = encode_location("18446744073709551615", 144).unwrap();
+        assert_eq!(decode_user_memory(&bytes), ReadResult::Found(FilamanTag {
+            spool_id: None, sm_id: None, location_id: Some("18446744073709551615".into()),
+        }));
+        assert!(bytes.windows(b"\"location_id\"".len()).any(|w| w == b"\"location_id\""));
+        for id in ["", "0", "-1", "+1", "abc", "18446744073709551616"] {
+            assert_eq!(encode_location(id, 144), Err(EncodeError::InvalidLocationId));
+        }
+        assert_eq!(encode_location("1", 1), Err(EncodeError::CapacityTooSmall));
     }
 
     #[test]

@@ -39,8 +39,8 @@ export component AppWindow inherits Window {
         Rectangle {
             visible: !root.menu-open;
             if ReaderState.wizard-step > 0: SpoolWizardView { }
-            if ReaderState.wizard-step == 0 && (ReaderState.tag-dialog || ReaderState.spool-picker): NfcTagView { }
-            if ReaderState.wizard-step == 0 && !ReaderState.tag-dialog && !ReaderState.spool-picker: Rectangle {
+            if ReaderState.wizard-step == 0 && (ReaderState.tag-kind-picker || ReaderState.tag-dialog || ReaderState.spool-picker): NfcTagView { }
+            if ReaderState.wizard-step == 0 && !ReaderState.tag-kind-picker && !ReaderState.tag-dialog && !ReaderState.spool-picker: Rectangle {
                 if ReaderState.choosing-location: LocationSelectionView { }
                 if !ReaderState.choosing-location && ReaderState.has-spool: SpoolView { }
                 if !ReaderState.choosing-location && !ReaderState.has-spool: IdleView { }

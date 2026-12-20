@@ -1,6 +1,6 @@
 use alloc::{string::ToString, vec::Vec};
 
-use filascan_formats::filaman::{ReadResult, decode_user_memory, encode_spool};
+use filascan_formats::filaman::{ReadResult, decode_user_memory, encode_location, encode_spool};
 
 pub const USER_START_PAGE: u8 = 4;
 pub const MAX_USER_MEMORY: usize = 888;
@@ -166,6 +166,7 @@ pub struct SpoolWritePreview {
     pub recovery_blank: Option<Vec<u8>>,
 }
 
+#[derive(Debug)]
 pub enum PreviewError {
     DoesNotFit,
     Ineligible,
@@ -177,10 +178,31 @@ pub fn preview_spool_write(
     memory: &[u8], capacity: usize, writable: bool, spool_id: u64, retry_blank: Option<&[u8]>,
 ) -> Result<SpoolWritePreview, PreviewError> {
     let prefix = reserved_prefix_len(memory);
+    if spool_id == 0 { return Err(PreviewError::Ineligible); }
     let replacement = encode_spool(&spool_id.to_string(), capacity.saturating_sub(prefix))
         .map_err(|_| PreviewError::DoesNotFit)?;
+    preview_write(memory, capacity, writable, replacement, retry_blank)
+}
+
+pub fn preview_location_write(
+    memory: &[u8], capacity: usize, writable: bool, location_id: u64, retry_blank: Option<&[u8]>,
+) -> Result<SpoolWritePreview, PreviewError> {
+    if location_id == 0 { return Err(PreviewError::Ineligible); }
+    let prefix = reserved_prefix_len(memory);
+    let replacement = encode_location(&location_id.to_string(), capacity.saturating_sub(prefix))
+        .map_err(|_| PreviewError::DoesNotFit)?;
+    preview_write(memory, capacity, writable, replacement, retry_blank)
+}
+
+fn preview_write(
+    memory: &[u8], capacity: usize, writable: bool, replacement: Vec<u8>, retry_blank: Option<&[u8]>,
+) -> Result<SpoolWritePreview, PreviewError> {
+    if memory.len() < capacity.min(STICKER_WINDOW) || memory.len() > capacity {
+        return Err(PreviewError::Ineligible);
+    }
+    let prefix = reserved_prefix_len(memory);
     let record = decode_user_memory(memory);
-    let already_written = matches!(&record, ReadResult::Found(tag) if tag.location_id.is_none())
+    let already_written = matches!(&record, ReadResult::Found(_))
         && memory[prefix..].strip_prefix(replacement.as_slice())
             .is_some_and(|tail| tail.iter().all(|byte| matches!(*byte, 0x00 | 0xff)));
     let blank = matches!(record, ReadResult::Blank);
@@ -266,9 +288,11 @@ pub fn prepare_write(expected: &[u8], replacement: &[u8], capacity: usize) -> Op
     }
     match filascan_formats::filaman::decode_user_memory(replacement) {
         filascan_formats::filaman::ReadResult::Found(tag)
-            if tag.location_id.is_none()
-                && tag.sm_id.is_none()
-                && tag.spool_id.as_deref().and_then(|id| id.parse::<u64>().ok()).is_some_and(|id| id > 0) => {}
+            if tag.sm_id.is_none() && match (tag.spool_id.as_deref(), tag.location_id.as_deref()) {
+                (Some(id), None) | (None, Some(id)) => id.bytes().all(|b| b.is_ascii_digit())
+                    && id.parse::<u64>().ok().is_some_and(|id| id > 0),
+                _ => false,
+            } => {}
         _ => return None,
     }
     let mut image = expected.to_vec();
@@ -357,6 +381,32 @@ fn recover_pages(blank: &[u8], current: &[u8], replacement: &[u8], image: Vec<u8
 mod tests {
     use super::*;
     use filascan_formats::filaman::encode_spool;
+
+    #[test]
+    fn location_writes_are_blank_only_and_recover_exact_pages() {
+        for prefix in [0, 5] {
+            let mut blank = [0; 144];
+            if prefix == 5 { blank[..8].copy_from_slice(&[1, 3, 0xa0, 0x0c, 0x34, 3, 0, 0xfe]); }
+            assert!(preview_location_write(&blank[..48], 144, true, 12, None).is_err());
+            assert!(preview_location_write(&blank, 144, false, 12, None).is_err());
+            assert!(preview_location_write(&blank, 144, true, 0, None).is_err());
+            let preview = preview_location_write(&blank, 144, true, 12, None).unwrap();
+            let image = prepare_write(&blank, &preview.replacement, 144).unwrap();
+            assert!(preview_location_write(&image, 144, true, 12, None).unwrap().already_written);
+            assert!(preview_location_write(&image, 144, true, 13, None).is_err());
+            assert!(preview_spool_write(&image, 144, true, 12, None).is_err());
+            assert!(reusable_spool(&image).is_none());
+            assert!(reuse_preview(&image, &image, 12, 13).is_none());
+            let pages = write_pages(&image, preview.replacement.len()).unwrap();
+            let start = usize::from(pages.header_page - USER_START_PAGE) * 4;
+            let mut partial = blank;
+            partial[start..start+4].copy_from_slice(&pages.invalidated);
+            partial[start+4..start+8].copy_from_slice(&image[start+4..start+8]);
+            assert!(preview_location_write(&partial, 144, true, 12, Some(&blank)).unwrap().recovery_blank.is_some());
+            partial[140] = 9;
+            assert!(preview_location_write(&partial, 144, true, 12, Some(&blank)).is_err());
+        }
+    }
 
     #[test]
     fn short_scan_stops_at_the_window_or_a_complete_foreign_record() {

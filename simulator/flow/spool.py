@@ -10,6 +10,8 @@ def routes(add):
 
     add("bambu", "Bambu-Spule scannen", "home", "Bambu-Tag auflegen",
         [tag("bambu")], "spool")
+    add("scan-location", "Spule umgelagert", "bambu", "Lagerort-Sticker scannen",
+        [tag("none"), tag("location")], "spool")
     add("prusa", "Prusament-Spule scannen", "home", "Prusament-Tag auflegen",
         [tag("prusament")], "spool")
     add("photo", "Produktbild vergrößern", "bambu", "Produktbild antippen",

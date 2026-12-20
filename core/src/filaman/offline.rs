@@ -284,6 +284,15 @@ impl OfflineState {
         Some(spool)
     }
 
+    pub fn update_location_tag(&self, scope: &FilaManScope, id: u64, uid: [u8; 7]) {
+        let mut inventory = self.inventory.borrow_mut();
+        if let Some(location) = inventory.as_mut().filter(|s| s.scope.as_ref() == Some(scope))
+            .and_then(|s| s.locations.iter_mut().find(|l| l.id == id))
+        {
+            location.tag_uid = Some(uid);
+        }
+    }
+
     pub fn update_location(&self, scope: &FilaManScope, spool_id: u64, location_id: u64) {
         let mut inventory = self.inventory.borrow_mut();
         let Some(snapshot) = inventory.as_mut().filter(|snapshot| snapshot.scope.as_ref() == Some(scope)) else {

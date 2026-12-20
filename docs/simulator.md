@@ -55,9 +55,15 @@ Tippe oberhalb des Lesers auf Bambu Lab, Prusament oder den NFC-Sticker.
 Ein weiterer Tipp auf das Objekt oder den Sensor nimmt es vom Leser.
 Die zuletzt gescannte Spule bleibt sichtbar, bis du den Zurück-Pfeil antippst
 oder einen neuen Scan startest. Zum Schreiben auf dem
-Display **Write NFC sticker** wählen, die Spule auswählen, den Sticker
+Display **Write NFC sticker → Spool sticker** wählen, die Spule auswählen, den Sticker
 auflegen und bestätigen. Nach dem Schließen des Dialogs den Sticker
 entfernen und erneut auflegen, um die Zuordnung zu prüfen.
+
+Zum Umlagern eine Spule scannen, die Spulenansicht abwarten und dann
+den Lagerort-Sticker für „Trockenbox 1“ auflegen. Für einen weiteren
+Wechsel die Spule erneut scannen. Einen eigenen Lagerort-Sticker kannst
+du auf dem Startbildschirm über **Write NFC sticker → Location sticker**
+mit dem leeren NFC-Sticker erstellen.
 
 Einmalig mit Rustup und einer aktuellen stabilen Rust-Toolchain installieren:
 
@@ -122,7 +128,7 @@ Die aktuelle Oberfläche läuft auf [127.0.0.1:8788](http://127.0.0.1:8788/).
 Mit `--port PORT` lässt sich ein anderer lokaler Port wählen. Der Simulator
 endet mit Strg+C im Terminal.
 
-1. Im angezeigten Touchscreen **NFC-Sticker schreiben** antippen und die
+1. Im angezeigten Touchscreen **NFC-Sticker schreiben → Spulen-Sticker** antippen und die
    gewünschte Spule wählen. Alternativ unter **Tag am Lesegerät** Bambu Lab PLA
    Basic Schwarz (RFID, FilaMan #42) oder Prusament PLA Galaxy Black
    (OpenPrintTag, FilaMan #73) auflegen und den Schreibdialog über **••• → Sticker hinzufügen**

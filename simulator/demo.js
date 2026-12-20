@@ -65,6 +65,7 @@ export function prepareDemo(send, screen, status, reset) {
       <div class="samples">
         <button data-tag="bambu"><span>${spool(false)}</span>Bambu Lab<small>PLA Basic</small></button>
         <button data-tag="prusament"><span>${spool(true)}</span>Prusament<small>PLA Galaxy Black</small></button>
+        <button data-tag="location"><span><svg viewBox="0 0 144 116" aria-hidden="true"><rect x="26" y="12" width="92" height="92" rx="8" fill="#d9e1e3"/><path d="M72 26a22 22 0 0 0-22 22c0 17 22 35 22 35s22-18 22-35a22 22 0 0 0-22-22Z" fill="#248d58"/><circle cx="72" cy="48" r="8" fill="white"/></svg></span><b>Trockenbox 1</b><small class="location-label"></small></button>
         <button data-tag="ntag"><span>${sticker}</span><b id="sticker"></b><small id="binding"></small></button>
       </div>
       <div class="reader">
@@ -123,9 +124,10 @@ export function prepareDemo(send, screen, status, reset) {
     const version = document.querySelector('meta[name="firmware-version"]').content;
     find('#demo-name').textContent = (de ? 'Interaktive Demo' : 'Interactive demo') + ' · ' + version;
     find('#pick').textContent = de ? 'Spule oder Sticker auswählen' : 'Choose a spool or sticker';
+    find('.location-label').textContent = de ? 'Lagerort-Tag' : 'Location tag';
     find('#sticker').textContent = de ? 'NFC-Sticker' : 'NFC sticker';
-    find('#binding').textContent = state.bound ? `FilaMan #${state.bound_spool_id}` :
-      state.written ? (de ? 'Beschrieben' : 'Written') : 'NTAG213';
+    find('#binding').textContent = state.written_location || (state.bound ? `FilaMan #${state.bound_spool_id}` :
+      state.written ? (de ? 'Beschrieben' : 'Written') : 'NTAG213');
     find('#connection').textContent = de ? 'FilaMan-Verbindung' : 'FilaMan connection';
     find('#lang').textContent = de ? 'Sprache' : 'Language';
     language.options[1].textContent = 'English';

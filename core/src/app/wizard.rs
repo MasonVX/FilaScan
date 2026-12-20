@@ -421,7 +421,7 @@ impl ReaderController {
     pub(super) fn wizard_location_tag(&mut self, id: u64, uid: [u8; 7]) {
         let window = self.ui.unwrap();
         let state = window.global::<ReaderState>();
-        if state.get_wizard_step() != 6 {
+        if !matches!(state.get_wizard_step(), 5 | 6) {
             return;
         }
         let Some(w) = self.wizard.as_mut() else { return };

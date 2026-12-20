@@ -76,6 +76,7 @@
           <option value="bambu">Bambu Lab · PLA Basic Schwarz</option>
           <option value="prusament">Prusament · PLA Galaxy Black</option>
           <option value="ntag">NTAG-Sticker</option>
+          <option value="location">Lagerort · Trockenbox 1</option>
           <option class="developer" value="locked">Gesperrter Sticker</option>
         </select>
         <label for="mode">FilaMan-Verbindung</label>
@@ -134,7 +135,7 @@
     const webWriteButton = document.querySelector('#webwrite');
     const resetButton = document.querySelector('#reset');
     const modeNames = { online: 'Online', sticker: 'Online', legacy: 'Online', offline: 'Offline', basic: 'Basismodus', checking: 'Verbindungsprüfung', nowifi: 'Ohne WLAN', denied: 'Zugriff verweigert' };
-    const tagNames = { none: 'Kein Tag', bambu: 'Bambu Lab', prusament: 'Prusament', ntag: 'NTAG', locked: 'Gesperrt' };
+    const tagNames = { none: 'Kein Tag', bambu: 'Bambu Lab', prusament: 'Prusament', ntag: 'NTAG', location: 'Trockenbox 1', locked: 'Gesperrt' };
     let busy = false;
     let updateInstalling = false;
 
@@ -194,7 +195,7 @@
         const plugin = state.plugin_version ? ` · ${cached ? 'zuletzt ' : ''}Plugin ${state.plugin_version}` : '';
         document.querySelector('#mode-pill').textContent = `Verbindung: ${modeNames[state.mode] || state.mode || '—'}${plugin}`;
         document.querySelector('#tag-pill').textContent = `Tag: ${tagNames[state.tag] || state.tag || '—'}`;
-        document.querySelector('#write-pill').textContent = state.bound ? `Sticker → Spule #${state.bound_spool_id}`
+        document.querySelector('#write-pill').textContent = state.written_location ? `Sticker → ${state.written_location}` : state.bound ? `Sticker → Spule #${state.bound_spool_id}`
           : state.written ? 'NDEF vorhanden · Zuordnung fehlt' : 'Kein vollständiger NDEF-Eintrag';
       } catch (error) {
         updateInstalling = false;

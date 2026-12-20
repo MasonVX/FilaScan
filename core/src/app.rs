@@ -468,6 +468,7 @@ impl ReaderController {
                 self.offline_pending = false;
                 state.set_offline_pending(false);
                 self.pending_spool = Some(spool);
+                self.armed_for_location = true;
                 self.pending_locations = locations;
                 self.update_location_choices();
                 state.set_location_prompt(
@@ -486,11 +487,11 @@ impl ReaderController {
                     } else {
                         if offline {
                             self.t(
-                                "Offline: choose a location to store for later synchronization",
-                                "Offline: Lagerort für die spätere Synchronisierung auswählen",
+                                "Offline: select or scan a location to sync later",
+                                "Offline: Lagerort wählen oder Sticker scannen",
                             )
                         } else {
-                            self.t("Choose where this spool will be stored", "Wähle den Lagerort für diese Spule")
+                            self.t("Choose a location or scan its sticker", "Lagerort wählen oder Sticker scannen")
                         }
                     }
                     .into(),
@@ -514,6 +515,7 @@ impl ReaderController {
                 self.offline_pending = true;
                 state.set_offline_pending(true);
                 self.pending_spool = Some(spool);
+                self.armed_for_location = true;
                 self.pending_locations = locations;
                 self.registered_spool_id = None;
                 self.current_location_id = Some(location_id);
@@ -637,6 +639,12 @@ impl ReaderController {
             self.log_warn(&format!("Ignoring unknown FilaMan location selection {location_id}"));
             return;
         };
+        if self.current_location_id == Some(location.id) {
+            self.armed_for_location = false;
+            self.close_location_selection();
+            state.set_status_text(self.t("Spool is already here", "Spule befindet sich bereits hier").into());
+            return;
+        }
         state.set_filaman_busy(true);
         state.set_location_prompt(
             if self.language() == Language::German {
@@ -700,7 +708,8 @@ impl ReaderController {
                 self.offline_pending = false;
                 state.set_offline_pending(false);
                 self.pending_spool = None;
-                self.armed_for_location |= self.registered_spool_id.is_none();
+                let moved = self.registered_spool_id.is_some();
+                self.armed_for_location = false;
                 self.registered_spool_id = Some(spool_id);
                 state.set_filaman_spool_id(format!("#{spool_id}").into());
                 self.inventory_scope = scope;
@@ -713,10 +722,11 @@ impl ReaderController {
                 state.set_has_location_action(true);
                 self.close_location_selection();
                 state.set_status_text(
-                    if self.language() == Language::German {
-                        format!("Spule #{spool_id} bei {location_name} gespeichert")
-                    } else {
-                        format!("Stored spool #{spool_id} at {location_name}")
+                    match (moved, self.language() == Language::German) {
+                        (true, true) => format!("Spule nach {location_name} verschoben"),
+                        (true, false) => format!("Spool moved to {location_name}"),
+                        (false, true) => format!("Spule #{spool_id} bei {location_name} gespeichert"),
+                        (false, false) => format!("Stored spool #{spool_id} at {location_name}"),
                     }
                     .into(),
                 );
@@ -725,6 +735,7 @@ impl ReaderController {
                 location_id,
                 location_name,
             }) => {
+                self.armed_for_location = false;
                 self.offline_pending = true;
                 state.set_offline_pending(true);
                 self.pending_spool = spool;

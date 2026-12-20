@@ -393,6 +393,8 @@ fn displays_spool_details_and_completes_an_interrupted_nfc_write() {
     assert!(!state.get_has_spool());
     assert_eq!(model.borrow().scanned_spool(), None);
     tap(220., 235.);
+    assert!(state.get_tag_kind_picker());
+    tap(240., 105.);
     assert!(state.get_spool_picker());
     let step = Rc::new(std::cell::Cell::new(0));
     let observed = step.clone();
@@ -507,6 +509,7 @@ fn displays_spool_details_and_completes_an_interrupted_nfc_write() {
     assert!(!model.borrow().written());
     tap(220., 235.);
     tap(240., 104.);
+    tap(240., 110.);
     tap(240., 235.);
     assert!(state.get_tag_assigned());
     state.invoke_cancel_tag_write();
@@ -628,6 +631,45 @@ fn displays_spool_details_and_completes_an_interrupted_nfc_write() {
     assert!(!model.borrow().written());
     tap(240., 285.);
     assert!(!state.get_has_spool());
+
+    // A location tag consumes the selected spool, including on a no-op.
+    act(Action::Reset);
+    act(Action::Tag { value: Tag::Bambu });
+    act(Action::Tag { value: Tag::None });
+    act(Action::Mode { value: Mode::Offline });
+    act(Action::Tag { value: Tag::Location });
+    assert_eq!(model.borrow().location(Spool::Bambu), (3, true));
+    act(Action::Tag { value: Tag::None });
+    act(Action::Tag { value: Tag::Location });
+    assert!(state.get_status_text().contains("zuerst"));
+    act(Action::Tag { value: Tag::Bambu });
+    act(Action::Tag { value: Tag::Location });
+    assert!(state.get_status_text().contains("bereits"));
+    act(Action::Mode { value: Mode::Online });
+    state.invoke_manage_location();
+    state.invoke_archive_spool();
+    state.invoke_archive_spool();
+    act(Action::Tag { value: Tag::Bambu });
+    act(Action::Tag { value: Tag::Location });
+    assert_eq!(model.borrow().location(Spool::Bambu).0, 3);
+    assert!(state.get_status_text().contains("nicht verschoben"));
+
+    // Location stickers use the same confirmation and verification path.
+    act(Action::Reset);
+    tap(220., 235.);
+    tap(240., 175.);
+    assert!(state.get_writing_location() && state.get_spool_picker());
+    tap(200., 190.);
+    act(Action::Tag { value: Tag::Ntag });
+    assert!(state.get_tag_can_confirm());
+    state.invoke_confirm_tag_write(false);
+    assert!(state.get_tag_assigned());
+    assert_eq!(model.borrow().written_location(), Some(4));
+    state.invoke_cancel_tag_write();
+    assert!(!state.get_writing_location());
+    act(Action::Tag { value: Tag::Bambu });
+    act(Action::Tag { value: Tag::Ntag });
+    assert_eq!(model.borrow().location(Spool::Bambu).0, 4);
 }
 
 #[test]

@@ -81,6 +81,29 @@ def smoke(context, url, dev):
         tap(40, 262)
         assert frame() == initial, f"Back arrow did not close {tag}"
 
+    place("location")
+    expect(page.locator("#status")).to_contain_text("zuerst")
+    place("bambu")
+    place("none")
+    place("location")
+    expect(page.locator("#status")).to_contain_text("Trockenbox 1")
+    place("none")
+    place("location")
+    expect(page.locator("#status")).to_contain_text("zuerst")
+    page.click("#reset")
+
+    tap(220, 235)
+    tap(240, 175)  # Location sticker
+    tap(200, 190)  # Trockenbox 2
+    place("ntag")
+    tap(240, 235)
+    expect(page.locator("#status")).to_contain_text("Lagerort-Sticker verifiziert")
+    tap(240, 285)
+    place("bambu")
+    place("ntag")
+    expect(page.locator("#status")).to_contain_text("Trockenbox 2")
+    page.click("#reset")
+
     if dev:
         page.select_option("#mode", "sticker")
         expect(page.locator("#webwrite")).to_be_disabled()
@@ -105,6 +128,7 @@ def smoke(context, url, dev):
     page.click("#reset")
 
     tap(220, 235)  # Write sticker
+    tap(240, 105)  # Spool sticker
     tap(235, 155)  # Prusament #73
     place("ntag")
     tap(240, 235)
@@ -153,6 +177,7 @@ def smoke(context, url, dev):
     expect(page.locator("#status")).to_contain_text("Leerer NFC-Sticker")
     place("none")
     tap(220, 235)
+    tap(240, 105)  # Spool sticker
     tap(240, 104)
     place("ntag")
     tap(240, 235)
@@ -182,7 +207,7 @@ if __name__ == "__main__":
         demo.set_viewport_size({"width": 375, "height": 812})
         expect(demo.locator("#demo-name")).to_be_visible()
         rows = demo.locator("[data-tag]").evaluate_all("items => items.map(i => i.offsetTop)")
-        assert len(rows) == 3 and len(set(rows)) == 1, "Mobile samples must share one row"
+        assert len(rows) == 4 and len(set(rows)) == 1, "Mobile samples must share one row"
         demo.click('[data-tag="bambu"]')
         smoke(context, url, True)
         expect(demo.locator('[data-tag="bambu"]')).to_have_attribute("aria-pressed", "true")
