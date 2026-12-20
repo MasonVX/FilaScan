@@ -573,11 +573,50 @@ Repository-scoped Codex skills are stored in `.agents/skills`:
 
 The skills provide project-specific decisions and safety rules. Deterministic
 operations remain in `scripts/`, so they can be used directly and by CI without
-Codex. Before a release, run:
+Codex.
+
+## Firmware releases
+
+Write English [Conventional Commits](https://www.conventionalcommits.org/).
+For example, `fix(nfc): retry interrupted sticker writes` becomes a bug fix in
+the release notes. [git-cliff](https://git-cliff.org/) groups `feat`, `fix`,
+`perf`, `revert` and breaking changes. Internal commits such as `test`, `docs`
+and `chore(release)` are omitted. See [AGENTS.md](AGENTS.md) for examples.
+
+Use Python 3, Git, the firmware toolchain and git-cliff 2.10.1 or `uvx` from
+[uv](https://docs.astral.sh/uv/). The script uses an installed git-cliff or
+runs the pinned version via uvx. Publishing also requires Git push access
+and the GitHub CLI. Preview uses local tags and committed changes only.
 
 ```sh
-./scripts/release-preflight.sh <version>
+./scripts/release.sh beta --dry-run
+./scripts/release.sh stable --dry-run
 ```
+
+**These commands publish** from a clean checkout.
+
+```sh
+./scripts/release.sh beta
+./scripts/release.sh stable
+```
+
+| Channel | Source | Release notes |
+| --- | --- | --- |
+| Beta | HEAD including the current `origin/beta` | Changes since the previous beta, or since stable for a new cycle |
+| Stable | Source already merged into `origin/main` | All changes since the last stable tag, including changes released in betas |
+
+An active beta series advances numerically, for example from `beta.10` to
+`beta.11`. Merge beta into main **with history** before promoting it to stable.
+After promotion, merge main back into beta to start the next cycle. Without
+an active series, the default is the next patch. Use `--version 0.4.0` to
+choose a new target, for example `./scripts/release.sh beta --version 0.4.0 --dry-run`.
+
+The script generates both Cargo versions, the changelog and release notes,
+commits them locally, tests the build and verifies checksums. Only then does
+it push the branch and annotated tag atomically. GitHub Actions publishes
+the release and OTA channel. The beta workflow also tests and deploys the
+browser demo. See [recovery instructions](.agents/skills/filascan-release/references/publishing.md)
+if a check fails.
 
 ## Continuous integration
 

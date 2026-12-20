@@ -33,13 +33,33 @@ Use the repository scripts:
 ./scripts/build-firmware.sh
 ./scripts/flash-device.sh [/dev/cu.usbmodem...]
 ./scripts/monitor-device.sh [/dev/cu.usbmodem...]
-./scripts/release-preflight.sh <version>
+./scripts/release.sh beta --dry-run
+./scripts/release.sh stable --dry-run
 ```
 
 The ELF is written to
 `core/target/xtensa-esp32s3-none-elf/release/FilaScan`. Firmware artifacts are
 written to `build/`. Flashing rebuilds the firmware and refuses uncommitted
 firmware sources. Monitoring attaches without resetting the board.
+
+## Commits and firmware releases
+
+- Make one Conventional Commit per coherent change, including its tests. Keep
+  unrelated work separate. Use the same format for squash titles.
+- Write the subject in English as `type(scope): imperative description`. Scope
+  is optional. The description becomes a public release note, so name the
+  user-visible behavior and include any required plugin version. Keep internal
+  details in the commit body.
+- Use `feat`, `fix`, `perf` or `revert` for user-visible changes. Use `docs`,
+  `test`, `ci`, `build`, `chore`, `style` or `refactor` for internal work.
+  Use `!` or a `BREAKING CHANGE:` footer for breaking changes and put the
+  upgrade impact in the subject. A typical fix is `fix(nfc): retry interrupted sticker writes`.
+- For release requests follow [filascan-release](.agents/skills/filascan-release/SKILL.md).
+  Preview with `./scripts/release.sh beta --dry-run` or the stable equivalent.
+  Only omit `--dry-run` when publication of that channel is authorized. The
+  script generates the changelog and notes from commits with git-cliff and
+  publishes the branch and annotated tag together. Do not edit release files
+  by hand, bypass checks, force push or replace a tag.
 
 ## Relevant code
 
