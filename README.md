@@ -22,6 +22,7 @@ WebAssembly. NFC, FilaMan and firmware updates are simulated.
 | Import a new Bambu Lab or OpenPrintTag spool | No | No | Yes |
 | Archive a spool | No | No | Yes, online |
 | Write and assign a blank NTAG213, NTAG215 or NTAG216 sticker | No | No | Yes, online with plugin 0.3.0+ |
+| Arm automatic printer slot assignment after scanning a registered spool | No | No | Yes, online with plugin 0.5.0+ |
 | Clear a FilaScan sticker | No | No | Yes, online with plugin 0.4.2+ |
 
 Beta 6 and later support [creating a spool from the FilaMan catalog](docs/filaman-new-spool.md)
@@ -276,6 +277,19 @@ one authenticated request to the FilaScan integration plugin at
 `type=openprinttag`. The plugin owns the
 transactional, idempotent creation or resolution of the manufacturer, colors,
 filament and spool.
+
+#### Automatic printer slot assignment
+
+Enable Auto-assignment for the scanner in FilaMan's device settings. Scan an
+active, registered spool online, then load it before the device timeout expires.
+For a new import, scan again after creation. Offline scans are never replayed.
+The web console reports whether a driver was armed. This is a pending assignment,
+not confirmation of a move.
+
+The Bambu driver can update FilaMan in read-only mode. If the AMS reports no
+material type, set it manually on the printer before timeout. Only change the
+intended slot while a scan is pending. The driver accepts the first qualifying
+change without checking that the reported material matches the scan.
 
 #### Device registration
 

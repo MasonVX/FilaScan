@@ -15,6 +15,8 @@ pub(super) struct PluginFeatures {
     pub sticker_reuse: bool,
     #[serde(default)]
     pub sticker_clear: bool,
+    #[serde(default)]
+    pub auto_assign: bool,
 }
 
 impl PluginFeatures {
@@ -32,6 +34,7 @@ impl PluginFeatures {
             create_spool: advertised("create_spool"),
             sticker_reuse: advertised("sticker_reuse"),
             sticker_clear: advertised("sticker_clear"),
+            auto_assign: advertised("auto_assign"),
         }
     }
 
@@ -78,7 +81,9 @@ mod tests {
         let old: PluginFeatures = serde_json::from_value(json!({
             "import": true, "move_location": true, "archive": true, "tag_binding": true
         })).unwrap();
-        assert!(!old.sticker_reuse);
+        assert!(!old.sticker_reuse && !old.auto_assign && !features.auto_assign);
+        status["auto_assign"] = json!(true);
+        assert!(PluginFeatures::from_status(&status).auto_assign);
         assert!(old.tag_binding && !old.web_write && !old.create_spool);
         status["status"] = json!("disabled");
         assert_eq!(PluginFeatures::from_status(&status), PluginFeatures::default());

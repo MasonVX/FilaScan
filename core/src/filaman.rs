@@ -304,6 +304,26 @@ impl FilaManService {
         self.integration_enabled() && self.plugin_features.get().is_some_and(|plugin| plugin.import)
     }
 
+    pub fn can_auto_assign(&self) -> bool {
+        self.integration_enabled() && !self.is_offline() && self.plugin_features.get().is_some_and(|p| p.auto_assign)
+    }
+
+    // A scan is time-sensitive. Never replay it from the offline queue.
+    pub async fn auto_assign_scan(&self, scope: &FilaManScope, spool_id: u64) {
+        let Ok(settings) = self.settings_for_scope(scope) else { return };
+        if !self.can_auto_assign() {
+            return;
+        }
+        let path = format!("/devices/filascan/spools/{spool_id}/auto-assign");
+        match self.api_post_with_settings(&settings, &path, &json!({})).await {
+            Ok(reply) if reply.get("armed").and_then(Value::as_bool) == Some(true) => {
+                self.log_info(&format!("FilaMan auto-assignment armed for spool #{spool_id}"));
+            }
+            Ok(_) => self.log_info(&format!("FilaMan auto-assignment not armed for spool #{spool_id}")),
+            Err(error) => self.log_warn(&format!("FilaMan auto-assignment for spool #{spool_id} failed: {error}")),
+        }
+    }
+
     pub fn can_archive(&self) -> bool {
         self.integration_enabled() && self.plugin_features.get().is_some_and(|plugin| plugin.archive)
     }

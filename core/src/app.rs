@@ -563,6 +563,16 @@ impl ReaderController {
         self.pending_spool = None;
         self.pending_locations = locations;
         self.registered_spool_id = Some(spool_id);
+        if !offline && !self.offline_pending && self.filaman.can_auto_assign() {
+            let service = self.filaman.clone();
+            let scan_scope = scope.clone();
+            let spawner = self.framework.borrow().spawner;
+            if spawner.spawn_heap(async move {
+                service.auto_assign_scan(&scan_scope, spool_id).await;
+            }).is_err() {
+                self.log_warn("Could not start FilaMan auto-assignment");
+            }
+        }
         self.inventory_scope = Some(scope);
         self.armed_for_location = true;
         self.current_location_id = location_id;
