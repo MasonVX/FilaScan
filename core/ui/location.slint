@@ -128,3 +128,59 @@ export component LocationSelectionView inherits Rectangle {
         }
     }
 }
+
+export component LocationStickerView inherits Rectangle {
+    background: Theme.canvas;
+    private property <bool> de: ReaderState.german;
+    private property <bool> actions: false;
+    Text {
+        x: 16px; y: 18px; color: Theme.accent; font-size: Theme.body;
+        text: root.de ? "Lagerort" : "Storage location";
+    }
+    Rectangle {
+        x: 14px; y: 52px; width: parent.width - 28px; height: 159px;
+        background: Theme.panel; border-radius: 12px;
+        Text {
+            x: 16px; y: 14px; width: parent.width - 32px; height: 84px;
+            font-size: 28px; color: Theme.ink; wrap: word-wrap; overflow: elide;
+            vertical-alignment: center; horizontal-alignment: center;
+            text: ReaderState.sticker-location;
+        }
+        Text {
+            y: 108px; width: parent.width; horizontal-alignment: center;
+            font-size: Theme.body; color: Theme.muted;
+            text: ReaderState.location-count < 0 ? (root.de ? "Bestand unbekannt" : "Count unavailable")
+                : ReaderState.location-count == 1 ? (root.de ? "1 Spule eingelagert" : "1 spool stored")
+                : ReaderState.location-count + (root.de ? " Spulen eingelagert" : " spools stored");
+        }
+    }
+    ActionButton {
+        x: 12px; y: 242px; height: 42px; width: 56px; label: "";
+        accessible-label: root.de ? "Zurück zum Start" : "Back to home";
+        Image { x: 16px; y: 9px; width: 24px; height: 24px; source: @image-url("back.svg"); }
+        clicked => { ReaderState.go-home(); }
+    }
+    Text {
+        x: 72px; y: 230px; height: 66px; width: parent.width - 144px;
+        color: Theme.muted; font-size: Theme.caption; wrap: word-wrap;
+        horizontal-alignment: center; vertical-alignment: center;
+        text: ReaderState.filaman-offline ? (root.de ? "Offline · letzter Abgleich" : "Offline · last sync")
+            : !ReaderState.can-clear-sticker ? (root.de ? "Leeren mit FilaScan Import ab 0.6.0" : "Clear with FilaScan Import 0.6.0+")
+            : (root.de ? "Zum Umlagern zuerst Spule scannen" : "To move, scan a spool first");
+    }
+    if ReaderState.can-clear-sticker: ActionButton {
+        x: parent.width - 68px; y: 242px; width: 56px; height: 42px; label: "• • •";
+        accessible-label: root.de ? "Weitere Aktionen" : "More actions";
+        clicked => { root.actions = true; }
+    }
+    if root.actions && ReaderState.can-clear-sticker: Rectangle {
+        background: #0006;
+        TouchArea { clicked => { root.actions = false; } }
+        ActionButton {
+            x: parent.width - 222px; y: 181px; width: 210px; height: 50px;
+            normal-color: #49252d;
+            label: root.de ? "Sticker leeren" : "Clear sticker";
+            clicked => { root.actions = false; ReaderState.clear-sticker(); }
+        }
+    }
+}

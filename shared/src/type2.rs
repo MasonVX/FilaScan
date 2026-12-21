@@ -233,6 +233,15 @@ pub fn reusable_spool(memory: &[u8]) -> Option<u64> {
     tail.iter().all(|b| matches!(*b, 0 | 0xff)).then_some(id)
 }
 
+/// Only our canonical single location record may be cleared, never legacy or mixed records.
+pub fn clearable_location(memory: &[u8]) -> Option<u64> {
+    let ReadResult::Found(tag) = decode_user_memory(memory) else { return None };
+    let id = tag.location_id?.parse::<u64>().ok().filter(|id| *id != 0)?;
+    let encoded = encode_location(&id.to_string(), memory.len()).ok()?;
+    let tail = memory[reserved_prefix_len(memory)..].strip_prefix(encoded.as_slice())?;
+    tail.iter().all(|b| matches!(*b, 0 | 0xff)).then_some(id)
+}
+
 /// Keep the ordinary blank-only path separate. The original snapshot is retained
 /// for same-UID recovery if RF contact is lost between page writes.
 pub fn reuse_preview(original: &[u8], current: &[u8], source: u64, target: u64) -> Option<SpoolWritePreview> {
@@ -249,7 +258,16 @@ pub fn reuse_preview(original: &[u8], current: &[u8], source: u64, target: u64) 
 
 /// Clear the old record and retain only an empty NDEF TLV and the lock-control prefix.
 pub fn clear_preview(original: &[u8], current: &[u8], source: u64) -> Option<SpoolWritePreview> {
-    let len = encode_spool(&source.to_string(), original.len()).ok()?.len();
+    if reusable_spool(original)? != source { return None; }
+    empty_preview(original, current, source, encode_spool(&source.to_string(), original.len()).ok()?.len())
+}
+
+pub fn clear_location_preview(original: &[u8], current: &[u8], source: u64) -> Option<SpoolWritePreview> {
+    if clearable_location(original)? != source { return None; }
+    empty_preview(original, current, source, encode_location(&source.to_string(), original.len()).ok()?.len())
+}
+
+fn empty_preview(original: &[u8], current: &[u8], source: u64, len: usize) -> Option<SpoolWritePreview> {
     let mut replacement = alloc::vec![0; len];
     replacement[..3].copy_from_slice(&[3, 0, 0xfe]);
     let image = reuse_image(original, current, source, &replacement)?;
@@ -259,12 +277,17 @@ pub fn clear_preview(original: &[u8], current: &[u8], source: u64) -> Option<Spo
 }
 
 pub fn reuse_image(original: &[u8], current: &[u8], source: u64, replacement: &[u8]) -> Option<Vec<u8>> {
-    if current.len() != original.len() || reusable_spool(original)? != source { return None; }
+    if current.len() != original.len() { return None; }
+    let location = clearable_location(original) == Some(source);
+    if location {
+        if !replacement.starts_with(&[3, 0, 0xfe]) { return None; }
+    } else if reusable_spool(original)? != source { return None; }
     let prefix = reserved_prefix_len(original);
     let mut image = original.to_vec();
     image.get_mut(prefix..prefix + replacement.len())?.copy_from_slice(replacement);
     if replacement.starts_with(&[3, 0, 0xfe]) {
-        let old_len = encode_spool(&source.to_string(), original.len()).ok()?.len();
+        let encoder = if location { encode_location } else { encode_spool };
+        let old_len = encoder(&source.to_string(), original.len()).ok()?.len();
         if replacement.len() != old_len || replacement[3..].iter().any(|b| *b != 0) || !write_eligible(&image) {
             return None;
         }
@@ -476,6 +499,25 @@ mod tests {
             }
         }
         assert!(!has_spool_preview(&encode_spool("not-an-id", 144).unwrap()));
+    }
+
+    #[test]
+    fn clear_location_requires_exact_location_and_preserves_lock_control() {
+        let mut blank = [0; 64];
+        blank[..8].copy_from_slice(&[1, 3, 0xa0, 0x0c, 0x34, 3, 0, 0xfe]);
+        let old = prepare_write(&blank, &encode_location("3", 64).unwrap(), 64).unwrap();
+        let spool = encode_spool("3", 64).unwrap();
+        assert!(clear_preview(&old, &old, 3).is_none());
+        assert!(clear_location_preview(&old, &old, 4).is_none());
+        assert!(clear_location_preview(&spool, &spool, 3).is_none());
+        assert!(reuse_image(&old, &old, 3, &spool).is_none());
+        let preview = clear_location_preview(&old, &old, 3).unwrap();
+        let empty = reuse_image(&old, &old, 3, &preview.replacement).unwrap();
+        assert_eq!(empty.as_slice(), blank);
+        assert!(clear_location_preview(&old, &empty, 3).unwrap().already_written);
+        let mut changed = old.clone();
+        changed[63] = 9;
+        assert!(clear_location_preview(&changed, &changed, 3).is_none());
     }
 
     #[test]

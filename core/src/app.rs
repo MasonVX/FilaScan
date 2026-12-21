@@ -176,7 +176,8 @@ pub fn init_app(
                             controller.reset_filaman_context();
                         }
                         state.set_can_clear_sticker(scope_is_current && controller.displayed_sticker_uid.is_some()
-                            && controller.registered_spool_id.is_some() && service.can_clear_sticker()
+                            && ((controller.registered_spool_id.is_some() && service.can_clear_sticker())
+                                || (!state.get_sticker_location().is_empty() && service.can_clear_location()))
                             && state.get_can_choose_tag_spool());
                         state.set_can_write_spool(!state.get_archived() && scope_is_current && controller.registered_spool_id.is_some()
                             && !controller.offline_pending && state.get_can_choose_tag_spool());
@@ -372,6 +373,7 @@ impl ReaderController {
         state.set_archived(false);
         state.set_native_sticker(false);
         self.displayed_sticker_uid = None;
+        state.set_sticker_location("".into());
         state.set_can_clear_sticker(false);
         state.set_has_location_action(false);
         state.set_can_write_spool(false);

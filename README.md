@@ -24,7 +24,9 @@ WebAssembly. NFC, FilaMan and firmware updates are simulated.
 | Write a sticker for a regular storage location without an identifier | No | No | Yes, online |
 | Write and assign a blank NTAG213, NTAG215 or NTAG216 sticker | No | No | Yes, online with plugin 0.3.0+ |
 | Arm automatic printer slot assignment after scanning a registered spool | No | No | Yes, online with plugin 0.5.0+ |
-| Clear a FilaScan sticker | No | No | Yes, online with plugin 0.4.2+ |
+| View a registered location sticker and its last known spool count | No | Yes | Yes |
+| Clear a FilaScan location sticker | No | No | Yes, online with plugin 0.6.0+ |
+| Clear a FilaScan spool sticker | No | No | Yes, online with plugin 0.4.2+ |
 
 Beta 6 and later support [creating a spool from the FilaMan catalog](docs/filaman-new-spool.md)
 and starting a sticker write from FilaMan. Both require an online scanner
@@ -248,12 +250,21 @@ This works for active and archived spools. Archiving alone leaves the sticker as
 
 If writing is interrupted, keep the dialog open and present the same sticker.
 If release fails after readback, retry in the dialog or check the RFID slot
-in FilaMan before using the sticker again. Factory tags, location tags and
-detected foreign records cannot be cleared. **Clear sticker** removes the
+in FilaMan before using the sticker again. Factory tags and detected foreign records cannot be cleared. **Clear sticker** removes the
 FilaScan reference only. It does not erase the entire chip.
 
 Choose **Done** to return home. Use **Write NFC sticker** or **Create new spool**
 to assign the empty sticker. The back arrow on the spool screen also returns home.
+
+#### Clearing a location sticker
+
+From the home screen, scan a registered location sticker on its own. The
+scanner shows the location and the active spool count from its last inventory
+sync, even offline. To clear a FilaScan location sticker, connect to FilaMan
+with FilaScan Import 0.6.0 or newer, choose **••• → Clear sticker** and
+confirm with the same sticker on the reader. FilaScan verifies the empty
+record before releasing its UID. The location and its spools stay in place.
+If the release fails, retry in the dialog before reusing the sticker.
 
 #### Moving, importing and archiving spools
 

@@ -83,6 +83,17 @@ def smoke(context, url, dev):
 
     place("location")
     expect(page.locator("#status")).to_contain_text("zuerst")
+    location_view = frame()
+    place("none")
+    assert frame() == location_view and location_view != initial
+    tap(440, 262)
+    tap(340, 207)
+    expect(page.locator("#status")).to_contain_text("denselben Sticker")
+    place("location")
+    expect(page.locator("#status")).to_contain_text("Lagerort und Spulen")
+    tap(240, 235)
+    expect(page.locator("#status")).to_contain_text("Sticker geleert")
+    page.click("#reset")
     place("bambu")
     place("none")
     place("location")

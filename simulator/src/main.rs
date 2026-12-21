@@ -231,6 +231,7 @@ fn screen_name(s: &ReaderState) -> &'static str {
     if s.get_choosing_location() {
         return if s.get_confirming_archive() { "archive-confirm" } else { "location" };
     }
+    if !s.get_sticker_location().is_empty() { return "location-detail"; }
     if s.get_archived() { "archived" } else if s.get_has_spool() { "spool" } else { "home" }
 }
 
@@ -403,7 +404,7 @@ fn apply_action(action: Action, view: &AppWindow, state: &ReaderState, model: &R
         }
         Action::Tag { value } => {
             let mut model = model.borrow_mut();
-            let location = match value { Tag::Location => Some(3), Tag::Ntag => model.written_location(), _ => None };
+            let location = model.location_tag(value);
             if let Some(id) = location.filter(|_| matches!(state.get_wizard_step(), 5 | 6)) {
                 model.tag = value;
                 state.set_wizard_location(LOCATIONS[id as usize - 1].into());
@@ -415,6 +416,9 @@ fn apply_action(action: Action, view: &AppWindow, state: &ReaderState, model: &R
             }
             if let Some(location) = location.filter(|id| (1..=LOCATIONS.len() as i32).contains(id)) {
                 if !state.get_tag_dialog() && !state.get_spool_picker() && state.get_wizard_step() == 0 && model.tag != value {
+                    if !model.move_armed && !state.get_archived() {
+                        model.displayed_tag = value;
+                    }
                     model.move_to_tag(location);
                     model.tag = value;
                     state.set_choosing_location(false);
@@ -581,6 +585,17 @@ fn scan(state: &ReaderState, model: &mut Model) {
         state.set_tag_prompt(message.text(de).into());
         state.set_tag_can_confirm(confirm);
     } else if !state.get_spool_picker() {
+        state.set_sticker_location("".into());
+        if let Some(id) = model.location_tag(model.displayed_tag).filter(|_| mode.connected() || cached) {
+            state.set_has_spool(false);
+            state.set_archived(false);
+            state.set_has_location_action(false);
+            state.set_sticker_location(LOCATIONS[id as usize - 1].into());
+            state.set_location_count(model.location_count(id));
+            state.set_can_clear_sticker(mode == Mode::Online);
+            state.set_status_text(text("Zum Umlagern zuerst Spule scannen", "Scan a spool first to move it").into());
+            return;
+        }
         let spool = model.scanned_spool();
         state.set_native_sticker(model.displayed_tag == Tag::Ntag && model.bound_spool().is_some());
         let archived = spool.is_some_and(|s| model.archived.contains(&s.id()));
@@ -763,6 +778,7 @@ fn connect(view: &AppWindow, model: &Rc<RefCell<Model>>) {
         state.set_native_sticker(false);
         state.set_archived(false);
         state.set_can_clear_sticker(false);
+        state.set_sticker_location("".into());
         state.set_filaman_spool_id("".into());
         state.set_status_text(Message("Spule oder NFC-Tag auflegen", "Place a spool or NFC tag on the reader").text(state.get_german()).into());
     });
@@ -773,12 +789,18 @@ fn connect(view: &AppWindow, model: &Rc<RefCell<Model>>) {
         let state = v.global::<ReaderState>();
         let mut model = clear_model.borrow_mut();
         if !state.get_can_clear_sticker() { return; }
-        let Some(spool) = model.bound_spool() else { return };
-        model.start_session(spool);
+        if let Some(id) = model.location_tag(model.displayed_tag) {
+            model.reset_session();
+            model.target_location = Some(id);
+            state.set_tag_target(format!("{} · {}", if state.get_german() {"Lagerort"} else {"Location"}, state.get_sticker_location()).into());
+        } else {
+            let Some(spool) = model.bound_spool() else { return };
+            model.start_session(spool);
+            state.set_tag_target(format!("{} #{} · {}", if state.get_german() {"Spule"} else {"Spool"}, spool.id(), state.get_material_name()).into());
+        }
         model.clearing = true;
         state.set_clearing_sticker(true);
         state.set_tag_dialog(true);
-        state.set_tag_target(format!("{} #{} · {}", if state.get_german() {"Spule"} else {"Spool"}, spool.id(), state.get_material_name()).into());
         scan(&state, &mut model);
     });
     let weak = view.as_weak();
@@ -806,6 +828,7 @@ fn connect(view: &AppWindow, model: &Rc<RefCell<Model>>) {
     let picker_model = model.clone();
     state.on_choose_location_tag(move || {
         let assigned = picker_model.borrow().written_location();
+        let shelf = picker_model.borrow().location_tag(Tag::Location);
         let view = weak.unwrap();
         let state = view.global::<ReaderState>();
         state.set_tag_kind_picker(false);
@@ -814,7 +837,7 @@ fn connect(view: &AppWindow, model: &Rc<RefCell<Model>>) {
         state.set_tag_prompt(Message("Lagerort ohne Sticker auswählen", "Select a location without a sticker").text(state.get_german()).into());
         state.set_spool_choices(ModelRc::new(VecModel::from(LOCATIONS.iter().enumerate().map(|(index, name)| SpoolChoice {
             id: index as i32 + 1, name: format!("#{} · {name}", index + 1).into(),
-        }).filter(|choice| choice.id != 3 && Some(choice.id) != assigned).collect::<Vec<_>>())));
+        }).filter(|choice| Some(choice.id) != shelf && Some(choice.id) != assigned).collect::<Vec<_>>())));
         state.set_spool_choice_previous(false);
         state.set_spool_choice_next(false);
     });
@@ -835,7 +858,7 @@ fn connect(view: &AppWindow, model: &Rc<RefCell<Model>>) {
         let view = weak.unwrap();
         let state = view.global::<ReaderState>();
         if state.get_writing_location() {
-            if id != 3 && (1..=LOCATIONS.len() as i32).contains(&id) {
+            if model_ref.borrow().location_tag(Tag::Location) != Some(id) && (1..=LOCATIONS.len() as i32).contains(&id) {
                 let mut model = model_ref.borrow_mut();
                 model.reset_session();
                 model.target_location = Some(id);
@@ -882,6 +905,8 @@ fn connect(view: &AppWindow, model: &Rc<RefCell<Model>>) {
         let result = model.confirm_write(clear);
         state.set_tag_assigned(result.is_ok());
         let message = match result {
+            Ok(()) if clearing && location_write => Message("Sticker geleert. Lagerort und Spulen bleiben erhalten.",
+                "Sticker cleared. Location and spools kept."),
             Ok(()) if location_write => Message("Lagerort-Sticker verifiziert und zugeordnet.", "Location sticker verified and assigned."),
             Ok(()) if clearing => Message("Sticker geleert und freigegeben. Spule bleibt erhalten.",
                 "Sticker cleared and released. Spool kept."),

@@ -284,12 +284,18 @@ impl OfflineState {
         Some(spool)
     }
 
-    pub fn update_location_tag(&self, scope: &FilaManScope, id: u64, uid: [u8; 7]) {
+    pub fn sticker_location(&self, scope: &FilaManScope, id: u64, uid: [u8; 7]) -> Option<FilaManLocation> {
+        let inventory = self.inventory.borrow();
+        let snapshot = inventory.as_ref().filter(|s| s.scope.as_ref() == Some(scope))?;
+        snapshot.locations.iter().find(|l| l.id == id && l.tag_uid == Some(uid)).cloned()
+    }
+
+    pub fn update_location_tag(&self, scope: &FilaManScope, id: u64, uid: Option<[u8; 7]>) {
         let mut inventory = self.inventory.borrow_mut();
         if let Some(location) = inventory.as_mut().filter(|s| s.scope.as_ref() == Some(scope))
             .and_then(|s| s.locations.iter_mut().find(|l| l.id == id))
         {
-            location.tag_uid = Some(uid);
+            location.tag_uid = uid;
         }
     }
 
@@ -301,6 +307,13 @@ impl OfflineState {
         let Some(spool) = snapshot.spools.iter_mut().find(|spool| spool.spool_id == spool_id) else {
             return;
         };
+        if spool.location_id == Some(location_id) { return; }
+        for location in &mut snapshot.locations {
+            if let Some(count) = location.spool_count.as_mut() {
+                if Some(location.id) == spool.location_id { *count = count.saturating_sub(1); }
+                if location.id == location_id { *count = count.saturating_add(1); }
+            }
+        }
         spool.location_id = Some(location_id);
     }
 

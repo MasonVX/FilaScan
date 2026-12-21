@@ -16,6 +16,8 @@ pub(super) struct PluginFeatures {
     #[serde(default)]
     pub sticker_clear: bool,
     #[serde(default)]
+    pub location_sticker_clear: bool,
+    #[serde(default)]
     pub auto_assign: bool,
 }
 
@@ -34,6 +36,7 @@ impl PluginFeatures {
             create_spool: advertised("create_spool"),
             sticker_reuse: advertised("sticker_reuse"),
             sticker_clear: advertised("sticker_clear"),
+            location_sticker_clear: advertised("location_sticker_clear"),
             auto_assign: advertised("auto_assign"),
         }
     }

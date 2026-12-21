@@ -2,7 +2,7 @@ import { ReaderState, DeviceStatus, LinkState } from "app.slint";
 import { IdleView } from "home.slint";
 import { DeviceStatusView } from "status.slint";
 import { SpoolView } from "spool.slint";
-import { LocationSelectionView } from "location.slint";
+import { LocationSelectionView, LocationStickerView } from "location.slint";
 import { SpoolWizardView } from "wizard.slint";
 import { NfcTagView } from "nfc.slint";
 import { UpdateView } from "update.slint";
@@ -43,7 +43,10 @@ export component AppWindow inherits Window {
             if ReaderState.wizard-step == 0 && !ReaderState.tag-kind-picker && !ReaderState.tag-dialog && !ReaderState.spool-picker: Rectangle {
                 if ReaderState.choosing-location: LocationSelectionView { }
                 if !ReaderState.choosing-location && ReaderState.has-spool: SpoolView { }
-                if !ReaderState.choosing-location && !ReaderState.has-spool: IdleView { }
+                if !ReaderState.choosing-location && !ReaderState.has-spool: Rectangle {
+                    if ReaderState.sticker-location == "": IdleView { }
+                    if ReaderState.sticker-location != "": LocationStickerView { }
+                }
             }
             if !root.menu-locked: TouchArea {
                 y: parent.height - self.height;

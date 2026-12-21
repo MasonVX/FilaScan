@@ -119,6 +119,8 @@ pub struct FilaManLocation {
     pub name: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tag_uid: Option<[u8; 7]>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub spool_count: Option<u64>,
 }
 
 #[derive(Debug)]
@@ -1247,28 +1249,42 @@ impl FilaManService {
             result?;
             return Err("Location assignment not confirmed".into());
         }
-        self.offline.update_location_tag(scope, id, uid);
+        self.offline.update_location_tag(scope, id, Some(uid));
         Ok(())
     }
 
-    pub async fn release_sticker(&self, scope: &FilaManScope, spool_id: u64, uid: [u8; 7], verified_empty: bool) -> Result<(), String> {
-        if !self.can_clear_sticker() || self.offline.bindings().iter().any(|b| &b.scope == scope && b.uid == uid) {
+    pub fn can_clear_location(&self) -> bool {
+        self.can_write_tags() && !self.is_offline() && self.plugin_features.get().is_some_and(|p| p.location_sticker_clear)
+    }
+
+    pub fn sticker_location(&self, scope: &FilaManScope, id: u64, uid: [u8; 7]) -> Option<FilaManLocation> {
+        self.offline.sticker_location(scope, id, uid)
+    }
+
+    pub async fn release_sticker(&self, scope: &FilaManScope, id: u64, uid: [u8; 7], verified_empty: bool, location: bool) -> Result<(), String> {
+        let (supported, key, route) = if location {
+            (self.can_clear_location(), "location_id", "/devices/filascan/rfid-tags/release-location")
+        } else {
+            (self.can_clear_sticker(), "spool_id", "/devices/filascan/rfid-tags/release")
+        };
+        if !supported || self.offline.bindings().iter().any(|b| &b.scope == scope && b.uid == uid) {
             return Err("Sticker release unavailable or assignment pending".into());
         }
         let settings = self.settings_for_scope(scope)?;
-        let body = json!({"spool_id": spool_id, "chip_uid": hex::encode_upper(uid), "verified_empty": verified_empty});
+        let body = json!({(key): id, "chip_uid": hex::encode_upper(uid), "verified_empty": verified_empty});
         let response = with_timeout(HEARTBEAT_TIMEOUT, self.api_post_with_settings(
-            &settings, "/devices/filascan/rfid-tags/release", &body,
+            &settings, route, &body,
         )).await.map_err(|_| "Sticker release timed out")??;
         self.settings_for_scope(scope)?;
         let expected = if verified_empty { "released" } else { "ready" };
         if response.get("status").and_then(Value::as_str) != Some(expected)
-            || response.get("spool_id").and_then(Value::as_u64) != Some(spool_id)
+            || response.get(key).and_then(Value::as_u64) != Some(id)
             || response.get("chip_uid").and_then(Value::as_str).and_then(parse_type2_uid) != Some(uid)
         {
             return Err("Unexpected sticker release response".into());
         }
         if verified_empty {
+            if location { self.offline.update_location_tag(scope, id, None); }
             self.inventory_refresh_ticks.set(INVENTORY_REFRESH_HEARTBEATS);
         }
         Ok(())
@@ -1475,6 +1491,7 @@ impl FilaManService {
                     locations.push(FilaManLocation {
                         id,
                         name: name.trim().to_string(),
+                        spool_count: item.get("spool_count").and_then(Value::as_u64),
                         tag_uid: item.get("identifier").and_then(Value::as_str).and_then(parse_type2_uid),
                     });
                 }

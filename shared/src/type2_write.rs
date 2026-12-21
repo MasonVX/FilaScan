@@ -293,6 +293,29 @@ mod tests {
     }
 
     #[test]
+    fn location_clear_recovers_a_dropped_page_and_checks_the_same_chip() {
+        for prefix in [true, false] {
+            for fault in [Fault::DropOnce, Fault::Swap, Fault::Lock] {
+                let (mut req, mut tag) = setup(true, prefix, fault);
+                let start = type2::reserved_prefix_len(&tag.memory);
+                let record = filascan_formats::filaman::encode_location("66", 64).unwrap();
+                tag.memory[start..start + record.len()].copy_from_slice(&record);
+                let old = tag.memory[..64].to_vec();
+                req.replacement_user_memory = type2::clear_location_preview(&old, &old, 66).unwrap().replacement;
+                req.expected_user_memory = old.clone();
+                req.recovery_blank = Some(old);
+                let result = execute(&req, &mut tag);
+                if fault == Fault::DropOnce {
+                    result.unwrap();
+                    assert!(type2::write_eligible(&tag.memory));
+                } else {
+                    assert!(result.is_err());
+                }
+            }
+        }
+    }
+
+    #[test]
     fn repairs_only_the_missing_body_page_for_write_and_clear() {
         for clear in [true, false] {
             for prefix in [true, false] {

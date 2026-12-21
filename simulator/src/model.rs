@@ -94,6 +94,7 @@ impl Tag {
     pub(super) fn uid(self) -> Option<[u8; 7]> {
         match self {
             Self::Ntag => Some(NTAG_UID),
+            Self::Location => Some([4, 1, 2, 3, 4, 5, 6]),
             Self::Locked => Some(LOCKED_UID),
             _ => None,
         }
@@ -139,6 +140,7 @@ pub struct Model {
     pub choice_page: usize,
     pub(super) pending_creation: Option<(crate::spool::FilamentSpool, i32)>,
     memory: Vec<u8>,
+    shelf_memory: Vec<u8>,
     candidate: Option<Candidate>,
     retry_blank: Option<Vec<u8>>,
     pub web_request: bool,
@@ -174,6 +176,8 @@ impl Default for Model {
             choice_page: 0,
             pending_creation: None,
             memory: blank_ntag(),
+            shelf_memory: type2::prepare_write(&blank_ntag(),
+                &filascan_formats::filaman::encode_location("3", 144).unwrap(), 144).unwrap(),
             candidate: None,
             retry_blank: None,
             web_request: false,
@@ -194,7 +198,7 @@ impl Model {
     pub fn plugin_version(&self) -> Option<&'static str> {
         let mode = if self.mode.offline() { self.last_connected } else { self.mode };
         match mode {
-            Mode::Online => Some("0.4.2"),
+            Mode::Online => Some("0.6.0"),
             Mode::Sticker => Some("0.3.0"),
             Mode::Legacy => Some("0.2.1"),
             _ => None,
@@ -232,6 +236,18 @@ impl Model {
     pub fn written_location(&self) -> Option<i32> {
         let ReadResult::Found(tag) = decode_user_memory(&self.memory) else { return None };
         tag.location_id?.parse().ok()
+    }
+
+    pub fn location_tag(&self, tag: Tag) -> Option<i32> {
+        match tag {
+            Tag::Location => type2::clearable_location(&self.shelf_memory).map(|id| id as i32),
+            Tag::Ntag => self.written_location(),
+            _ => None,
+        }
+    }
+
+    pub fn location_count(&self, location: i32) -> i32 {
+        self.locations.iter().filter(|(id, (value, _))| *value == location && !self.archived.contains(id)).count() as i32
     }
 
     pub fn move_to_tag(&mut self, location: i32) {
@@ -326,7 +342,8 @@ impl Model {
             };
             return (reason, false);
         }
-        if self.clearing && self.tag != Tag::Ntag {
+        let expected_tag = if self.target_location.is_some() { self.displayed_tag } else { Tag::Ntag };
+        if self.clearing && self.tag != expected_tag {
             return (if self.tag == Tag::None {
                 Message("Bitte denselben Sticker wieder auflegen.", "Place the same sticker back on the reader.")
             } else {
@@ -353,18 +370,24 @@ impl Model {
         let memory = if self.tag == Tag::Locked {
             locked = blank_ntag();
             &locked
+        } else if self.tag == Tag::Location {
+            &self.shelf_memory
         } else {
             &self.memory
         };
         let memory = &memory[..memory.len().min(type2::STICKER_WINDOW)];
-        let retry = self.retry_blank.as_deref().filter(|_| uid == NTAG_UID);
+        let retry = self.retry_blank.as_deref().filter(|_| uid == NTAG_UID || self.tag == Tag::Location);
         let preview = if self.clearing {
-            if self.mode != Mode::Online || self.web_request || self.bound != Some(self.target) {
+            if self.mode != Mode::Online || self.web_request || (self.target_location.is_none() && self.bound != Some(self.target)) {
                 return (Message("Zuordnung nicht bestätigt.", "Assignment not verified."), false);
             }
-            type2::clear_preview(retry.unwrap_or(memory), memory, self.target.id()).ok_or(PreviewError::Ineligible)
+            if let Some(id) = self.target_location {
+                type2::clear_location_preview(retry.unwrap_or(memory), memory, id as u64)
+            } else {
+                type2::clear_preview(retry.unwrap_or(memory), memory, self.target.id())
+            }.ok_or(PreviewError::Ineligible)
         } else if let Some(location) = self.target_location {
-            type2::preview_location_write(memory, memory.len(), self.tag == Tag::Ntag, location as u64, retry)
+            type2::preview_location_write(memory, memory.len(), matches!(self.tag, Tag::Ntag | Tag::Location), location as u64, retry)
         } else if type2::reusable_spool(memory).is_some_and(|id| id != self.target.id()) {
             return (Message("Sticker bereits belegt. Zuerst im Menü der bisherigen Spule leeren.",
                 "Sticker already assigned. Clear it from its spool menu first."), false);
@@ -389,7 +412,10 @@ impl Model {
                 );
             }
         };
-        let message = if self.clearing {
+        let message = if self.clearing && self.target_location.is_some() {
+            Message("Sticker leeren und Zuordnung lösen? Lagerort und Spulen bleiben erhalten.",
+                "Clear the sticker and remove its assignment? The location and its spools will be kept.")
+        } else if self.clearing {
             Message("Sticker leeren und Zuordnung in FilaMan lösen? Die Spule und ihre Historie bleiben erhalten.",
                 "Erase the sticker and remove its assignment in FilaMan? The spool and its history will be kept.")
         } else if preview.already_written {
@@ -429,7 +455,7 @@ impl Model {
 
     pub fn confirm_write(&mut self, clear: bool) -> Result<(), Message> {
         if clear != self.clearing || clear && (self.mode != Mode::Online || self.web_request
-            || self.bound != Some(self.target)) {
+            || (self.target_location.is_none() && self.bound != Some(self.target))) {
             return Err(Message("Leeren nicht bestätigt.", "Clearing not confirmed."));
         }
         if !self.mode.can_write() {
@@ -444,7 +470,8 @@ impl Model {
         ))?;
         let end = type2::write_end(&candidate.original, candidate.preview.replacement.len())
             .ok_or(Message("Ungültige NFC-Schreibdaten.", "Invalid NFC data."))?;
-        if self.tag.uid() != Some(candidate.uid) || !self.memory.starts_with(&candidate.original[..end]) {
+        let current = if self.tag == Tag::Location { &self.shelf_memory } else { &self.memory };
+        if self.tag.uid() != Some(candidate.uid) || !current.starts_with(&candidate.original[..end]) {
             return Err(Message(
                 "Sticker oder Inhalt hat sich geändert. Erneut auflegen.",
                 "Sticker or data changed. Present the sticker again.",
@@ -457,7 +484,7 @@ impl Model {
         let preview = candidate.preview;
         if !preview.already_written {
             let image = match &preview.recovery_blank {
-                Some(original) if clear => type2::reuse_image(original, &candidate.original, self.target.id(), &preview.replacement),
+                Some(original) if clear => type2::reuse_image(original, &candidate.original, self.target_location.map(|id| id as u64).unwrap_or(self.target.id()), &preview.replacement),
                 Some(blank) => {
                     type2::interrupted_write_image(blank, &candidate.original, &preview.replacement)
                 }
@@ -470,9 +497,10 @@ impl Model {
             let pages = type2::write_pages(&image, preview.replacement.len())
                 .ok_or(Message("Ungültige NFC-Schreibdaten.", "Invalid NFC data."))?;
             self.retry_blank = Some(preview.recovery_blank.unwrap_or(candidate.original));
-            set_page(&mut self.memory, pages.header_page, &pages.invalidated);
+            let memory = if self.tag == Tag::Location { &mut self.shelf_memory } else { &mut self.memory };
+            set_page(memory, pages.header_page, &pages.invalidated);
             for (index, (page, data)) in pages.body().enumerate() {
-                set_page(&mut self.memory, page, data);
+                set_page(memory, page, data);
                 if fault == Fault::Interrupted && index == 0 {
                     self.tag = Tag::None;
                     return Err(Message(
@@ -481,7 +509,7 @@ impl Model {
                     ));
                 }
             }
-            set_page(&mut self.memory, pages.header_page, pages.committed);
+            set_page(memory, pages.header_page, pages.committed);
             if fault == Fault::Swap {
                 self.tag = Tag::Locked;
             }
@@ -491,7 +519,7 @@ impl Model {
                     "A different tag was detected during verification.",
                 ));
             }
-            let mut readback = self.memory.clone();
+            let mut readback = memory.clone();
             if fault == Fault::Readback {
                 readback[end - 1] ^= 1;
             }
@@ -505,16 +533,14 @@ impl Model {
                 ));
             }
         }
-        if fault == Fault::Binding && self.target_location.is_none() {
+        if fault == Fault::Binding && (self.target_location.is_none() || clear) {
             return Err(Message(
                 "Sticker verifiziert. FilaMan-Zuordnung fehlgeschlagen. Sticker erneut auflegen.",
                 "Sticker verified. FilaMan assignment failed. Present the sticker again.",
             ));
         }
-        if self.target_location.is_some() {
-            self.bound = None;
-        } else {
-            self.bound = (!self.clearing).then_some(self.target);
+        if self.tag == Tag::Ntag {
+            self.bound = (!self.clearing && self.target_location.is_none()).then_some(self.target);
         }
         self.reset_session();
         Ok(())

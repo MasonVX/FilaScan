@@ -8,6 +8,14 @@ def routes(add):
     def tag(value):
         return {"action": "tag", "value": value}
 
+    add("location-detail", "Lagerort anzeigen", "home", "Lagerort-Sticker scannen",
+        [tag("location")], "location-detail")
+    add("location-menu", "Lagerort verwalten", "location-detail", "Aktionsmenü öffnen",
+        [tap(440, 262)], "location-detail")
+    add("location-clear", "Lagerort-Sticker leeren", "location-menu", "Sticker leeren",
+        [tap(340, 207)], "clear-ready")
+    add("location-released", "Lagerort-Sticker freigegeben", "location-clear", "Leeren bestätigen",
+        [tap(240, 235)], "clear-result")
     add("bambu", "Bambu-Spule scannen", "home", "Bambu-Tag auflegen",
         [tag("bambu")], "spool")
     add("scan-location", "Spule umgelagert", "bambu", "Lagerort-Sticker scannen",

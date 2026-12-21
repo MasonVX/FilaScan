@@ -147,7 +147,7 @@ fn displays_spool_details_and_completes_an_interrupted_nfc_write() {
     assert!(!state.get_update_confirming());
     assert!(!state.get_update_page_visible());
     assert!(state.get_status_visible());
-    assert_eq!(model.borrow().plugin_version(), Some("0.4.2"));
+    assert_eq!(model.borrow().plugin_version(), Some("0.6.0"));
     for (mode, link) in [
         (Mode::Basic, LinkState::Basic),
         (Mode::Checking, LinkState::Checking),
@@ -167,7 +167,7 @@ fn displays_spool_details_and_completes_an_interrupted_nfc_write() {
             Mode::Offline | Mode::Nowifi => None,
             Mode::Basic | Mode::Checking | Mode::Denied => None,
             Mode::Sticker => Some("0.3.0"),
-            Mode::Online => Some("0.4.2"),
+            Mode::Online => Some("0.6.0"),
         };
         assert_eq!(model.borrow().plugin_version(), expected);
         assert_eq!(state.get_device().plugin_version.as_str(), expected.unwrap_or(""));
@@ -670,6 +670,41 @@ fn displays_spool_details_and_completes_an_interrupted_nfc_write() {
     act(Action::Tag { value: Tag::Bambu });
     act(Action::Tag { value: Tag::Ntag });
     assert_eq!(model.borrow().location(Spool::Bambu).0, 4);
+    act(Action::Tag { value: Tag::None });
+    act(Action::Tag { value: Tag::Ntag });
+    assert_eq!(state.get_sticker_location(), "Trockenbox 2");
+    assert_eq!(state.get_location_count(), 1);
+    act(Action::Tag { value: Tag::None });
+    tap(440., 262.);
+    tap(340., 207.);
+    assert!(state.get_clearing_sticker() && !state.get_tag_can_confirm());
+    act(Action::Tag { value: Tag::Location });
+    assert!(!state.get_tag_can_confirm());
+    act(Action::Tag { value: Tag::Ntag });
+    assert!(state.get_tag_can_confirm());
+    state.invoke_confirm_tag_write(true);
+    assert!(state.get_tag_assigned());
+    assert_eq!(model.borrow().written_location(), None);
+    assert_eq!(model.borrow().location(Spool::Bambu).0, 4);
+    state.invoke_cancel_tag_write();
+    assert!(state.get_sticker_location().is_empty());
+    act(Action::Tag { value: Tag::Location });
+    act(Action::Mode { value: Mode::Offline });
+    assert_eq!(state.get_sticker_location(), "Trockenbox 1");
+    assert!(!state.get_can_clear_sticker());
+    act(Action::Mode { value: Mode::Online });
+    tap(440., 262.);
+    tap(340., 207.);
+    assert!(state.get_tag_can_confirm());
+    state.invoke_confirm_tag_write(true);
+    assert!(state.get_tag_assigned());
+    assert!(model.borrow().location_tag(Tag::Location).is_none());
+    state.invoke_cancel_tag_write();
+    state.invoke_choose_location_tag();
+    state.invoke_tag_spool_selected(2, "Regal C1".into());
+    assert!(state.get_tag_can_confirm());
+    state.invoke_confirm_tag_write(false);
+    assert_eq!(model.borrow().location_tag(Tag::Location), Some(2));
 }
 
 #[test]

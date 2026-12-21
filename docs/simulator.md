@@ -59,6 +59,10 @@ Display **Write NFC sticker → Spool sticker** wählen, die Spule auswählen, d
 auflegen und bestätigen. Nach dem Schließen des Dialogs den Sticker
 entfernen und erneut auflegen, um die Zuordnung zu prüfen.
 
+Auf dem Startbildschirm zeigt der Lagerort-Sticker die Trockenbox und ihren
+Bestand. Über **••• → Clear sticker** lässt sich der Sticker nach Bestätigung
+leeren. **Reset** stellt den Demo-Zustand wieder her.
+
 Zum Umlagern eine Spule scannen, die Spulenansicht abwarten und dann
 den Lagerort-Sticker für „Trockenbox 1“ auflegen. Für einen weiteren
 Wechsel die Spule erneut scannen. Einen eigenen Lagerort-Sticker kannst
@@ -193,7 +197,7 @@ Kanal wieder her. Dabei wird auch der virtuelle NFC-Sticker geleert.
 
 ## Neue Spulen und Webaufträge lokal testen
 
-Mit **Plugin 0.4.2** bleibt **••• → Sticker leeren** auch nach dem Abnehmen des zugeordneten Stickers verfügbar. Lege denselben Sticker wieder auf und bestätige das Leeren. **Fertig** führt zum Startbildschirm. Dort kannst du den leeren Sticker einer anderen oder einer neuen Spule zuordnen. Der Zurück-Pfeil in der Spulenansicht führt ebenfalls zum Startbildschirm.
+Mit **Plugin 0.6.0** bleibt **••• → Sticker leeren** auch nach dem Abnehmen des zugeordneten Stickers verfügbar. Lege denselben Sticker wieder auf und bestätige das Leeren. **Fertig** führt zum Startbildschirm. Dort kannst du den leeren Sticker einer anderen oder einer neuen Spule zuordnen. Der Zurück-Pfeil in der Spulenansicht führt ebenfalls zum Startbildschirm.
 Beide verwenden Beispieldaten. Der Simulator verbindet sich nicht mit FilaMan.
 
 - **Neue Spule anlegen** öffnet die Auswahl von Hersteller, Material und Farbe.
@@ -217,7 +221,7 @@ oben nach unten, um den Hinweis auf dem Startbildschirm zu prüfen.
 
 | Szenario | Erwartete Anzeige |
 | --- | --- |
-| Plugin 0.4.2 | NFC-Schreiben, Sticker leeren, Webaufträge und neue Spulen |
+| Plugin 0.6.0 | NFC-Schreiben, Sticker leeren, Webaufträge und neue Spulen |
 | Plugin 0.3.0 | NFC-Schreiben für vorhandene Spulen am Gerät |
 | Plugin 0.2.1 | Import und Archivierung verfügbar, Updatehinweis für NFC |
 | Basismodus | Installation und Freigabe prüfen, keine Versionsangabe |
