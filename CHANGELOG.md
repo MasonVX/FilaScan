@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.0-beta.13 - 2026-12-21
+
+### New features
+
+- Display location inventory and clear location stickers with FilaScan Import 0.6.0
+
 ## 0.3.0-beta.12 - 2026-12-20
 
 ### New features
