@@ -19,6 +19,8 @@ pub(super) struct PluginFeatures {
     pub location_sticker_clear: bool,
     #[serde(default)]
     pub auto_assign: bool,
+    #[serde(default)]
+    pub openprinttag_metadata: bool,
 }
 
 impl PluginFeatures {
@@ -38,6 +40,7 @@ impl PluginFeatures {
             sticker_clear: advertised("sticker_clear"),
             location_sticker_clear: advertised("location_sticker_clear"),
             auto_assign: advertised("auto_assign"),
+            openprinttag_metadata: advertised("openprinttag_metadata"),
         }
     }
 

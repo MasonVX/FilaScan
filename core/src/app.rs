@@ -957,6 +957,7 @@ impl ReaderController {
                 gtin,
                 brand_name,
                 ndef_uri,
+                ..
             } => {
                 self.log_info(&format!(
                     "OpenPrintTag catalog lookup: brand {}, brand UUID {}, material UUID {}, GTIN {}, NDEF URI {}",
@@ -1110,8 +1111,8 @@ impl ReaderController {
             spool.color_name, spool.color_hex, spool.bambu_color_code
         ));
         self.log_info(&format!(
-            "  Physical: {} g / diameter {:.3} mm / length {} m / spool width {:.2} mm",
-            spool.weight_g, spool.diameter_mm, spool.filament_length_m, spool.spool_width_mm
+            "  Physical: {} g / diameter {:?} mm / length {:?} m",
+            spool.weight_g, spool.diameter_mm, spool.filament_length_m
         ));
         self.log_info(&format!(
             "  Temperatures: nozzle {}-{} C / bed {} C / drying {} C for {} h",

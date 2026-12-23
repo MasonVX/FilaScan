@@ -27,14 +27,13 @@ pub struct BambuSpool {
     pub display_color_name: String,
     pub bambu_color_code: String,
     pub weight_g: u16,
-    pub diameter_mm: f64,
+    pub diameter_mm: Option<f64>,
     pub drying_temperature_c: u16,
     pub drying_time_h: u16,
     pub bed_temperature_c: u16,
     pub nozzle_temperature_min_c: u16,
     pub nozzle_temperature_max_c: u16,
-    pub spool_width_mm: f32,
-    pub filament_length_m: u16,
+    pub filament_length_m: Option<f64>,
     pub production_date: String,
 }
 
@@ -57,18 +56,17 @@ impl FilamentSpool {
             nominal_weight_g: Some(spool.weight_g as f64),
             remaining_weight_g: None,
             empty_container_weight_g: None,
-            diameter_mm: Some(spool.diameter_mm as f64),
-            length_m: Some(spool.filament_length_m as f64),
-            nozzle_min_c: Some(spool.nozzle_temperature_min_c as f64),
-            nozzle_max_c: Some(spool.nozzle_temperature_max_c as f64),
-            bed_min_c: Some(spool.bed_temperature_c as f64),
-            bed_max_c: Some(spool.bed_temperature_c as f64),
-            drying_temperature_c: Some(spool.drying_temperature_c as f64),
-            drying_time_h: Some(spool.drying_time_h as f64),
+            diameter_mm: spool.diameter_mm,
+            length_m: spool.filament_length_m,
+            nozzle_min_c: (spool.nozzle_temperature_min_c > 0).then_some(spool.nozzle_temperature_min_c as f64),
+            nozzle_max_c: (spool.nozzle_temperature_max_c > 0).then_some(spool.nozzle_temperature_max_c as f64),
+            bed_min_c: (spool.bed_temperature_c > 0).then_some(spool.bed_temperature_c as f64),
+            bed_max_c: (spool.bed_temperature_c > 0).then_some(spool.bed_temperature_c as f64),
+            drying_temperature_c: (spool.drying_temperature_c > 0).then_some(spool.drying_temperature_c as f64),
+            drying_time_h: (spool.drying_time_h > 0).then_some(spool.drying_time_h as f64),
             additional_details: vec![
                 format!("Produced {}", spool.production_date),
                 format!("Tag type {}", spool.detailed_filament_type),
-                format!("Spool width {:.2} mm", spool.spool_width_mm),
             ],
             product_reference: ProductReference::Bambu {
                 color_code: spool.bambu_color_code.clone(),
@@ -76,7 +74,6 @@ impl FilamentSpool {
                 material_id: spool.material_id.clone(),
                 variant_id: spool.variant_id.clone(),
                 detailed_filament_type: spool.detailed_filament_type.clone(),
-                spool_width_mm: spool.spool_width_mm,
                 production_date: spool.production_date.clone(),
             },
         }
@@ -138,6 +135,8 @@ impl BambuSpool {
             if full.is_empty() { block_string(blocks, 13, 0, 16) } else { full }
         };
 
+        let weight_g = block_u16(blocks, 5, 4);
+        let diameter_mm = blocks.get(&5).and_then(|block| formats::bambu::diameter_mm(block));
         Self {
             tag_uid: hex::encode_upper(tag_uid),
             tray_uid: block_hex(blocks, 9),
@@ -152,15 +151,14 @@ impl BambuSpool {
             color_name,
             display_color_name,
             bambu_color_code,
-            weight_g: block_u16(blocks, 5, 4),
-            diameter_mm: block_f64(blocks, 5, 8),
+            weight_g,
+            diameter_mm,
             drying_temperature_c: block_u16(blocks, 6, 0),
             drying_time_h: block_u16(blocks, 6, 2),
             bed_temperature_c: block_u16(blocks, 6, 6),
             nozzle_temperature_max_c: block_u16(blocks, 6, 8),
             nozzle_temperature_min_c: block_u16(blocks, 6, 10),
-            spool_width_mm: block_u16(blocks, 10, 4) as f32 / 100.0,
-            filament_length_m: block_u16(blocks, 14, 4),
+            filament_length_m: formats::bambu::length_m(block_u16(blocks, 14, 4), weight_g, diameter_mm),
             production_date,
         }
     }
@@ -207,11 +205,4 @@ fn block_array<const N: usize>(blocks: &HashMap<i32, Vec<u8>>, block: i32, start
 
 fn block_u16(blocks: &HashMap<i32, Vec<u8>>, block: i32, start: usize) -> u16 {
     block_array::<2>(blocks, block, start).map(u16::from_le_bytes).unwrap_or_default()
-}
-
-fn block_f64(blocks: &HashMap<i32, Vec<u8>>, block: i32, start: usize) -> f64 {
-    block_array::<8>(blocks, block, start)
-        .map(f64::from_le_bytes)
-        .filter(|value| value.is_finite())
-        .unwrap_or_default()
 }

@@ -31,6 +31,7 @@ use crate::{
 
 mod catalog;
 mod mode;
+mod import_payload;
 mod offline;
 mod web_write;
 pub(crate) mod web_protocol;
@@ -1558,7 +1559,8 @@ impl FilaManService {
         if !self.can_import() {
             return Err("Creating a spool requires FilaScan Import".into());
         }
-        let (spool_type, payload) = import_payload(spool, location_id)?;
+        let extended = self.plugin_features.get().is_some_and(|p| p.openprinttag_metadata);
+        let (spool_type, payload) = import_payload::build(spool, location_id, extended)?;
         let response = self
             .api_post_with_settings(settings, &format!("/devices/filascan/import-spool?type={spool_type}"), &payload)
             .await?;
@@ -2014,10 +2016,6 @@ fn cached_spool(item: &Value) -> Option<CachedSpool> {
     })
 }
 
-fn rgba_hex(rgba: [u8; 4]) -> String {
-    format!("#{:02X}{:02X}{:02X}{:02X}", rgba[0], rgba[1], rgba[2], rgba[3])
-}
-
 fn validate_spool(spool: &FilamentSpool) -> Result<(), &'static str> {
     if spool.external_id.is_empty() || spool.material_type.is_empty() || spool.material_name.is_empty() {
         return Err("required decoded filament metadata is missing");
@@ -2083,80 +2081,6 @@ fn is_transport_error(error: &str) -> bool {
         || error.starts_with("HTTPS response failed")
         || error.starts_with("FilaMan response read failed")
         || error.contains("request timed out")
-}
-
-fn import_payload(spool: &FilamentSpool, location_id: u64) -> Result<(&'static str, Value), String> {
-    match &spool.product_reference {
-        ProductReference::Bambu {
-            color_code,
-            color_name,
-            material_id,
-            variant_id,
-            detailed_filament_type,
-            spool_width_mm,
-            production_date,
-        } => Ok((
-            "bambu",
-            json!({
-                "external_id": spool.external_id,
-                "manufacturer": "Bambu Lab",
-                "material_id": material_id,
-                "variant_id": variant_id,
-                "filament_type": spool.material_type,
-                "detailed_filament_type": detailed_filament_type,
-                "official_material_name": spool.material_name,
-                "color_name": color_name,
-                "bambu_color_code": optional_string(color_code),
-                "primary_rgba": rgba_hex(spool.primary_color()),
-                "secondary_rgba": spool.colors.get(1).copied().map(rgba_hex),
-                "location_id": location_id,
-                "weight_g": spool.nominal_weight_g,
-                "diameter_mm": spool.diameter_mm,
-                "drying_temperature_c": spool.drying_temperature_c,
-                "drying_time_h": spool.drying_time_h,
-                "bed_temperature_c": spool.bed_min_c,
-                "nozzle_temperature_min_c": spool.nozzle_min_c,
-                "nozzle_temperature_max_c": spool.nozzle_max_c,
-                "spool_width_mm": optional_f32(*spool_width_mm),
-                "filament_length_m": spool.length_m,
-                "production_date": optional_string(production_date)
-            }),
-        )),
-        ProductReference::OpenPrintTag { ndef_uri, .. } => {
-            let manufacturer = spool.brand.as_deref().unwrap_or("OpenPrintTag");
-            let color_name = if spool.color_name.is_empty() {
-                rgba_hex(spool.primary_color())
-            } else {
-                spool.color_name.clone()
-            };
-            Ok((
-                "openprinttag",
-                json!({
-                    "external_id": spool.external_id,
-                    "manufacturer": manufacturer,
-                    "material_type": spool.material_type,
-                    "material_name": spool.material_name,
-                    "color_name": color_name,
-                    "primary_rgba": rgba_hex(spool.primary_color()),
-                    "secondary_rgba": spool.colors.get(1).copied().map(rgba_hex),
-                    "product_url": ndef_uri,
-                    "location_id": location_id,
-                    "weight_g": spool.nominal_weight_g,
-                    "remaining_weight_g": spool.remaining_weight_g,
-                    "diameter_mm": spool.diameter_mm,
-                }),
-            ))
-        }
-        ProductReference::FilaMan { .. } => Err("Native FilaMan spools cannot be imported".into()),
-    }
-}
-
-fn optional_f32(value: f32) -> Option<f32> {
-    (value.is_finite() && value > 0.0).then_some(value)
-}
-
-fn optional_string(value: &str) -> Option<&str> {
-    (!value.is_empty()).then_some(value)
 }
 
 fn starts_with_bambulab(value: &str) -> bool {

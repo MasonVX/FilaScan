@@ -22,7 +22,6 @@ pub enum ProductReference {
         material_id: String,
         variant_id: String,
         detailed_filament_type: String,
-        spool_width_mm: f32,
         production_date: String,
     },
     OpenPrintTag {
@@ -31,6 +30,10 @@ pub enum ProductReference {
         gtin: Option<u64>,
         brand_name: Option<String>,
         ndef_uri: Option<String>,
+        #[serde(default)]
+        nominal_weight_g: Option<f64>,
+        #[serde(default)]
+        minimum_nozzle_mm: Option<f64>,
     },
 }
 
@@ -115,6 +118,8 @@ impl FilamentSpool {
                 gtin: tag.gtin,
                 brand_name: tag.brand_name.clone(),
                 ndef_uri: tag.ndef_uri.clone(),
+                nominal_weight_g: tag.nominal_weight_g,
+                minimum_nozzle_mm: tag.minimum_nozzle_diameter_um.map(|um| um / 1000.0),
             },
         }
     }

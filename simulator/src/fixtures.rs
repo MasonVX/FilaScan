@@ -61,4 +61,30 @@ mod tests {
         assert_eq!(prusament.bed_min_c, Some(40.0));
         assert_eq!(prusament.drying_time_h, None);
     }
+
+    #[test]
+    fn legacy_queue_discards_width_and_repairs_only_known_diameter_encoding() {
+        let mut spool = spool_data(Spool::Bambu);
+        spool.diameter_mm = Some(5.29462817e-315);
+        let (_, payload) = crate::import_payload::build(&spool, 1, false).unwrap();
+        assert_eq!(payload["diameter_mm"], 1.75);
+        assert!(payload.get("spool_width_mm").is_none());
+        spool.diameter_mm = Some(0.0);
+        assert!(crate::import_payload::build(&spool, 1, true).is_err());
+    }
+
+    #[test]
+    fn opt_metadata_requires_server_support() {
+        let mut spool = spool_data(Spool::Prusament);
+        spool.colors.extend([[0, 0, 0, 255], [17, 34, 51, 128]]);
+        let (_, old) = crate::import_payload::build(&spool, 1, false).unwrap();
+        assert!(old.get("empty_spool_weight_g").is_none());
+        let (_, new) = crate::import_payload::build(&spool, 1, true).unwrap();
+        assert_eq!(new["additional_rgba"][0], "#11223380");
+        assert_eq!(new["weight_g"], 1012.0);
+        assert_eq!(new["nominal_weight_g"], 1000.0);
+        assert_eq!(new["empty_spool_weight_g"], 100.0);
+        assert_eq!(new["nozzle_temperature_min_c"], 205.0);
+        assert_eq!(new["bed_max_c"], 60.0);
+    }
 }

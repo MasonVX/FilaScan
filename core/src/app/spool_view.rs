@@ -73,11 +73,10 @@ fn detail_rows(spool: &FilamentSpool, german: bool) -> ModelRc<SpoolDetail> {
         add("Length", "Länge", &format!("{m:.0} m"));
     }
     match &spool.product_reference {
-        ProductReference::Bambu { color_code, detailed_filament_type, production_date, spool_width_mm, .. } => {
+        ProductReference::Bambu { color_code, detailed_filament_type, production_date, .. } => {
             add("Bambu color", "Bambu-Farbe", color_code);
             add("Tag type", "Tag-Typ", detailed_filament_type);
             add("Produced", "Produktion", production_date);
-            add("Spool width", "Spulenbreite", &format!("{spool_width_mm:.2} mm"));
         }
         ProductReference::OpenPrintTag { brand_uuid, material_uuid, gtin, ndef_uri, .. } => {
             if let Some(gtin) = gtin {

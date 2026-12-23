@@ -109,12 +109,16 @@ For Bambu tags, the device display shows:
 - the matching Bambu product image when Wi-Fi or an SD cache is available
 - a large color preview, including a second color when present
 - nominal filament weight
-- filament diameter and length
-- spool width
+- filament diameter and plausible length
 - nozzle and bed temperatures
 - drying temperature and duration
 - production date
 - 16-byte tray UID and RFID tag UID
+
+Bambu block 10 is unreliable for physical dimensions. FilaScan omits its width
+and lets the import plugin use the selected filament profile. OpenPrintTag
+imports include extra measurements and further colors when the plugin advertises
+`openprinttag_metadata`. A tag without diameter needs a matching catalog product.
 
 The display and configuration page support English and German. The selected
 language is stored on the SD card. Bambu color names use the corresponding

@@ -31,6 +31,9 @@ use slint::{
 
 mod fixtures;
 #[cfg(test)]
+#[path = "../../core/src/filaman/import_payload.rs"]
+mod import_payload;
+#[cfg(test)]
 #[path = "../../core/src/filaman/web_protocol.rs"]
 mod web_protocol;
 #[cfg(test)]

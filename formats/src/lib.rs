@@ -2,5 +2,6 @@
 
 extern crate alloc;
 
+pub mod bambu;
 pub mod filaman;
 pub mod openprinttag;
