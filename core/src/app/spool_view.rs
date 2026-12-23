@@ -55,7 +55,12 @@ fn detail_rows(spool: &FilamentSpool, german: bool) -> ModelRc<SpoolDetail> {
         add("Brand", "Hersteller", brand);
     }
     for color in &spool.colors {
-        add("Color (RGBA)", "Farbe (RGBA)", &color_code(color));
+        let mut value = color_code(color);
+        if color[3] < 255 {
+            let percent = (u16::from(color[3]) * 100 + 127) / 255;
+            value.push_str(&format!(" · {} {percent} %", text(german, "Opacity", "Deckkraft")));
+        }
+        add("Color (RGBA)", "Farbe (RGBA)", &value);
     }
     if let Some(g) = spool.nominal_weight_g {
         add("Full weight", "Füllgewicht", &format!("{g:.0} g"));
@@ -160,7 +165,7 @@ fn text(german: bool, english: &'static str, german_text: &'static str) -> &'sta
     if german { german_text } else { english }
 }
 
-fn to_slint_color([red, green, blue, alpha]: [u8; 4]) -> Color {
+pub(super) fn to_slint_color([red, green, blue, alpha]: [u8; 4]) -> Color {
     Color::from_argb_u8(alpha, red, green, blue)
 }
 

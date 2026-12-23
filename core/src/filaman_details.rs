@@ -33,13 +33,31 @@ fn number(item: &Value, path: &str) -> Option<f64> {
     item.pointer(path)?.as_f64().filter(|n| n.is_finite() && *n >= 0.0)
 }
 
-fn rgba(entry: &Value) -> Option<[u8; 4]> {
-    let code = text(entry, "/color/hex_code")?.trim_start_matches('#');
+pub(crate) fn rgba(code: &str) -> Option<[u8; 4]> {
+    let code = code.strip_prefix('#').unwrap_or(code);
     if !matches!(code.len(), 6 | 8) {
         return None;
     }
     let mut color = [255; 4];
     hex::decode_to_slice(code, &mut color[..code.len() / 2]).ok()?;
+    Some(color)
+}
+
+// The catalog may supply only RGB. Never apply tag alpha to a different
+// product color or replace a native RGBA value.
+fn spool_color(item: &Value, entry: &Value, index: usize) -> Option<[u8; 4]> {
+    let code = text(entry, "/color/hex_code")?;
+    let mut color = rgba(code)?;
+    if code.trim_start_matches('#').len() == 6 {
+        let saved = match index {
+            0 => text(item, "/custom_fields/bambu_primary_rgba").or_else(|| text(item, "/custom_fields/openprinttag_primary_rgba")),
+            1 => text(item, "/custom_fields/bambu_secondary_rgba").or_else(|| text(item, "/custom_fields/openprinttag_secondary_rgba")),
+            n => item.pointer("/custom_fields/openprinttag_additional_rgba").and_then(|v| v.get(n - 2)).and_then(Value::as_str),
+        };
+        if let Some(tag) = saved.and_then(rgba).filter(|tag| tag[..3] == color[..3]) {
+            color[3] = tag[3];
+        }
+    }
     Some(color)
 }
 
@@ -74,7 +92,7 @@ impl NativeDetails {
             name: name.into(),
             material: material.into(),
             color_name: color_name.unwrap_or_default().into(),
-            colors: entries.into_iter().filter_map(rgba).take(4).collect(),
+            colors: entries.into_iter().take(6).enumerate().filter_map(|(i, entry)| spool_color(item, entry, i)).collect(),
             nominal: number(f, "/raw_material_weight_g"),
             remaining: number(item, "/remaining_weight_g"),
             empty: number(item, "/empty_spool_weight_g"),
@@ -130,5 +148,24 @@ impl NativeDetails {
                 image_url: self.image.clone(),
             },
         }
+    }
+}
+
+#[cfg(test)]
+mod color_tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn tag_alpha_only_fills_a_matching_rgb_color() {
+        let item = json!({
+            "custom_fields": {"openprinttag_primary_rgba":"#F74E0280", "openprinttag_secondary_rgba":"#01020300",
+                "openprinttag_additional_rgba":["#11223300"]},
+            "filament":{"designation":"Sample", "colors":[
+                {"position":2,"color":{"hex_code":"#010203FF"}},
+                {"position":1,"color":{"hex_code":"#f74e02"}},
+                {"position":3,"color":{"hex_code":"#112234"}}]}
+        });
+        assert_eq!(NativeDetails::parse(&item).unwrap().colors, [[247,78,2,128], [1,2,3,255], [17,34,52,255]]);
     }
 }

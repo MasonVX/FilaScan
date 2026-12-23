@@ -240,6 +240,9 @@ fn displays_spool_details_and_completes_an_interrupted_nfc_write() {
 
     // Two visibly distinct colors exercise both halves of the full-screen preview.
     let mut sample = fixtures::spool_data(Spool::Bambu);
+    sample.colors = vec![[247, 78, 2, 128]];
+    spool_view::render(&state, &sample, true);
+    assert!(state.get_spool_details().iter().any(|row| row.value == "#F74E0280 · Deckkraft 50 %"));
     sample.colors = vec![[255, 170, 0, 255], [0, 85, 255, 255]];
     spool_view::render(&state, &sample, true);
     assert!(state.get_spool_details().iter().any(|row| row.value == "#0055FFFF"));

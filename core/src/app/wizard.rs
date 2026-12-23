@@ -18,11 +18,11 @@ fn set_choices(state: &ReaderState, entries: Vec<WizardChoice>) {
     state.set_wizard_choices(ModelRc::new(VecModel::from(entries)));
 }
 
-fn choice(index: usize, name: &str, rgb: [u8; 3]) -> WizardChoice {
+fn choice(index: usize, name: &str, rgba: [u8; 4]) -> WizardChoice {
     WizardChoice {
         id: index as i32 + 1,
         name: name.into(),
-        tint: slint::Color::from_rgb_u8(rgb[0], rgb[1], rgb[2]),
+        tint: super::spool_view::to_slint_color(rgba),
     }
 }
 
@@ -66,7 +66,7 @@ impl Wizard {
                 self.names(step)
                     .iter()
                     .enumerate()
-                    .map(|(i, n)| choice(i, n, [0; 3]))
+                    .map(|(i, n)| choice(i, n, [0, 0, 0, 255]))
                     .collect(),
             ),
             3 => set_choices(
@@ -74,7 +74,7 @@ impl Wizard {
                 self.matching()
                     .iter()
                     .enumerate()
-                    .map(|(i, f)| choice(i, &f.name, f.rgb))
+                    .map(|(i, f)| choice(i, &f.name, f.rgba))
                     .collect(),
             ),
             5 => set_choices(
@@ -83,7 +83,7 @@ impl Wizard {
                     .iter()
                     .flat_map(|c| c.locations.iter())
                     .enumerate()
-                    .map(|(i, (_, n, _))| choice(i, n, [0; 3]))
+                    .map(|(i, (_, n, _))| choice(i, n, [0, 0, 0, 255]))
                     .collect(),
             ),
             _ => {}
@@ -227,13 +227,13 @@ pub(super) fn connect(controller: &Rc<RefCell<ReaderController>>) {
                 let Some(f) = w.matching().get((id - 1) as usize).copied() else {
                     return;
                 };
-                let (fid, name, rgb, url, token) = (f.id, f.name.clone(), f.rgb, f.image_url.clone(), w.token.clone());
+                let (fid, name, rgba, url, token) = (f.id, f.name.clone(), f.rgba, f.image_url.clone(), w.token.clone());
                 if w.filament != Some(fid) {
                     state.set_wizard_weight(f.weight.clamp(50, 100000));
                 }
                 w.filament = Some(fid);
                 state.set_wizard_filament(name.into());
-                state.set_wizard_tint(slint::Color::from_rgb_u8(rgb[0], rgb[1], rgb[2]));
+                state.set_wizard_tint(super::spool_view::to_slint_color(rgba));
                 state.set_wizard_has_image(false);
                 state.set_wizard_image(slint::Image::default());
                 w.show(&state, 4);

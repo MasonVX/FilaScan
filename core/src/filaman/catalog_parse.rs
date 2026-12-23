@@ -10,7 +10,7 @@ pub struct CatalogFilament {
     pub maker: String,
     pub material: String,
     pub name: String,
-    pub rgb: [u8; 3],
+    pub rgba: [u8; 4],
     pub weight: i32,
     pub image_url: Option<String>,
 }
@@ -53,18 +53,11 @@ pub(super) fn filament(item: &Value, makers: &[(u64, String)]) -> Option<Catalog
     let name = label(item, "/designation")
         .or_else(|| label(item, "/name"))?
         .to_string();
-    let mut rgb = [128; 3];
-    if let Some(first) = item.get("colors").and_then(Value::as_array).and_then(|colors| {
-        colors
-            .iter()
-            .min_by_key(|c| c.get("position").and_then(Value::as_u64).unwrap_or(u64::MAX))
-    }) {
-        if let Some(hex) = label(first, "/color/hex_code").map(|s| s.trim_start_matches('#')) {
-            if matches!(hex.len(), 6 | 8) && hex.bytes().all(|b| b.is_ascii_hexdigit()) {
-                let _ = hex::decode_to_slice(&hex[..6], &mut rgb);
-            }
-        }
-    }
+    let rgba = item.get("colors").and_then(Value::as_array)
+        .and_then(|colors| colors.iter().min_by_key(|c| c.get("position").and_then(Value::as_u64).unwrap_or(u64::MAX)))
+        .and_then(|entry| label(entry, "/color/hex_code"))
+        .and_then(crate::filaman_details::rgba)
+        .unwrap_or([128, 128, 128, 255]);
     let weight = item
         .get("raw_material_weight_g")
         .and_then(Value::as_f64)
@@ -95,7 +88,7 @@ pub(super) fn filament(item: &Value, makers: &[(u64, String)]) -> Option<Catalog
         maker,
         material,
         name,
-        rgb,
+        rgba,
         weight,
         image_url,
     })
@@ -144,17 +137,17 @@ mod tests {
             "material_type": "PLA", "raw_material_weight_g": 750,
             "colors": [
                 {"position": 1, "color": {"hex_code": "#FFFFFF"}},
-                {"position": 0, "color": {"hex_code": "#123456"}}
+                {"position": 0, "color": {"hex_code": "#12345680"}}
             ]
         });
         let result = filament(&item, &[(3, "Maker".into())]).unwrap();
         assert_eq!(result.maker, "Maker");
-        assert_eq!(result.rgb, [0x12, 0x34, 0x56]);
+        assert_eq!(result.rgba, [0x12, 0x34, 0x56, 128]);
         assert_eq!(result.weight, 750);
         assert!(filament(&item, &[]).is_none());
         let mut uncolored = item.clone();
         uncolored["colors"] = json!([]);
-        assert_eq!(filament(&uncolored, &[(3, "Maker".into())]).unwrap().rgb, [128; 3]);
+        assert_eq!(filament(&uncolored, &[(3, "Maker".into())]).unwrap().rgba, [128, 128, 128, 255]);
     }
 
     #[test]
