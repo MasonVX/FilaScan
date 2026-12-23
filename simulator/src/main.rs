@@ -30,6 +30,8 @@ use slint::{
 };
 
 mod fixtures;
+#[path = "../../core/src/app/match_choices.rs"]
+mod match_choices;
 #[cfg(test)]
 #[path = "../../core/src/filaman/import_payload.rs"]
 mod import_payload;
@@ -109,6 +111,7 @@ enum Action {
     #[cfg(not(target_arch = "wasm32"))]
     UpdateAt { seconds: u8 },
     WebWrite,
+    Review { empty: bool },
     Tag {
         value: Tag,
     },
@@ -215,6 +218,7 @@ fn screen_name(s: &ReaderState) -> &'static str {
             _ => "unknown",
         };
     }
+    if s.get_reviewing() { return if s.get_review_id() >= 0 { "review-confirm" } else { "review" }; }
     if s.get_tag_kind_picker() { return "nfc-kind"; }
     if s.get_spool_picker() {
         return "nfc-picker";
@@ -364,6 +368,20 @@ fn apply_action(action: Action, view: &AppWindow, state: &ReaderState, model: &R
                 *started = Instant::now() - Duration::from_secs(seconds.into());
             }
         }
+        Action::Review { empty } => {
+            if state.get_wizard_step() != 0 || state.get_tag_dialog() || !state.get_can_create_spool() { return; }
+            let mut preview = serde_json::json!({"candidates":[
+                {"filament_id":114, "name":"Matte · Lemon Yellow", "reason":"code", "differences":["colors"],"codes":["11400"],"colors":["#F7D959"]},
+                {"filament_id":104, "name":"Basic · Sunflower Yellow", "reason":"near", "differences":["variant","code"],"codes":["10402"],"colors":["#FEC600"]}
+            ]});
+            if empty { preview["candidates"] = serde_json::json!([]); }
+            state.set_candidates(ModelRc::new(VecModel::from(match_choices::choices(&preview,state.get_german()))));
+            state.set_review_scan("Bambu Lab PLA Matte · Lemon Yellow 11400 · #F6D858FF · Regal A2".into());
+            state.set_review_create(true);
+            state.set_review_search(true);
+            state.set_review_id(-1);
+            state.set_reviewing(true);
+        }
         Action::WebWrite => {
             if state.get_can_create_spool() && state.get_can_choose_tag_spool() && state.get_wizard_step() == 0
                 && !state.get_tag_dialog() && !state.get_spool_picker() && !state.get_choosing_location()
@@ -476,6 +494,7 @@ fn apply_action(action: Action, view: &AppWindow, state: &ReaderState, model: &R
         Action::Reset => {
             let mut model = model.borrow_mut();
             *model = Model::default();
+            state.set_reviewing(false);
             state.set_current_version("Simulator".into());
             state.set_german(true);
             state.set_status_visible(false);
@@ -716,6 +735,7 @@ fn open_write(state: &ReaderState, model: &mut Model, spool: Spool) {
 }
 
 fn close_dialog(state: &ReaderState, model: &mut Model) {
+    state.set_reviewing(false);
     if state.get_tag_dialog() && state.get_tag_assigned() {
         if !state.get_writing_location() {
             model.displayed_tag = if state.get_clearing_sticker() { Tag::None } else { Tag::Ntag };

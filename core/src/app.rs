@@ -27,6 +27,8 @@ use crate::{
 
 mod nfc;
 mod wizard;
+mod review;
+mod match_choices;
 mod ota_progress;
 mod spool_view;
 
@@ -92,6 +94,7 @@ pub struct ReaderController {
     armed_for_location: bool,
     nfc_session: Option<nfc::WriteSession>,
     wizard: Option<wizard::Wizard>,
+    review: Option<review::Review>,
     displayed_sticker_uid: Option<[u8; 7]>,
     present_sticker: Option<([u8; 7], Vec<u8>)>,
     completed_creation: Option<(FilaManScope, u64, [u8; 7])>,
@@ -135,6 +138,7 @@ pub fn init_app(
         armed_for_location: false,
         nfc_session: None,
         wizard: None,
+        review: None,
         displayed_sticker_uid: None,
         present_sticker: None,
         completed_creation: None,
@@ -258,6 +262,7 @@ pub fn init_app(
 
     nfc::connect_ui(&controller, &initial_window);
     wizard::connect(&controller);
+    review::connect(&controller);
 
     let reader_observer: Rc<RefCell<dyn RfidReaderObserver>> = controller.clone();
     reader.borrow_mut().subscribe(Rc::downgrade(&reader_observer));
@@ -361,6 +366,7 @@ impl ReaderController {
     }
 
     fn reset_filaman_context(&mut self) {
+        self.close_review();
         self.pending_spool = None;
         self.pending_locations.clear();
         self.registered_spool_id = None;
@@ -463,7 +469,7 @@ impl ReaderController {
                     state.set_status_text(if offline && !inventory_known {
                         self.t("Offline inventory is not available yet", "Offline-Inventar ist noch nicht verfügbar")
                     } else {
-                        self.t("Spool not in FilaMan. Import requires the plugin.", "Spule fehlt in FilaMan. Import benötigt das Plugin.")
+                        self.t("Update FilaScan Import for filament matching.", "Für den Filamentabgleich FilaScan Import aktualisieren.")
                     }.into());
                     return;
                 }
@@ -520,20 +526,32 @@ impl ReaderController {
                 self.armed_for_location = true;
                 self.pending_locations = locations;
                 self.registered_spool_id = None;
-                self.current_location_id = Some(location_id);
+                self.current_location_id = self.pending_locations.iter()
+                    .find(|location| location.id == location_id && location.name == location_name)
+                    .map(|location| location.id);
                 self.update_location_choices();
+                if !self.filaman.is_offline() && self.filaman.can_import() {
+                    state.set_choosing_location(true);
+                    if self.current_location_id.is_some() {
+                        self.select_location(location_id as i32);
+                    } else {
+                        state.set_location_prompt(self.t(
+                            "Location changed. Choose a location again.",
+                            "Lagerort geändert. Bitte erneut auswählen.",
+                        ).into());
+                    }
+                    return;
+                }
                 state.set_current_location_label(
                     format!("{}: {}", self.t("Pending synchronization", "Synchronisierung ausstehend"), location_name).into(),
                 );
                 state.set_has_location_action(self.filaman.can_import());
                 self.close_location_selection();
-                state.set_status_text(
-                    self.t(
-                        "Stored offline; location will be synchronized later",
-                        "Offline gespeichert; Standort wird später synchronisiert",
-                    )
-                    .into(),
-                );
+                state.set_status_text(if self.registered_spool_id.is_none() {
+                    self.t("Saved offline. If pending, scan again online.", "Offline gespeichert. Falls ausstehend, online neu scannen.")
+                } else {
+                    self.t("Stored offline; location will be synchronized later", "Offline gespeichert; Standort wird später synchronisiert")
+                }.into());
             }
             Err(error) => {
                 self.reset_filaman_context();
@@ -630,6 +648,10 @@ impl ReaderController {
     }
 
     fn select_location(&mut self, location_id: i32) {
+        self.save_location(location_id, None);
+    }
+
+    fn save_location(&mut self, location_id: i32, decision: Option<serde_json::Value>) {
         let window = self.ui.unwrap();
         let state = window.global::<ReaderState>();
         let Some(scope) = self.inventory_scope.clone() else { return };
@@ -641,7 +663,7 @@ impl ReaderController {
             self.log_warn(&format!("Ignoring unknown FilaMan location selection {location_id}"));
             return;
         };
-        if self.current_location_id == Some(location.id) {
+        if self.current_location_id == Some(location.id) && !(self.offline_pending && self.registered_spool_id.is_none()) {
             self.armed_for_location = false;
             self.close_location_selection();
             state.set_status_text(self.t("Spool is already here", "Spule befindet sich bereits hier").into());
@@ -675,6 +697,7 @@ impl ReaderController {
                     &scope,
                     location.id,
                     &location.name,
+                    decision,
                 )
                 .await;
             if let Some(controller) = weak.upgrade() {
@@ -702,6 +725,10 @@ impl ReaderController {
         let state = window.global::<ReaderState>();
         state.set_filaman_busy(false);
         match result {
+            Ok(StorageOutcome::Review(preview)) => {
+                self.pending_spool = spool;
+                self.open_review(location, preview);
+            }
             Ok(StorageOutcome::Applied {
                 spool_id,
                 location_id,
@@ -749,24 +776,21 @@ impl ReaderController {
                 );
                 state.set_has_location_action(true);
                 self.close_location_selection();
-                state.set_status_text(
-                    self.t(
-                        "Stored offline; location will be synchronized later",
-                        "Offline gespeichert; Standort wird später synchronisiert",
-                    )
-                    .into(),
-                );
+                state.set_status_text(if self.registered_spool_id.is_none() {
+                    self.t("Saved offline. If pending, scan again online.", "Offline gespeichert. Falls ausstehend, online neu scannen.")
+                } else {
+                    self.t("Stored offline; location will be synchronized later", "Offline gespeichert; Standort wird später synchronisiert")
+                }.into());
             }
             Err(error) => {
                 self.pending_spool = spool;
                 state.set_choosing_location(true);
-                state.set_location_prompt(
-                    self.t(
-                        "Storage failed. Choose a location to retry or cancel",
-                        "Speichern fehlgeschlagen. Standort erneut wählen oder abbrechen",
-                    )
-                    .into(),
-                );
+                state.set_location_prompt(if error == "FilaMan returned HTTP 409" && self.registered_spool_id.is_none() {
+                    self.t("Data changed. Select location to review again.", "Daten geändert. Lagerort für erneute Prüfung wählen.")
+                } else {
+                    self.t("Storage failed. Choose a location to retry or cancel",
+                        "Speichern fehlgeschlagen. Standort erneut wählen oder abbrechen")
+                }.into());
                 state.set_status_text(self.t("FilaMan storage failed", "FilaMan-Speichern fehlgeschlagen").into());
                 self.log_warn(&format!("FilaMan storage at {} can be retried: {error}", location.name));
             }

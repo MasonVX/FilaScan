@@ -8,6 +8,14 @@ def routes(add):
     def tag(value):
         return {"action": "tag", "value": value}
 
+    add("review", "Filament abgleichen", "home", "Mehrere mögliche Treffer",
+        [dict(action="review", empty=False)], "review")
+    add("review-confirm", "Auswahl bestätigen", "review", "Lemon Yellow wählen",
+        [tap(140,113)], "review-confirm")
+    add("review-empty", "Kein Treffer", "home", "Unbekanntes Filament",
+        [dict(action="review", empty=True)], "review")
+    add("review-new", "Neuanlage bestätigen", "review-empty", "Neu anlegen",
+        [tap(398,280)], "review-confirm")
     add("location-detail", "Lagerort anzeigen", "home", "Lagerort-Sticker scannen",
         [tag("location")], "location-detail")
     add("location-menu", "Lagerort verwalten", "location-detail", "Aktionsmenü öffnen",

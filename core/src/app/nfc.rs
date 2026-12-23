@@ -77,6 +77,7 @@ pub(super) fn connect_ui(controller: &Rc<RefCell<ReaderController>>, window: &Ap
             let window = controller.ui.unwrap();
             let state = window.global::<ReaderState>();
             if !state.get_tag_busy() {
+                controller.close_review();
                 controller.end_web_write(None, "Cancelled on FilaScan");
                 controller.nfc_session = None;
                 state.set_tag_kind_picker(false);
@@ -110,6 +111,7 @@ pub(super) fn connect_ui(controller: &Rc<RefCell<ReaderController>>, window: &Ap
             if !reader_state.get_tag_busy() {
                 reader_state.set_writing_location(false);
                 reader_state.set_tag_dialog(false);
+                controller.close_review();
                 controller.end_web_write(None, "Cancelled on FilaScan");
                 controller.nfc_session = None;
                 controller.completed_creation = None;
@@ -242,7 +244,7 @@ impl ReaderController {
         }
         let Some(request) = self.filaman.take_web_request() else { return };
         let (scope, id) = (request.scope, request.id);
-        if !state.get_tag_kind_picker() && state.get_wizard_step() == 0 && state.get_can_choose_tag_spool() && !state.get_tag_dialog() && !state.get_spool_picker()
+        if self.review.is_none() && !state.get_tag_kind_picker() && state.get_wizard_step() == 0 && state.get_can_choose_tag_spool() && !state.get_tag_dialog() && !state.get_spool_picker()
             && !state.get_status_visible() && !state.get_choosing_location() && !state.get_filaman_busy()
             && !state.get_update_page_visible() && !state.get_update_installing() && !state.get_reading()
             && !state.get_tag_busy() && self.nfc_session.is_none()
@@ -386,7 +388,7 @@ impl ReaderController {
             }
             _ => self.present_sticker = None,
         }
-        if state.get_tag_kind_picker() || state.get_release_retry() {
+        if self.review.is_some() || state.get_tag_kind_picker() || state.get_release_retry() {
             return true;
         }
         if state.get_wizard_step() > 0 {

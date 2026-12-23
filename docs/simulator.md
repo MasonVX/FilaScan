@@ -252,3 +252,9 @@ Die Herstellerfotos werden beim ersten Start lokal unter `simulator/.images/`
 zwischengespeichert. Die technischen Details bleiben verfügbar, wenn ein Foto
 offline fehlt. [Bambu Lab PLA Basic](https://bambu-lab-jp.myshopify.com/products/pla-basic-filament?variant=45285045109028) ·
 [Prusament PLA Galaxy Black](https://www.prusa3d.com/en/product/prusament-pla-prusa-galaxy-black-1kg-nfc/)
+
+### Filamentabgleich
+
+Im Entwicklermodus öffnen **Import · ähnliche Filamente** und **Import · kein Treffer**
+die beiden Entscheidungsansichten mit Beispieldaten. Die Auswahl und Bestätigung
+laufen lokal. Der Simulator sendet keine Daten an FilaMan.

@@ -35,7 +35,17 @@ export struct DeviceStatus {
     pending: int,
 }
 
+export struct MatchChoice { id: int, name: string, reason: string }
+
 export global ReaderState {
+    in-out property <bool> reviewing;
+    in-out property <string> review-scan;
+    in-out property <[MatchChoice]> candidates;
+    in-out property <bool> review-search;
+    in-out property <bool> review-create;
+    in-out property <int> review-id: -1;
+    in-out property <string> review-name;
+    callback decide-import(int);
     in-out property <DeviceStatus> device;
     in-out property <bool> status-visible: false;
     out property <bool> filaman-offline: root.device.link == LinkState.offline

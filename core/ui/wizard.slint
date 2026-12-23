@@ -28,6 +28,7 @@ export component SpoolWizardView inherits Rectangle {
             font-size: Theme.caption;
             text: ReaderState.wizard-step == 6 ? (ReaderState.german ? "Lagerort-Tag auflegen" : "Present a location tag")
                 : ReaderState.wizard-step == 5 ? (ReaderState.german ? "Lagerort" : "Location")
+                : ReaderState.reviewing ? ReaderState.review-scan
                 : (ReaderState.german ? "Neue Spule" : "New spool") + " · " + ReaderState.wizard-step + "/4"
                 + (ReaderState.wizard-step == 2 || ReaderState.wizard-step == 3 ? "   ·   " + ReaderState.wizard-manufacturer : "")
                 + (ReaderState.wizard-step == 3 ? " · " + ReaderState.wizard-material : "");
@@ -152,6 +153,83 @@ export component SpoolWizardView inherits Rectangle {
                 enabled: ReaderState.can-create-spool;
                 label: ReaderState.german ? "Weiter" : "Next";
                 clicked => { ReaderState.wizard-create(); }
+            }
+        }
+    }
+}
+
+export component ImportReview inherits Rectangle {
+    background: Theme.canvas;
+    private property <bool> de: ReaderState.german;
+    private property <bool> confirming: ReaderState.review-id >= 0;
+    VerticalLayout {
+        padding: 12px; padding-bottom: 18px; spacing: 6px;
+        Text {
+            height: 26px; font-size: Theme.title; color: Theme.ink;
+            text: root.confirming ? (root.de ? "Import bestätigen" : "Confirm import")
+                : ReaderState.candidates.length == 0 ? (root.de ? "Kein Treffer" : "No match")
+                : (root.de ? "Filament abgleichen" : "Match filament");
+        }
+        Text {
+            height: 42px; wrap: word-wrap; overflow: elide; color: Theme.accent;
+            font-size: Theme.body; text: ReaderState.review-scan;
+        }
+        if !root.confirming: Flickable {
+            height: 160px;
+            viewport-height: max(self.height, list.preferred-height);
+            list := VerticalLayout {
+                width: parent.width; spacing: 5px;
+                for item in ReaderState.candidates: Rectangle {
+                    height: 66px; background: Theme.panel; border-radius: 6px;
+                    Text {
+                        x: 10px; y: 5px; width: parent.width - 20px; font-size: Theme.body;
+                        color: Theme.ink; text: item.name; overflow: elide;
+                    }
+                    Text {
+                        x: 10px; y: 26px; width: parent.width - 20px; height: 36px;
+                        font-size: Theme.caption; color: Theme.muted;
+                        text: item.reason; wrap: word-wrap; overflow: elide;
+                    }
+                    TouchArea { clicked => {
+                        ReaderState.review-name = item.name + "\n" + item.reason;
+                        ReaderState.review-id = item.id;
+                    } }
+                }
+            }
+            if ReaderState.candidates.length == 0: Text {
+                width: parent.width; height: 154px; vertical-alignment: center;
+                color: Theme.muted; wrap: word-wrap; font-size: Theme.body;
+                text: !ReaderState.review-create ? (root.de ? "Durchmesser fehlt. Vorhandenes Filament wählen." : "Missing diameter. Select an existing filament.")
+                    : (root.de ? "Noch nichts gespeichert. Filament auswählen oder neu anlegen." : "Nothing saved yet. Select an existing filament or create one.");
+            }
+        }
+        if root.confirming: Text {
+            height: 160px; vertical-alignment: center;
+            font-size: Theme.body; color: Theme.ink; wrap: word-wrap; overflow: elide;
+            text: ReaderState.review-id == 0 ? (root.de ? "Neues Filament aus den Scandaten und eine Spule anlegen?" : "Create a new filament from this scan and add one spool?")
+                : ReaderState.review-name + (root.de ? "\n\nSpule mit diesem Filament anlegen?" : "\n\nAdd a spool using this filament?");
+        }
+        HorizontalLayout {
+            height: 44px; spacing: 6px;
+            ActionButton {
+                label: root.de ? "Abbrechen" : "Cancel";
+                clicked => { ReaderState.decide-import(-1); }
+            }
+            if !root.confirming && ReaderState.review-search: ActionButton {
+                label: root.de ? "Suchen" : "Search";
+                clicked => { ReaderState.decide-import(-2); }
+            }
+            if !root.confirming && ReaderState.review-create: ActionButton {
+                label: root.de ? "Neu anlegen" : "Create new";
+                clicked => { ReaderState.review-id = 0; }
+            }
+            if root.confirming: ActionButton {
+                label: root.de ? "Zurück" : "Back";
+                clicked => { ReaderState.review-id = -1; }
+            }
+            if root.confirming: ActionButton {
+                primary: true; label: root.de ? "Speichern" : "Save";
+                clicked => { ReaderState.decide-import(ReaderState.review-id); }
             }
         }
     }

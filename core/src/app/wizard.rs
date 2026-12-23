@@ -228,6 +228,14 @@ pub(super) fn connect(controller: &Rc<RefCell<ReaderController>>) {
                     return;
                 };
                 let (fid, name, rgba, url, token) = (f.id, f.name.clone(), f.rgba, f.image_url.clone(), w.token.clone());
+                if state.get_reviewing() {
+                    let Ok(id) = i32::try_from(fid) else { return };
+                    state.set_review_name(format!("#{fid} · {name} · #{}", hex::encode_upper(rgba)).into());
+                    state.set_review_id(id);
+                    state.set_wizard_step(0);
+                    controller.wizard = None;
+                    return;
+                }
                 if w.filament != Some(fid) {
                     state.set_wizard_weight(f.weight.clamp(50, 100000));
                 }
@@ -288,6 +296,11 @@ pub(super) fn connect(controller: &Rc<RefCell<ReaderController>>) {
             return;
         }
         let Some(w) = controller.wizard.as_mut() else { return };
+        if state.get_reviewing() {
+            controller.wizard = None;
+            state.set_wizard_step(0);
+            return;
+        }
         match state.get_wizard_step() {
             2 => {
                 w.token = Rc::new(());
@@ -334,6 +347,16 @@ pub(super) fn connect(controller: &Rc<RefCell<ReaderController>>) {
 }
 
 impl ReaderController {
+    pub(super) fn search_scan(&mut self, maker: u64, material: String) {
+        let Some(scope) = self.inventory_scope.clone() else { return };
+        let name = self.pending_spool.as_ref().and_then(|s| s.brand.clone()).unwrap_or_default();
+        self.wizard = Some(Wizard {
+            scope, token: Rc::new(()), catalog: None, makers: vec![(maker, name, vec![])],
+            selected: 0, loaded_maker: None, material: material.clone(), filament: None, location: None,
+        });
+        self.load_maker(material);
+    }
+
     fn load_maker(&mut self, material: String) {
         let window = self.ui.unwrap();
         let state = window.global::<ReaderState>();

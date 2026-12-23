@@ -293,12 +293,15 @@ Bambu AMS locations whose identifier starts with `bambulab` are excluded. The
 spool is created only after the user chooses a regular storage location; Cancel
 leaves FilaMan unchanged.
 
-The confirmed import sends the decoded spool data and selected `location_id` in
-one authenticated request to the FilaScan integration plugin at
-`POST /api/v1/devices/filascan/import-spool`, using `type=bambu` or
-`type=openprinttag`. The plugin owns the
-transactional, idempotent creation or resolution of the manufacturer, colors,
-filament and spool.
+For new factory spools the scanner needs a plugin advertising `import_review`.
+It previews the scan with `POST /api/v1/devices/filascan/match-spool`.
+A unique, compatible match allows automatic import. Otherwise compare up to
+five suggestions, browse the same manufacturer's material in the catalog or
+confirm a new filament. Creating a filament requires a known diameter.
+**Cancel** leaves the inventory unchanged. Saving uses `/import-reviewed`
+and checks the decision against the current catalog. Older plugins can still
+move known spools. Offline imports needing review stay on the SD card.
+Scan the spool again online to resolve them.
 
 #### Automatic printer slot assignment
 

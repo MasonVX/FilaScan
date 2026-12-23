@@ -165,6 +165,7 @@ struct ExistingSpool {
 
 #[derive(Debug)]
 pub enum StorageOutcome {
+    Review(Value),
     Applied {
         spool_id: u64,
         location_id: u64,
@@ -304,7 +305,7 @@ impl FilaManService {
     }
 
     pub fn can_import(&self) -> bool {
-        self.integration_enabled() && self.plugin_features.get().is_some_and(|plugin| plugin.import)
+        self.integration_enabled() && self.plugin_features.get().is_some_and(|plugin| plugin.import && plugin.import_review)
     }
 
     pub fn can_auto_assign(&self) -> bool {
@@ -585,8 +586,9 @@ impl FilaManService {
         let mut remaining = Vec::new();
         let mut completed = 0usize;
         let mut stop_after_failure = false;
-        for operation in operations {
-            if stop_after_failure {
+        let mut paused = false;
+        for mut operation in operations {
+            if stop_after_failure || operation.review_required {
                 remaining.push(operation);
                 continue;
             }
@@ -604,7 +606,7 @@ impl FilaManService {
                 remaining.push(operation);
                 continue;
             } else if let Some(spool) = &operation.spool {
-                self.apply_storage_online(&settings, spool, operation.location_id).await
+                self.apply_storage_online(&settings, spool, operation.location_id, None).await
             } else {
                 Err("Saved location operation has no spool".into())
             };
@@ -617,13 +619,17 @@ impl FilaManService {
                     ));
                 }
                 Err(error) => {
+                    if operation.existing.is_none() && error == "FilaMan returned HTTP 409" {
+                        operation.review_required = true;
+                        paused = true;
+                    }
                     stop_after_failure = is_transport_error(&error);
                     self.log_warn(&format!("FilaMan offline operation {} remains queued: {error}", operation.sequence));
                     remaining.push(operation);
                 }
             }
         }
-        if completed == 0 {
+        if completed == 0 && !paused {
             self.busy.set(false);
             return false;
         }
@@ -971,6 +977,7 @@ impl FilaManService {
         scope: &FilaManScope,
         location_id: u64,
         location_name: &str,
+        decision: Option<Value>,
     ) -> Result<StorageOutcome, String> {
         if !self.integration_enabled() {
             return Err("FilaMan location-assisted import is disabled".to_string());
@@ -988,6 +995,10 @@ impl FilaManService {
 
         self.await_initial_connection().await;
         let settings = self.settings_for_scope(scope)?;
+        let reviewed = decision.is_some();
+        if reviewed && self.use_offline_inventory() {
+            return Err("Review requires a live connection".into());
+        }
         let pending_move = existing.map(|spool_id| PendingMove { spool_id, scope: scope.clone() });
         if self.busy.replace(true) {
             return Err("Another FilaMan request is already running".to_string());
@@ -1001,18 +1012,32 @@ impl FilaManService {
                 location_name: location_name.to_string(),
             });
         }
-        let result = match (existing, spool) {
-            (Some(spool_id), _) => self.move_spool_with_settings(&settings, spool_id, location_id).await,
-            (None, Some(spool)) => self.apply_storage_online(&settings, spool, location_id).await,
-            (None, None) => Err("No spool to store".into()),
-        };
+        let result = async {
+            let spool_id = if let Some(id) = existing {
+                self.move_spool_with_settings(&settings, id, location_id).await?
+            } else {
+                let spool = spool.ok_or("No spool to store")?;
+                if !reviewed {
+                    let (_, payload) = import_payload::build(spool, location_id, true)?;
+                    let preview = self.api_post_with_settings(&settings, "/devices/filascan/match-spool", &payload).await?;
+                    match preview["status"].as_str() {
+                        Some("matched") => (),
+                        Some("selection_required" | "not_found") if preview["revision"].is_string() => {
+                            self.update_pending_import(scope, spool, true).await?;
+                            return Ok(StorageOutcome::Review(preview));
+                        }
+                        _ => return Err(String::from("Invalid import preview")),
+                    }
+                }
+                let id = self.apply_storage_online(&settings, spool, location_id, decision).await?;
+                self.update_pending_import(scope, spool, false).await?;
+                id
+            };
+            Ok(StorageOutcome::Applied { spool_id, location_id, location_name: location_name.into() })
+        }.await;
         let outcome = match result {
-            Ok(spool_id) => Ok(StorageOutcome::Applied {
-                spool_id,
-                location_id,
-                location_name: location_name.to_string(),
-            }),
-            Err(error) if is_transport_error(&error) => {
+            Ok(outcome) => Ok(outcome),
+            Err(error) if !reviewed && is_transport_error(&error) => {
                 self.heartbeat_failure_active.set(true);
                 self.log_warn(&format!("FilaMan became unavailable; preserving the requested location offline: {error}"));
                 self.enqueue_storage(spool, scope, pending_move, location_id, location_name).await.map(|()| StorageOutcome::Queued {
@@ -1026,7 +1051,26 @@ impl FilaManService {
         outcome
     }
 
-    async fn apply_storage_online(&self, settings: &FilaManSettings, spool: &FilamentSpool, location_id: u64) -> Result<u64, String> {
+    // A rescan takes ownership of a queued import. Never replay a pending
+    // decision in the background or move a confirmed spool back afterwards.
+    async fn update_pending_import(&self, scope: &FilaManScope, spool: &FilamentSpool, pause: bool) -> Result<(), String> {
+        let mut operations = self.offline.operations();
+        let identity = canonical_external_id(spool);
+        let Some(index) = operations.iter().position(|op| op.existing.is_none()
+            && op.operation_scope() == Some(scope)
+            && op.spool.as_ref().is_some_and(|s| canonical_external_id(s) == identity))
+        else { return Ok(()) };
+        if pause {
+            if operations[index].review_required { return Ok(()); }
+            operations[index].review_required = true;
+        } else {
+            operations.remove(index);
+        }
+        self.persist_queue(self.offline.prepare_remaining(operations)?).await?;
+        Ok(())
+    }
+
+    async fn apply_storage_online(&self, settings: &FilaManSettings, spool: &FilamentSpool, location_id: u64, decision: Option<Value>) -> Result<u64, String> {
         if let Some(existing) = self.find_spool(settings, spool).await? {
             if existing.location_id != Some(location_id) {
                 self.move_spool_with_settings(settings, existing.id, location_id).await?;
@@ -1034,7 +1078,7 @@ impl FilaManService {
             return Ok(existing.id);
         }
 
-        let response = self.import_spool_inner(settings, spool, location_id).await?;
+        let response = self.import_spool_inner(settings, spool, location_id, decision).await?;
         if response.status != "created" {
             self.move_spool_with_settings(settings, response.spool_id, location_id).await?;
         }
@@ -1552,7 +1596,7 @@ impl FilaManService {
         Ok((core::mem::take(items), finished))
     }
 
-    async fn import_spool_inner(&self, settings: &FilaManSettings, spool: &FilamentSpool, location_id: u64) -> Result<ImportResponse, String> {
+    async fn import_spool_inner(&self, settings: &FilaManSettings, spool: &FilamentSpool, location_id: u64, decision: Option<Value>) -> Result<ImportResponse, String> {
         if FilaManScope::from_settings(settings).filter(|scope| self.scope().as_ref() == Some(scope)).is_none() {
             return Err("FilaMan registration changed".into());
         }
@@ -1560,9 +1604,10 @@ impl FilaManService {
             return Err("Creating a spool requires FilaScan Import".into());
         }
         let extended = self.plugin_features.get().is_some_and(|p| p.openprinttag_metadata);
-        let (spool_type, payload) = import_payload::build(spool, location_id, extended)?;
+        let (spool_type, mut payload) = import_payload::build(spool, location_id, extended)?;
+        if let Some(decision) = decision { payload["decision"] = decision; }
         let response = self
-            .api_post_with_settings(settings, &format!("/devices/filascan/import-spool?type={spool_type}"), &payload)
+            .api_post_with_settings(settings, &format!("/devices/filascan/import-reviewed?type={spool_type}"), &payload)
             .await?;
         let result: ImportResponse = serde_json::from_value(response).map_err(|error| format!("invalid FilaMan plugin import response: {error}"))?;
         if !matches!(result.status.as_str(), "created" | "existing" | "updated") {

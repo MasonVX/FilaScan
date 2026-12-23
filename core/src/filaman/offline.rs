@@ -40,6 +40,8 @@ struct InventorySnapshot {
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub(super) struct PendingStorage {
+    #[serde(default)]
+    pub review_required: bool,
     pub sequence: u64,
     /// Missing only in queue files written before operations were scoped.
     /// Legacy entries are retained for review, never replayed into a new account.
@@ -355,7 +357,7 @@ impl OfflineState {
         let queue = self.queue.borrow();
         queue.operations.iter().any(|operation| match operation.existing.as_ref() {
             Some(existing) => &existing.scope == scope && operation.operation_scope() == Some(scope),
-            None => plugin.import && operation.scope.as_ref() == Some(scope),
+            None => plugin.import && plugin.import_review && !operation.review_required && operation.scope.as_ref() == Some(scope),
         }) || (plugin.tag_binding && queue.bindings.iter().any(|binding| &binding.scope == scope))
     }
 
@@ -435,6 +437,7 @@ impl OfflineState {
             let sequence = queue.next_sequence;
             queue.next_sequence = queue.next_sequence.saturating_add(1);
             queue.operations.push(PendingStorage {
+                review_required: false,
                 sequence,
                 scope: Some(scope.clone()),
                 spool: spool.cloned(),

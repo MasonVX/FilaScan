@@ -708,6 +708,30 @@ fn displays_spool_details_and_completes_an_interrupted_nfc_write() {
     assert!(state.get_tag_can_confirm());
     state.invoke_confirm_tag_write(false);
     assert_eq!(model.borrow().location_tag(Tag::Location), Some(2));
+
+    act(Action::Reset);
+    act(Action::Review { empty: false });
+    assert_eq!(state.get_candidates().row_count(), 2);
+    tap(140., 113.);
+    assert_eq!(state.get_review_id(), 114);
+    tap(68., 280.);
+    assert!(!state.get_reviewing());
+    assert!(state.get_status_text().contains("abgebrochen"));
+    assert!(match_choices::decision("revision", -1).is_none());
+    act(Action::Review { empty: true });
+    assert_eq!(state.get_candidates().row_count(), 0);
+    tap(239., 280.);
+    assert_eq!(state.get_wizard_step(), 3);
+    tap(170., 85.);
+    assert!(state.get_review_id() > 0);
+    tap(396., 280.);
+    assert_eq!(state.get_status_text(), "Spule angelegt");
+    act(Action::Review { empty: true });
+    tap(398., 280.);
+    assert_eq!(state.get_review_id(), 0);
+    assert!(state.get_reviewing());
+    tap(398., 280.);
+    assert_eq!(state.get_status_text(), "Filament und Spule angelegt");
 }
 
 #[test]

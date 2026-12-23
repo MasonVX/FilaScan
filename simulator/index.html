@@ -108,6 +108,8 @@
           <option value="false">Update erfolgreich</option>
           <option value="true">Nächstes Update abbrechen</option>
         </select>
+        <button class="developer" id="review">Import · ähnliche Filamente</button>
+        <button class="developer" id="no-match">Import · kein Treffer</button>
         <button class="developer" id="webwrite" type="button" disabled>FilaMan-Webauftrag · Spule #42</button>
         <button id="reset" type="button">Simulation zurücksetzen</button>
         <div id="status" role="status" aria-live="polite">Simulator wird gestartet …</div>
@@ -215,6 +217,8 @@
     for (const control of selects) {
       control.addEventListener('change', () => action({ action: control.id, value: control.value }));
     }
+    document.querySelector('#review').onclick = () => action({action:'review', empty:false});
+    document.querySelector('#no-match').onclick = () => action({action:'review', empty:true});
     webWriteButton.addEventListener('click', () => action({ action: 'webwrite' }));
     resetButton.addEventListener('click', () => action({ action: 'reset' }));
     failureSelect.addEventListener('change', () => action({ action: 'updatefailure', value: failureSelect.value === 'true' }));

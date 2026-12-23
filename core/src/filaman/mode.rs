@@ -4,6 +4,8 @@ use serde_json::{Value, json};
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
 pub(super) struct PluginFeatures {
     pub import: bool,
+    #[serde(default)]
+    pub import_review: bool,
     pub move_location: bool,
     pub archive: bool,
     pub tag_binding: bool,
@@ -31,6 +33,7 @@ impl PluginFeatures {
         let advertised = |feature| response.get(feature).and_then(Value::as_bool) == Some(true);
         Self {
             import: advertised("location_selection"),
+            import_review: advertised("import_review"),
             move_location: advertised("location_management"),
             archive: advertised("spool_archiving"),
             tag_binding: advertised("native_rfid_tag_binding"),
@@ -76,7 +79,9 @@ mod tests {
         });
         let legacy = PluginFeatures::from_status(&status);
         assert!(legacy.import && legacy.move_location && legacy.archive);
-        assert!(!legacy.tag_binding);
+        assert!(!legacy.tag_binding && !legacy.import_review);
+        status["import_review"] = json!(true);
+        assert!(PluginFeatures::from_status(&status).import_review);
         status["native_rfid_tag_binding"] = json!(true);
         assert!(PluginFeatures::from_status(&status).tag_binding);
         assert!(!PluginFeatures::from_status(&status).web_write);
@@ -87,7 +92,7 @@ mod tests {
         let old: PluginFeatures = serde_json::from_value(json!({
             "import": true, "move_location": true, "archive": true, "tag_binding": true
         })).unwrap();
-        assert!(!old.sticker_reuse && !old.auto_assign && !features.auto_assign);
+        assert!(!old.import_review && !old.sticker_reuse && !old.auto_assign && !features.auto_assign);
         status["auto_assign"] = json!(true);
         assert!(PluginFeatures::from_status(&status).auto_assign);
         assert!(old.tag_binding && !old.web_write && !old.create_spool);

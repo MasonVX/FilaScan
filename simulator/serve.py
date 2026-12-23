@@ -38,6 +38,7 @@ ALLOWED_ACTIONS = {
     "tap",
     "swipe",
     "updatefailure",
+    "review",
     "webwrite",
 }
 ALLOWED_VALUES = {

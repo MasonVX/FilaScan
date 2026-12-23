@@ -160,6 +160,25 @@ fn locations(s: &ReaderState) {
 pub fn connect_wizard(view: &AppWindow, model: &Rc<RefCell<Model>>) {
     let s = view.global::<ReaderState>();
     let weak = view.as_weak();
+    let review_view = view.as_weak();
+    s.on_decide_import(move |id| {
+        let v = review_view.unwrap();
+        let s = v.global::<ReaderState>();
+        if id == -2 {
+            s.set_wizard_manufacturer("Bambu Lab".into());
+            s.set_wizard_material("PLA Basic".into());
+            s.set_wizard_notice("".into());
+            filaments(&s);
+            return;
+        }
+        s.set_reviewing(false);
+        let message = match match_choices::decision("demo", id) {
+            None => Message("Import abgebrochen", "Import cancelled"),
+            Some(_) if id == 0 => Message("Filament und Spule angelegt", "Filament and spool created"),
+            Some(_) => Message("Spule angelegt", "Spool created"),
+        };
+        s.set_status_text(message.text(s.get_german()).into());
+    });
     s.on_start_spool_wizard(move || {
         let v = weak.unwrap();
         let s = v.global::<ReaderState>();
@@ -195,6 +214,12 @@ pub fn connect_wizard(view: &AppWindow, model: &Rc<RefCell<Model>>) {
             }
             3 if id > 0 => {
                 if let Some(f) = matching(&s).get((id - 1) as usize) {
+                    if s.get_reviewing() {
+                        s.set_review_id(id);
+                        s.set_review_name(format!("#{id} · {}", f.color).into());
+                        s.set_wizard_step(0);
+                        return;
+                    }
                     let image = sample_image(f.maker, f.material, f.color);
                     s.set_wizard_has_image(image.is_some());
                     s.set_wizard_image(image.unwrap_or_default());
@@ -243,6 +268,7 @@ pub fn connect_wizard(view: &AppWindow, model: &Rc<RefCell<Model>>) {
     s.on_wizard_back(move || {
         let v = weak.unwrap();
         let s = v.global::<ReaderState>();
+        if s.get_reviewing() { s.set_wizard_step(0); return; }
         if s.get_creating_spool() {
             back_model.borrow_mut().reset_session();
             s.set_creating_spool(false);
