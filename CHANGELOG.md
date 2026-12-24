@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.3.0-beta.14 - 2026-12-24
+
+### New features
+
+- Review uncertain filament matches before saving scanned spools
+- Move back and close actions into a shared touchscreen header
+- Animate device status and show the FilaScan Import 0.7.0 requirement for new imports
+
+### Bug fixes
+
+- Decode Bambu diameter, omit unreliable width and transmit OpenPrintTag measurements
+- Retain tag opacity in spool details and catalog previews
+- Keep the clear sticker action beside the location menu
+
 ## 0.3.0-beta.13 - 2026-12-21
 
 ### New features
