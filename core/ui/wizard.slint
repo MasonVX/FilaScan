@@ -1,33 +1,33 @@
 import { ReaderState } from "app.slint";
-import { ActionButton, CloseButton, Theme } from "components.slint";
+import { ActionButton, ViewHeader, Theme } from "components.slint";
 
 export component SpoolWizardView inherits Rectangle {
     background: Theme.canvas;
     VerticalLayout {
         padding-left: 12px;
         padding-right: 12px;
-        padding-top: 10px;
+        padding-top: 4px;
         padding-bottom: 16px;
         spacing: 6px;
-        Text {
-            height: 28px;
-            color: Theme.ink;
-            font-size: Theme.title;
-            font-weight: 700;
-            vertical-alignment: center;
-            text: ReaderState.wizard-step == 1 ? (ReaderState.german ? "Hersteller auswählen" : "Select manufacturer")
+        ViewHeader {
+            show-back: ReaderState.wizard-step > 1;
+            back => { ReaderState.wizard-back(); }
+            close => {
+                if ReaderState.reviewing { ReaderState.decide-import(-1); }
+                else { ReaderState.cancel-tag-write(); }
+            }
+            title: ReaderState.wizard-step == 1 ? (ReaderState.german ? "Hersteller auswählen" : "Select manufacturer")
                 : ReaderState.wizard-step == 2 ? (ReaderState.german ? "Material auswählen" : "Select material")
                 : ReaderState.wizard-step == 3 ? (ReaderState.german ? "Filament auswählen" : "Select filament")
                 : ReaderState.wizard-step == 4 ? (ReaderState.german ? "Spulendaten" : "Spool details")
                 : ReaderState.wizard-step == 6 ? (ReaderState.german ? "Lagerort-Tag lesen" : "Read location tag")
                 : ReaderState.german ? "Lagerort auswählen" : "Select location";
         }
-        Text {
+        if ReaderState.wizard-step != 5: Text {
             height: 20px;
             color: Theme.muted;
             font-size: Theme.caption;
             text: ReaderState.wizard-step == 6 ? (ReaderState.german ? "Lagerort-Tag auflegen" : "Present a location tag")
-                : ReaderState.wizard-step == 5 ? (ReaderState.german ? "Lagerort" : "Location")
                 : ReaderState.reviewing ? ReaderState.review-scan
                 : (ReaderState.german ? "Neue Spule" : "New spool") + " · " + ReaderState.wizard-step + "/4"
                 + (ReaderState.wizard-step == 2 || ReaderState.wizard-step == 3 ? "   ·   " + ReaderState.wizard-manufacturer : "")
@@ -35,7 +35,7 @@ export component SpoolWizardView inherits Rectangle {
             overflow: elide;
         }
         if ReaderState.wizard-notice != "": Text {
-            height: 186px;
+            vertical-stretch: 1;
             color: Theme.ink;
             font-size: Theme.body;
             vertical-alignment: center;
@@ -43,7 +43,7 @@ export component SpoolWizardView inherits Rectangle {
             text: ReaderState.wizard-notice;
         }
         if ReaderState.wizard-step != 4 && ReaderState.wizard-notice == "": Flickable {
-            height: ReaderState.wizard-step == 5 ? 138px : 186px;
+            vertical-stretch: 1;
             private property <int> step: ReaderState.wizard-step;
             changed step => { self.viewport-y = 0px; }
             viewport-height: max(self.height, choices.preferred-height);
@@ -136,24 +136,11 @@ export component SpoolWizardView inherits Rectangle {
                 }
             }
         }
-        HorizontalLayout {
-            height: 42px;
-            spacing: 6px;
-            if ReaderState.wizard-step > 1: ActionButton {
-                label: ReaderState.german ? "Zurück" : "Back";
-                clicked => { ReaderState.wizard-back(); }
-            }
-            CloseButton {
-                label: ReaderState.german ? "Abbrechen" : "Cancel";
-                clicked => { ReaderState.cancel-tag-write(); }
-            }
-            if ReaderState.wizard-step == 4: ActionButton {
-                width: 180px;
-                primary: true;
-                enabled: ReaderState.can-create-spool;
-                label: ReaderState.german ? "Weiter" : "Next";
-                clicked => { ReaderState.wizard-create(); }
-            }
+        if ReaderState.wizard-step == 4: ActionButton {
+            primary: true;
+            enabled: ReaderState.can-create-spool;
+            label: ReaderState.german ? "Weiter" : "Next";
+            clicked => { ReaderState.wizard-create(); }
         }
     }
 }
@@ -163,10 +150,12 @@ export component ImportReview inherits Rectangle {
     private property <bool> de: ReaderState.german;
     private property <bool> confirming: ReaderState.review-id >= 0;
     VerticalLayout {
-        padding: 12px; padding-bottom: 18px; spacing: 6px;
-        Text {
-            height: 26px; font-size: Theme.title; color: Theme.ink;
-            text: root.confirming ? (root.de ? "Import bestätigen" : "Confirm import")
+        padding: 12px; padding-top: 4px; padding-bottom: 16px; spacing: 6px;
+        ViewHeader {
+            show-back: root.confirming;
+            back => { ReaderState.review-id = -1; }
+            close => { ReaderState.decide-import(-1); }
+            title: root.confirming ? (root.de ? "Import bestätigen" : "Confirm import")
                 : ReaderState.candidates.length == 0 ? (root.de ? "Kein Treffer" : "No match")
                 : (root.de ? "Filament abgleichen" : "Match filament");
         }
@@ -175,7 +164,7 @@ export component ImportReview inherits Rectangle {
             font-size: Theme.body; text: ReaderState.review-scan;
         }
         if !root.confirming: Flickable {
-            height: 160px;
+            height: 148px;
             viewport-height: max(self.height, list.preferred-height);
             list := VerticalLayout {
                 width: parent.width; spacing: 5px;
@@ -204,17 +193,13 @@ export component ImportReview inherits Rectangle {
             }
         }
         if root.confirming: Text {
-            height: 160px; vertical-alignment: center;
+            height: 148px; vertical-alignment: center;
             font-size: Theme.body; color: Theme.ink; wrap: word-wrap; overflow: elide;
             text: ReaderState.review-id == 0 ? (root.de ? "Neues Filament aus den Scandaten und eine Spule anlegen?" : "Create a new filament from this scan and add one spool?")
                 : ReaderState.review-name + (root.de ? "\n\nSpule mit diesem Filament anlegen?" : "\n\nAdd a spool using this filament?");
         }
         HorizontalLayout {
             height: 44px; spacing: 6px;
-            ActionButton {
-                label: root.de ? "Abbrechen" : "Cancel";
-                clicked => { ReaderState.decide-import(-1); }
-            }
             if !root.confirming && ReaderState.review-search: ActionButton {
                 label: root.de ? "Suchen" : "Search";
                 clicked => { ReaderState.decide-import(-2); }
@@ -222,10 +207,6 @@ export component ImportReview inherits Rectangle {
             if !root.confirming && ReaderState.review-create: ActionButton {
                 label: root.de ? "Neu anlegen" : "Create new";
                 clicked => { ReaderState.review-id = 0; }
-            }
-            if root.confirming: ActionButton {
-                label: root.de ? "Zurück" : "Back";
-                clicked => { ReaderState.review-id = -1; }
             }
             if root.confirming: ActionButton {
                 primary: true; label: root.de ? "Speichern" : "Save";

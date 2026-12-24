@@ -1,6 +1,6 @@
 import { ReaderState } from "app.slint";
 import { UpdateChannel } from "channel.slint";
-import { ActionButton, Theme } from "components.slint";
+import { ActionButton, ViewHeader, Theme } from "components.slint";
 
 component InstallationView inherits Rectangle {
     private property <bool> de: ReaderState.german;
@@ -95,40 +95,18 @@ export component UpdateView inherits Rectangle {
     if !ReaderState.update-installing: VerticalLayout {
         padding-left: Theme.margin;
         padding-right: Theme.margin;
-        padding-top: 8px;
+        padding-top: 2px;
         padding-bottom: 16px;
         spacing: 8px;
 
-        Rectangle {
-            height: 42px;
-            HorizontalLayout {
-                spacing: 8px;
-                Rectangle {
-                    width: 78px;
-                    background: back-touch.pressed ? Theme.panel : transparent;
-                    Text {
-                        text: de ? "‹ Zurück" : "‹ Back";
-                        color: Theme.accent;
-                        font-size: Theme.body;
-                        font-weight: 600;
-                        vertical-alignment: center;
-                    }
-                    back-touch := TouchArea {
-                        clicked => {
-                            ReaderState.update-confirming = false;
-                            ReaderState.update-page-visible = false;
-                        }
-                    }
-                }
-                Text {
-                    text: de ? "Firmware-Update" : "Firmware update";
-                    color: Theme.ink;
-                    font-size: Theme.title;
-                    font-weight: 700;
-                    vertical-alignment: center;
-                }
+        ViewHeader {
+            title: de ? "Firmware-Update" : "Firmware update";
+            show-back: true;
+            show-close: false;
+            back => {
+                ReaderState.update-confirming = false;
+                ReaderState.update-page-visible = false;
             }
-            Rectangle { y: parent.height - 1px; height: 1px; background: Theme.line; }
         }
 
         Rectangle {

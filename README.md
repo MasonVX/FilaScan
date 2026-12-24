@@ -258,7 +258,7 @@ in FilaMan before using the sticker again. Factory tags and detected foreign rec
 FilaScan reference only. It does not erase the entire chip.
 
 Choose **Done** to return home. Use **Write NFC sticker** or **Create new spool**
-to assign the empty sticker. The back arrow on the spool screen also returns home.
+to assign the empty sticker. Tap × in the top right of a spool or location screen to return home.
 
 #### Clearing a location sticker
 

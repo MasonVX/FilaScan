@@ -1,5 +1,5 @@
 import { ReaderState } from "app.slint";
-import { ActionButton, CloseButton, OfflineBadge, Theme } from "components.slint";
+import { ActionButton, ViewHeader, OfflineBadge, Theme } from "components.slint";
 
 enum SpoolPage { overview, actions, details, photo, color-preview }
 
@@ -47,19 +47,9 @@ component SpoolDetails inherits Rectangle {
         padding-top: 6px;
         padding-bottom: 14px;
         spacing: 6px;
-        HorizontalLayout {
-            height: 42px;
-            Text {
-                text: root.de ? "Spulendetails" : "Spool details";
-                font-size: Theme.title;
-                font-weight: 700;
-                color: Theme.ink;
-                vertical-alignment: center;
-            }
-            CloseButton {
-                width: 112px;
-                clicked => { root.close(); }
-            }
+        ViewHeader {
+            title: root.de ? "Spulendetails" : "Spool details";
+            close => { root.close(); }
         }
         Rectangle {
             vertical-stretch: 1;
@@ -111,7 +101,7 @@ export component SpoolView inherits Rectangle {
         visible: root.page == SpoolPage.overview || root.page == SpoolPage.actions;
         padding-left: 12px;
         padding-right: 12px;
-        padding-top: 10px;
+        padding-top: 4px;
         padding-bottom: 8px;
         spacing: 6px;
         HorizontalLayout {
@@ -150,17 +140,12 @@ export component SpoolView inherits Rectangle {
 
             VerticalLayout {
                 horizontal-stretch: 1;
-                spacing: 4px;
-                Text {
-                    max-height: ReaderState.show-bambu-color-code ? 44px : 56px;
-                    color: Theme.ink;
-                    font-size: ReaderState.material-name.character-count > 32
-                        || (ReaderState.show-bambu-color-code && ReaderState.material-name.character-count > 18)
-                        ? 19px : 25px;
-                    font-weight: 700;
-                    wrap: word-wrap;
-                    overflow: elide;
-                    text: ReaderState.material-name;
+                spacing: 3px;
+                ViewHeader {
+                    compact: true;
+                    title: ReaderState.material-name;
+                    show-close: !ReaderState.filaman-busy;
+                    close => { ReaderState.go-home(); }
                 }
                 Text {
                     height: 18px;
@@ -242,22 +227,6 @@ export component SpoolView inherits Rectangle {
         HorizontalLayout {
             height: 42px;
             spacing: 8px;
-            ActionButton {
-                width: 56px;
-                label: "";
-                accessible-role: button;
-                accessible-label: root.de ? "Zurück zum Start" : "Back to home";
-                Image {
-                    x: 16px;
-                    y: 9px;
-                    width: 24px;
-                    height: 24px;
-                    source: @image-url("back.svg");
-                    opacity: ReaderState.filaman-busy ? 0.5 : 1;
-                }
-                enabled: !ReaderState.filaman-busy;
-                clicked => { ReaderState.go-home(); }
-            }
             if ReaderState.archived: Text {
                 horizontal-stretch: 1;
                 vertical-alignment: center;

@@ -1,5 +1,5 @@
 import { ReaderState } from "app.slint";
-import { ActionButton, Theme } from "components.slint";
+import { ActionButton, ViewHeader, Theme } from "components.slint";
 
 export component LocationSelectionView inherits Rectangle {
     background: Theme.canvas;
@@ -8,17 +8,14 @@ export component LocationSelectionView inherits Rectangle {
     VerticalLayout {
         padding-left: 12px;
         padding-right: 12px;
-        padding-top: 10px;
+        padding-top: 4px;
         padding-bottom: 16px;
         spacing: 6px;
 
-        Text {
-            height: 28px;
-            vertical-alignment: center;
-            color: Theme.ink;
-            font-size: Theme.title;
-            font-weight: 700;
-            text: ReaderState.confirming-archive
+        ViewHeader {
+            show-close: !ReaderState.confirming-archive && !ReaderState.filaman-busy;
+            close => { ReaderState.cancel-import(); }
+            title: ReaderState.confirming-archive
                 ? (root.de ? "Spule archivieren?" : "Archive spool?")
                 : ReaderState.moving-existing-spool
                     ? (root.de ? "Lagerort auswählen" : "Select location")
@@ -99,10 +96,15 @@ export component LocationSelectionView inherits Rectangle {
             }
         }
 
-        HorizontalLayout {
+        if ReaderState.moving-existing-spool && ReaderState.can-archive-spool && !ReaderState.offline-pending: HorizontalLayout {
             height: 42px;
             spacing: 6px;
-            if ReaderState.moving-existing-spool && ReaderState.can-archive-spool && !ReaderState.offline-pending: ActionButton {
+            if ReaderState.confirming-archive: ActionButton {
+                label: root.de ? "Abbrechen" : "Cancel";
+                enabled: !ReaderState.filaman-busy;
+                clicked => { ReaderState.cancel-import(); }
+            }
+            ActionButton {
                 horizontal-stretch: 1;
                 label: ReaderState.filaman-busy
                     ? (root.de ? "Bitte warten…" : "Please wait…")
@@ -113,18 +115,6 @@ export component LocationSelectionView inherits Rectangle {
                 normal-color: #7a2934;
                 clicked => { ReaderState.archive-spool(); }
             }
-            ActionButton {
-                horizontal-stretch: 1;
-                height: 42px;
-                label: ReaderState.filaman-busy
-                    ? (root.de ? "Bitte warten…" : "Please wait…")
-                    : ReaderState.confirming-archive
-                        ? (root.de ? "Zurück" : "Back")
-                        : (root.de ? "Abbrechen" : "Cancel");
-                enabled: !ReaderState.filaman-busy;
-                normal-color: #263745;
-                clicked => { ReaderState.cancel-import(); }
-            }
         }
     }
 }
@@ -133,9 +123,10 @@ export component LocationStickerView inherits Rectangle {
     background: Theme.canvas;
     private property <bool> de: ReaderState.german;
     private property <bool> actions: false;
-    Text {
-        x: 16px; y: 18px; color: Theme.accent; font-size: Theme.body;
-        text: root.de ? "Lagerort" : "Storage location";
+    ViewHeader {
+        x: 12px; y: 4px; width: parent.width - 24px;
+        title: root.de ? "Lagerort" : "Storage location";
+        close => { ReaderState.go-home(); }
     }
     Rectangle {
         x: 14px; y: 52px; width: parent.width - 28px; height: 159px;
@@ -154,14 +145,8 @@ export component LocationStickerView inherits Rectangle {
                 : ReaderState.location-count + (root.de ? " Spulen eingelagert" : " spools stored");
         }
     }
-    ActionButton {
-        x: 12px; y: 242px; height: 42px; width: 56px; label: "";
-        accessible-label: root.de ? "Zurück zum Start" : "Back to home";
-        Image { x: 16px; y: 9px; width: 24px; height: 24px; source: @image-url("back.svg"); }
-        clicked => { ReaderState.go-home(); }
-    }
     Text {
-        x: 72px; y: 230px; height: 66px; width: parent.width - 144px;
+        x: 14px; y: 230px; height: 66px; width: parent.width - (ReaderState.can-clear-sticker ? 94px : 28px);
         color: Theme.muted; font-size: Theme.caption; wrap: word-wrap;
         horizontal-alignment: center; vertical-alignment: center;
         text: ReaderState.filaman-offline ? (root.de ? "Offline · letzter Abgleich" : "Offline · last sync")

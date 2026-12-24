@@ -231,7 +231,7 @@ fn displays_spool_details_and_completes_an_interrupted_nfc_write() {
     tap(310., 185.);
     assert_eq!(pixels().as_bytes(), summary.as_bytes());
     tap(100., 110.);
-    tap(412., 27.);
+    tap(452., 26.);
     assert_eq!(pixels().as_bytes(), summary.as_bytes());
     state.set_has_spool_image(false);
     let missing = pixels();
@@ -276,14 +276,14 @@ fn displays_spool_details_and_completes_an_interrupted_nfc_write() {
     assert!(state.get_tag_dialog());
     assert!(state.get_tag_target().contains("#42"));
     assert!(!state.get_tag_can_confirm());
-    tap(350., 285.);
+    tap(452., 26.);
     assert!(!state.get_tag_dialog());
     tap(140., 262.);
     assert!(state.get_choosing_location());
     tap(120., 285.);
     assert!(state.get_confirming_archive());
     assert!(state.get_location_prompt().contains("Bestand"));
-    tap(350., 285.);
+    tap(100., 285.);
     assert!(!state.get_confirming_archive());
     assert!(state.get_choosing_location());
     assert!(state.get_location_prompt().is_empty());
@@ -372,7 +372,7 @@ fn displays_spool_details_and_completes_an_interrupted_nfc_write() {
     open_menu();
     close_menu();
     assert_eq!(pixels().as_bytes(), scrolled.as_bytes());
-    tap(416., 27.);
+    tap(452., 26.);
     assert_eq!(pixels().as_bytes(), offline_summary.as_bytes());
     state.invoke_manage_location();
     open_menu();
@@ -392,7 +392,7 @@ fn displays_spool_details_and_completes_an_interrupted_nfc_write() {
     act(Action::Tag { value: Tag::None });
     assert!(state.get_has_spool());
     assert_eq!(model.borrow().scanned_spool(), Some(Spool::Prusament));
-    tap(40., 262.);
+    tap(452., 26.);
     assert!(!state.get_has_spool());
     assert_eq!(model.borrow().scanned_spool(), None);
     tap(220., 235.);
@@ -433,7 +433,7 @@ fn displays_spool_details_and_completes_an_interrupted_nfc_write() {
     act(Action::Fault {
         value: Fault::Interrupted,
     });
-    tap(240., 235.);
+    tap(310., 283.);
     assert!(!state.get_tag_assigned());
     assert!(state.get_tag_prompt().contains("unterbrochen"));
     assert!(model.borrow().bound_spool().is_none());
@@ -444,7 +444,7 @@ fn displays_spool_details_and_completes_an_interrupted_nfc_write() {
     act(Action::Fault {
         value: Fault::Readback,
     });
-    tap(240., 235.);
+    tap(310., 283.);
     assert!(
         state
             .get_tag_prompt()
@@ -454,7 +454,7 @@ fn displays_spool_details_and_completes_an_interrupted_nfc_write() {
     assert!(model.borrow().bound_spool().is_none());
 
     act(Action::Tag { value: Tag::Ntag });
-    tap(240., 235.);
+    tap(310., 283.);
     assert_eq!(state.get_tag_prompt(), "Sticker verifiziert und zugeordnet");
     act(Action::Language {
         value: Language::En,
@@ -468,7 +468,7 @@ fn displays_spool_details_and_completes_an_interrupted_nfc_write() {
     assert_eq!(state.get_filaman_spool_id(), "#73");
 
     // Home is reachable even with a sticker present. Archiving leaves its UID usable.
-    tap(48., 262.);
+    tap(452., 26.);
     assert!(!state.get_has_spool());
     assert!(state.get_can_create_spool());
     act(Action::Tag { value: Tag::Ntag });
@@ -499,13 +499,19 @@ fn displays_spool_details_and_completes_an_interrupted_nfc_write() {
     assert!(state.get_tag_can_confirm());
     act(Action::Tag { value: Tag::None });
     assert!(!state.get_tag_can_confirm());
-    tap(240., 285.);
+    tap(452., 26.);
     assert!(model.borrow().written());
     assert!(!state.get_clearing_sticker());
     assert!(state.get_archived());
     state.invoke_clear_sticker();
     act(Action::Tag { value: Tag::Ntag });
-    tap(240., 235.);
+    tap(452., 26.); // A destructive confirmation has an explicit Cancel button.
+    assert!(state.get_clearing_sticker());
+    tap(92., 283.);
+    assert!(!state.get_clearing_sticker());
+    assert!(model.borrow().written());
+    state.invoke_clear_sticker();
+    tap(310., 283.);
     assert!(state.get_tag_assigned());
     tap(240., 285.);
     assert!(!state.get_has_spool());
@@ -513,7 +519,7 @@ fn displays_spool_details_and_completes_an_interrupted_nfc_write() {
     tap(220., 235.);
     tap(240., 104.);
     tap(240., 110.);
-    tap(240., 235.);
+    tap(310., 283.);
     assert!(state.get_tag_assigned());
     state.invoke_cancel_tag_write();
     assert_eq!(state.get_filaman_spool_id(), "#42");
@@ -551,7 +557,7 @@ fn displays_spool_details_and_completes_an_interrupted_nfc_write() {
     act(Action::Reset);
     state.invoke_start_spool_wizard();
     assert_eq!(state.get_wizard_step(), 1);
-    tap(100., 80.);
+    tap(100., 96.);
     // A long material list must not leave the short maker list scrolled off screen.
     let rows = (1..=16).map(|id| WizardChoice {
         id, name: format!("Material {id}").into(), ..Default::default()
@@ -560,38 +566,38 @@ fn displays_spool_details_and_completes_an_interrupted_nfc_write() {
     let before = pixels();
     drag_table(224., 80.);
     assert!(before.as_bytes() != pixels().as_bytes(), "material list did not scroll");
-    tap(100., 285.);
+    tap(26., 26.);
     assert_eq!(state.get_wizard_step(), 1);
     pixels();
-    tap(100., 80.);
+    tap(100., 96.);
     assert_eq!(state.get_wizard_step(), 2);
-    tap(100., 80.);
+    tap(100., 96.);
     assert_eq!(state.get_wizard_step(), 3);
-    tap(100., 80.);
+    tap(100., 96.);
     assert_eq!(state.get_wizard_step(), 4);
     act(Action::Language { value: Language::En });
     tap(270., 177.);
     assert_eq!(state.get_wizard_step(), 5);
-    tap(100., 235.);
+    tap(100., 283.);
     assert_eq!(state.get_wizard_step(), 6);
-    tap(100., 128.);
+    tap(100., 145.);
     assert_eq!(state.get_wizard_step(), 4);
     assert_eq!(state.get_wizard_location(), "Trockenbox 1");
     tap(380., 285.);
     assert!(state.get_creating_spool());
     assert!(state.get_tag_prompt().contains("Place a blank NFC sticker"));
-    tap(105., 285.);
+    tap(26., 26.);
     assert_eq!(state.get_wizard_step(), 4);
     assert_eq!(state.get_wizard_location(), "Trockenbox 1");
-    tap(200., 285.);
+    tap(452., 26.);
     assert_eq!(state.get_wizard_step(), 0);
     assert!(!state.get_tag_dialog());
     assert!(model.borrow().created.is_empty());
     state.invoke_start_spool_wizard();
-    for _ in 0..3 { tap(100., 80.); }
+    for _ in 0..3 { tap(100., 96.); }
     tap(270., 177.);
-    tap(100., 235.);
-    tap(100., 128.);
+    tap(100., 283.);
+    tap(100., 145.);
     tap(380., 285.);
     assert!(state.get_tag_dialog());
     assert!(model.borrow().created.is_empty());
@@ -600,7 +606,7 @@ fn displays_spool_details_and_completes_an_interrupted_nfc_write() {
     assert!(!state.get_tag_can_confirm());
     act(Action::Tag { value: Tag::Ntag });
     assert!(state.get_tag_can_confirm());
-    tap(240., 235.);
+    tap(310., 283.);
     assert!(state.get_tag_assigned());
     assert_eq!(state.get_tag_prompt(), "Spool created and sticker assigned");
     assert_eq!(model.borrow().created.len(), 1);
@@ -629,7 +635,7 @@ fn displays_spool_details_and_completes_an_interrupted_nfc_write() {
     act(Action::Tag { value: Tag::Ntag });
     state.invoke_clear_sticker();
     assert!(state.get_clearing_sticker());
-    tap(240., 235.);
+    tap(310., 283.);
     assert!(state.get_tag_assigned());
     assert!(!model.borrow().written());
     tap(240., 285.);
@@ -662,7 +668,7 @@ fn displays_spool_details_and_completes_an_interrupted_nfc_write() {
     tap(220., 235.);
     tap(240., 175.);
     assert!(state.get_writing_location() && state.get_spool_picker());
-    tap(200., 190.);
+    tap(200., 211.);
     act(Action::Tag { value: Tag::Ntag });
     assert!(state.get_tag_can_confirm());
     state.invoke_confirm_tag_write(false);
@@ -677,6 +683,11 @@ fn displays_spool_details_and_completes_an_interrupted_nfc_write() {
     act(Action::Tag { value: Tag::Ntag });
     assert_eq!(state.get_sticker_location(), "Trockenbox 2");
     assert_eq!(state.get_location_count(), 1);
+    tap(452., 26.);
+    assert!(state.get_sticker_location().is_empty());
+    act(Action::Tag { value: Tag::None });
+    act(Action::Tag { value: Tag::Ntag });
+    assert_eq!(state.get_sticker_location(), "Trockenbox 2");
     act(Action::Tag { value: Tag::None });
     tap(440., 262.);
     tap(340., 207.);
@@ -714,15 +725,28 @@ fn displays_spool_details_and_completes_an_interrupted_nfc_write() {
     assert_eq!(state.get_candidates().row_count(), 2);
     tap(140., 113.);
     assert_eq!(state.get_review_id(), 114);
-    tap(68., 280.);
+    tap(26., 26.);
+    assert_eq!(state.get_review_id(), -1);
+    assert!(state.get_reviewing());
+    tap(452., 26.);
     assert!(!state.get_reviewing());
     assert!(state.get_status_text().contains("abgebrochen"));
     assert!(match_choices::decision("revision", -1).is_none());
     act(Action::Review { empty: true });
     assert_eq!(state.get_candidates().row_count(), 0);
-    tap(239., 280.);
+    tap(112., 280.);
     assert_eq!(state.get_wizard_step(), 3);
-    tap(170., 85.);
+    tap(26., 26.);
+    assert!(state.get_reviewing());
+    assert_eq!(state.get_wizard_step(), 0);
+    tap(112., 280.);
+    tap(452., 26.);
+    assert!(!state.get_reviewing());
+    assert_eq!(state.get_wizard_step(), 0);
+    assert!(state.get_status_text().contains("abgebrochen"));
+    act(Action::Review { empty: true });
+    tap(112., 280.);
+    tap(170., 98.);
     assert!(state.get_review_id() > 0);
     tap(396., 280.);
     assert_eq!(state.get_status_text(), "Spule angelegt");

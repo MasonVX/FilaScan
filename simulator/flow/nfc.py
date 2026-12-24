@@ -16,16 +16,16 @@ def routes(add):
     add("nfc-ready", "Leeren Sticker bestätigen", "nfc-wait",
         "Leeren NTAG auflegen", [ntag], "nfc-ready")
     add("nfc-success", "Sticker zugeordnet", "nfc-ready",
-        "Schreiben bestätigen", [tap(240, 235)], "nfc-success")
+        "Schreiben bestätigen", [tap(300, 283)], "nfc-success")
 
     add("location-tag-picker", "Lagerort auswählen", "nfc-kind",
         "Lagerort-Sticker auswählen", [tap(240, 175)], "nfc-picker")
     add("location-tag-wait", "Sticker für Lagerort", "location-tag-picker",
-        "Trockenbox 2 auswählen", [tap(200, 190)], "nfc-wait")
+        "Trockenbox 2 auswählen", [tap(200, 211)], "nfc-wait")
     add("location-tag-ready", "Leeren Sticker für Lagerort bestätigen", "location-tag-wait",
         "Leeren NTAG auflegen", [ntag], "nfc-ready")
     add("location-tag-result", "Lagerort-Sticker geschrieben", "location-tag-ready",
-        "Schreiben bestätigen", [tap(240, 235)], "nfc-success")
+        "Schreiben bestätigen", [tap(300, 283)], "nfc-success")
 
     add("web-write", "Schreibauftrag aus FilaMan", "home",
         "In FilaMan starten", [{"action": "webwrite"}], "nfc-wait")
@@ -41,7 +41,7 @@ def routes(add):
     add("wizard-location", "Lagerort auswählen", "wizard-details",
         "Lagerort öffnen", [tap(270, 187)], "wizard-location")
     add("wizard-location-tag", "Lagerort-Tag lesen", "wizard-location",
-        "Lagerort-Tag lesen", [tap(100, 235)], "wizard-location-tag")
+        "Lagerort-Tag lesen", [tap(100, 283)], "wizard-location-tag")
     add("wizard-tag-location", "Lagerort vom Tag", "wizard-location-tag",
         "Test-Tag für Trockenbox 1 auswählen", [tap(100, 140)], "wizard-details")
     add("wizard-manual-location", "Lagerort aus Liste", "wizard-location",
@@ -51,4 +51,4 @@ def routes(add):
     add("wizard-ready", "Schreiben bestätigen", "wizard-wait",
         "Leeren NTAG auflegen", [ntag], "wizard-ready")
     add("wizard-success", "Neue Spule mit Sticker", "wizard-ready",
-        "Spule anlegen und Sticker schreiben", [tap(240, 235)], "nfc-success")
+        "Spule anlegen und Sticker schreiben", [tap(300, 283)], "nfc-success")

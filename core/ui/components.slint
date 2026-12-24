@@ -67,13 +67,54 @@ export component ActionButton inherits Rectangle {
     }
 }
 
-export component CloseButton inherits ActionButton {
-    label: ReaderState.german ? "Schließen" : "Close";
-    normal-color: #263745;
-    border-width: 1px;
-    border-color: Theme.muted;
-    accessible-role: button;
-    accessible-label: self.label;
+component NavigationIcon inherits Rectangle {
+    in property <bool> back;
+    callback clicked();
+    width: 48px;
+    height: 48px;
+    border-radius: 9px;
+    background: touch.pressed ? Theme.panel : transparent;
+    Image {
+        x: 12px; y: 12px; width: 24px; height: 24px;
+        source: root.back ? @image-url("back.svg") : @image-url("close.svg");
+    }
+    touch := TouchArea {
+        accessible-role: button;
+        accessible-label: root.back ? (ReaderState.german ? "Zurück" : "Back")
+            : (ReaderState.german ? "Schließen" : "Close");
+        clicked => { root.clicked(); }
+    }
+}
+
+export component ViewHeader inherits Rectangle {
+    in property <string> title;
+    in property <bool> show-back;
+    in property <bool> show-close: true;
+    in property <bool> compact;
+    callback back();
+    callback close();
+    height: 48px;
+    if root.show-back: NavigationIcon {
+        x: -8px;
+        back: true;
+        clicked => { root.back(); }
+    }
+    Text {
+        x: root.show-back ? 44px : 0px;
+        width: parent.width - self.x - (root.show-close ? 44px : 0px);
+        height: parent.height;
+        vertical-alignment: center;
+        font-size: root.compact ? 19px : Theme.title;
+        font-weight: 700;
+        color: Theme.ink;
+        wrap: root.compact ? word-wrap : no-wrap;
+        overflow: elide;
+        text: root.title;
+    }
+    if root.show-close: NavigationIcon {
+        x: parent.width - 40px;
+        clicked => { root.close(); }
+    }
 }
 
 export component DeviceBar inherits Rectangle {

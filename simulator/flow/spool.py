@@ -23,7 +23,7 @@ def routes(add):
     add("location-clear", "Lagerort-Sticker leeren", "location-menu", "Sticker leeren",
         [tap(340, 207)], "clear-ready")
     add("location-released", "Lagerort-Sticker freigegeben", "location-clear", "Leeren bestätigen",
-        [tap(240, 235)], "clear-result")
+        [tap(300, 283)], "clear-result")
     add("bambu", "Bambu-Spule scannen", "home", "Bambu-Tag auflegen",
         [tag("bambu")], "spool")
     add("scan-location", "Spule umgelagert", "bambu", "Lagerort-Sticker scannen",
@@ -47,11 +47,11 @@ def routes(add):
     add("archive-confirm", "Archivierung bestätigen", "location", "Spule archivieren",
         [tap(120, 285)], "archive-confirm")
     add("archived", "Spule archiviert", "archive-confirm", "Archivieren bestätigen",
-        [tap(120, 285)], "archived")
+        [tap(350, 285)], "archived")
     add("write-ready", "Leeren Sticker erkennen", "write-wait", "Leeren Sticker auflegen",
         [tag("ntag")], "nfc-ready")
     add("write-result", "Sticker zuordnen", "write-ready", "Schreiben bestätigen",
-        [tap(240, 235)], "nfc-success")
+        [tap(300, 283)], "nfc-success")
     add("clear-scan", "Zugeordneten Sticker öffnen", "write-result", "Fertig antippen",
         [tap(350, 285)], "spool")
     add("clear-menu", "Aktionen für den Sticker", "clear-scan", "Aktionsmenü öffnen",
@@ -61,4 +61,4 @@ def routes(add):
     add("clear-ready", "Sticker zum Leeren erkannt", "clear-wait", "Zugeordneten Sticker auflegen",
         [tag("ntag")], "clear-ready")
     add("clear-result", "Sticker geleert", "clear-ready", "Sticker jetzt leeren",
-        [tap(240, 235)], "clear-result")
+        [tap(300, 283)], "clear-result")

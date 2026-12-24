@@ -172,6 +172,7 @@ pub fn connect_wizard(view: &AppWindow, model: &Rc<RefCell<Model>>) {
             return;
         }
         s.set_reviewing(false);
+        s.set_wizard_step(0);
         let message = match match_choices::decision("demo", id) {
             None => Message("Import abgebrochen", "Import cancelled"),
             Some(_) if id == 0 => Message("Filament und Spule angelegt", "Filament and spool created"),

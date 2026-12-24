@@ -53,7 +53,7 @@ Jeder Tab hat einen eigenen Bestand und Sticker. Neuladen setzt beides zurück.
 
 Tippe oberhalb des Lesers auf Bambu Lab, Prusament oder den NFC-Sticker.
 Ein weiterer Tipp auf das Objekt oder den Sensor nimmt es vom Leser.
-Die zuletzt gescannte Spule bleibt sichtbar, bis du den Zurück-Pfeil antippst
+Die zuletzt gescannte Spule bleibt sichtbar, bis du oben rechts auf **×** tippst
 oder einen neuen Scan startest. Zum Schreiben auf dem
 Display **Write NFC sticker → Spool sticker** wählen, die Spule auswählen, den Sticker
 auflegen und bestätigen. Nach dem Schließen des Dialogs den Sticker
@@ -197,7 +197,7 @@ Kanal wieder her. Dabei wird auch der virtuelle NFC-Sticker geleert.
 
 ## Neue Spulen und Webaufträge lokal testen
 
-Mit **Plugin 0.6.0** bleibt **••• → Sticker leeren** auch nach dem Abnehmen des zugeordneten Stickers verfügbar. Lege denselben Sticker wieder auf und bestätige das Leeren. **Fertig** führt zum Startbildschirm. Dort kannst du den leeren Sticker einer anderen oder einer neuen Spule zuordnen. Der Zurück-Pfeil in der Spulenansicht führt ebenfalls zum Startbildschirm.
+Mit **Plugin 0.6.0** bleibt **••• → Sticker leeren** auch nach dem Abnehmen des zugeordneten Stickers verfügbar. Lege denselben Sticker wieder auf und bestätige das Leeren. **Fertig** führt zum Startbildschirm. Dort kannst du den leeren Sticker einer anderen oder einer neuen Spule zuordnen. Das **×** oben rechts schließt die Spulen- oder Lagerortansicht. Der Pfeil oben links führt in mehrstufigen Dialogen einen Schritt zurück.
 Beide verwenden Beispieldaten. Der Simulator verbindet sich nicht mit FilaMan.
 
 - **Neue Spule anlegen** öffnet die Auswahl von Hersteller, Material und Farbe.
