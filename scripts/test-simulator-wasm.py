@@ -12,6 +12,8 @@ from playwright.sync_api import expect, sync_playwright
 def smoke(context, url, dev):
     page = context.new_page()
     errors = []
+    requested = set()
+    page.on("request", lambda r: requested.add(r.url))
     page.on("pageerror", lambda error: errors.append(str(error)))
     page.on("request", lambda r: errors.append(r.url) if r.method != "GET" else None)
     page.goto(url + ("?mode=dev" if dev else ""))
@@ -41,6 +43,8 @@ def smoke(context, url, dev):
     if not dev:
         version = re.search(r'^version = "([^"]+)"', (Path(__file__).resolve().parents[1] / "core/Cargo.toml").read_text(), re.M)[1]
         expect(page.locator("#demo-name")).to_contain_text(version)
+        for asset in ("display.js", "demo.js", "demo.css", "wasm.js", "pkg/filascan.js", "pkg/filascan_bg.wasm"):
+            assert f"{url}{asset}?v={version}" in requested, f"Missing versioned demo asset: {asset}"
         expect(page.locator("html")).to_have_attribute("lang", "en")
         expect(page.locator("#language")).to_have_value("en")
         expect(page.locator("#status")).to_have_text("Place a spool or NFC tag on the reader")

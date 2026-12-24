@@ -20,7 +20,7 @@ cargo +stable build --release --locked --manifest-path simulator/Cargo.toml \
   --target wasm32-unknown-unknown --target-dir "$target_dir"
 wasm-bindgen --target web --no-typescript --out-dir "$output/pkg" --out-name filascan \
   "$target_dir/wasm32-unknown-unknown/release/filascan-simulator.wasm"
-cp simulator/{display,wasm,demo}.js simulator/demo.css "$output/"
+cp simulator/{display,demo}.js simulator/demo.css "$output/"
 python3 - "$output" <<'PY'
 from pathlib import Path
 import shutil
@@ -37,7 +37,12 @@ marker = "<!--WASM_BUILD-->"
 if html.count(marker) != 1:
     raise SystemExit("Missing WASM build marker")
 html = html.replace(marker, f'<meta name="firmware-version" content="{version}"><meta name="wasm-build" content="beta"><link rel="stylesheet" href="./demo.css">')
+# Keep the HTML, JS bindings and Slint binary on the same release in browser caches.
+for asset in ("demo.css", "display.js", "demo.js", "wasm.js"):
+    html = html.replace(f"./{asset}", f"./{asset}?v={version}")
 (output / "index.html").write_text(html, encoding="utf-8")
+loader = Path("simulator/wasm.js").read_text(encoding="utf-8")
+(output / "wasm.js").write_text(loader.replace("__DEMO_VERSION__", version), encoding="utf-8")
 cache_product_images()
 (output / "images").mkdir(exist_ok=True)
 for name in PRODUCT_IMAGES:

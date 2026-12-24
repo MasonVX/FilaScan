@@ -1,4 +1,4 @@
-import load, { init, dispatch, pixels, set_image } from './pkg/filascan.js';
+import load, { init, dispatch, pixels, set_image } from './pkg/filascan.js?v=__DEMO_VERSION__';
 
 // Decode optional local catalog images once, before the first scan.
 async function loadPhoto(name) {
@@ -15,7 +15,7 @@ async function loadPhoto(name) {
 }
 
 export async function connect(canvas) {
-  await load();
+  await load({ module_or_path: new URL('./pkg/filascan_bg.wasm?v=__DEMO_VERSION__', import.meta.url) });
   init();
   await Promise.all(['bambu', 'prusament'].map(name =>
     loadPhoto(name).catch(error => console.warn(name, error))));
