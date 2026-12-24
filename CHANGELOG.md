@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.0-beta.15 - 2026-12-24
+
+### Bug fixes
+
+- Restore demo and OTA publication for the new touchscreen navigation and animated device status
+
 ## 0.3.0-beta.14 - 2026-12-24
 
 ### New features
