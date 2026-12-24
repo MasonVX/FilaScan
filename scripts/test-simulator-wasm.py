@@ -78,8 +78,8 @@ def smoke(context, url, dev):
         else:
             place("none")
         assert frame() == spool, f"Removing {tag} dismissed the spool"
-        tap(40, 262)
-        assert frame() == initial, f"Back arrow did not close {tag}"
+        tap(452, 28)
+        assert frame() == initial, f"Header X did not close {tag}"
 
     place("location")
     expect(page.locator("#status")).to_contain_text("zuerst")
@@ -87,11 +87,11 @@ def smoke(context, url, dev):
     place("none")
     assert frame() == location_view and location_view != initial
     tap(440, 262)
-    tap(340, 207)
+    tap(210, 263)  # Clear sticker beside the menu
     expect(page.locator("#status")).to_contain_text("denselben Sticker")
     place("location")
     expect(page.locator("#status")).to_contain_text("Lagerort und Spulen")
-    tap(240, 235)
+    tap(310, 283)
     expect(page.locator("#status")).to_contain_text("Sticker geleert")
     page.click("#reset")
     place("bambu")
@@ -105,9 +105,9 @@ def smoke(context, url, dev):
 
     tap(220, 235)
     tap(240, 175)  # Location sticker
-    tap(200, 190)  # Trockenbox 2
+    tap(200, 211)  # Trockenbox 2
     place("ntag")
-    tap(240, 235)
+    tap(310, 283)
     expect(page.locator("#status")).to_contain_text("Lagerort-Sticker verifiziert")
     tap(240, 285)
     place("bambu")
@@ -123,16 +123,16 @@ def smoke(context, url, dev):
         expect(page.locator("#status")).to_contain_text("Webauftrag")
         place("ntag")
         expect(page.locator("#write-pill")).to_contain_text("Kein vollständiger")
-        tap(240, 235)
+        tap(310, 283)
         expect(page.locator("#write-pill")).to_contain_text("#42")
         page.click("#reset")
 
     tap(220, 285)  # New spool
     for _ in range(3):
-        tap(100, 80)  # Prusament > PLA > Galaxy Black
+        tap(100, 96)  # Prusament > PLA > Galaxy Black
     tap(380, 285)  # Next
     place("ntag")
-    tap(240, 235)
+    tap(310, 283)
     expect(page.locator("#status")).to_contain_text("Spule angelegt und Sticker zugeordnet")
     tap(350, 285)
     expect(page.locator("#status")).to_contain_text("#100")
@@ -140,9 +140,9 @@ def smoke(context, url, dev):
 
     tap(220, 235)  # Write sticker
     tap(240, 105)  # Spool sticker
-    tap(235, 155)  # Prusament #73
+    tap(235, 170)  # Prusament #73
     place("ntag")
-    tap(240, 235)
+    tap(310, 283)
     expect(page.locator("#status")).to_contain_text("Sticker verifiziert und zugeordnet")
     tap(350, 285)  # Close the write dialog before scanning again
     place("none")
@@ -164,7 +164,7 @@ def smoke(context, url, dev):
         frames.add(frame())
     page.mouse.up()
     assert len(frames) >= 3, "Details did not scroll during drag"
-    tap(416, 27)
+    tap(452, 28)
     tap(440, 262)
     tap(340, 70)
     before = frame()
@@ -172,7 +172,7 @@ def smoke(context, url, dev):
     page.mouse.wheel(0, 100)
     page.wait_for_function("old => document.querySelector('#screen').toDataURL() !== old",
                            arg=before, timeout=2500)
-    tap(416, 27)
+    tap(452, 28)
     place("none")
     tap(440, 262)
     tap(340, 163)  # Clear remains available after removal
@@ -182,20 +182,20 @@ def smoke(context, url, dev):
     place("none")
     expect(page.locator("#status")).to_contain_text("denselben Sticker")
     place("ntag")
-    tap(240, 235)
+    tap(310, 283)
     expect(page.locator("#status")).to_contain_text("geleert und freigegeben")
     tap(240, 285)
     expect(page.locator("#status")).to_contain_text("Leerer NFC-Sticker")
     place("none")
     tap(220, 235)
     tap(240, 105)  # Spool sticker
-    tap(240, 104)
+    tap(240, 123)
     place("ntag")
-    tap(240, 235)
+    tap(310, 283)
     expect(page.locator("#status")).to_contain_text("Sticker verifiziert und zugeordnet")
     tap(340, 285)
     expect(page.locator("#status")).to_contain_text("#42")
-    tap(40, 262)
+    tap(452, 28)
     expect(page.locator("#status")).to_contain_text("Spule oder NFC-Tag auflegen")
     page.click("#reset")
     x = box["x"] + box["width"] / 2
@@ -203,6 +203,9 @@ def smoke(context, url, dev):
     page.mouse.down()
     page.mouse.move(x, box["y"] + box["height"] / 2, steps=5)
     page.mouse.up()
+    # The first frame still shows the underlying page as the status sheet starts moving.
+    page.wait_for_function("old => document.querySelector('#screen').toDataURL() !== old",
+                           arg=initial, timeout=2500)
     assert frame() != initial, "Swipe up did not change the display"
     print("PASS", page.url)
     return page
