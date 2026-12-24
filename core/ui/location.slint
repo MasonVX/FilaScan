@@ -145,27 +145,32 @@ export component LocationStickerView inherits Rectangle {
                 : ReaderState.location-count + (root.de ? " Spulen eingelagert" : " spools stored");
         }
     }
-    Text {
-        x: 14px; y: 230px; height: 66px; width: parent.width - (ReaderState.can-clear-sticker ? 94px : 28px);
-        color: Theme.muted; font-size: Theme.caption; wrap: word-wrap;
-        horizontal-alignment: center; vertical-alignment: center;
-        text: ReaderState.filaman-offline ? (root.de ? "Offline · letzter Abgleich" : "Offline · last sync")
-            : !ReaderState.can-clear-sticker ? (root.de ? "Leeren mit FilaScan Import ab 0.6.0" : "Clear with FilaScan Import 0.6.0+")
-            : (root.de ? "Zum Umlagern zuerst Spule scannen" : "To move, scan a spool first");
+    if root.actions && ReaderState.can-clear-sticker: TouchArea {
+        y: 52px;
+        height: parent.height - self.y;
+        clicked => { root.actions = false; }
     }
-    if ReaderState.can-clear-sticker: ActionButton {
-        x: parent.width - 68px; y: 242px; width: 56px; height: 42px; label: "• • •";
-        accessible-label: root.de ? "Weitere Aktionen" : "More actions";
-        clicked => { root.actions = true; }
-    }
-    if root.actions && ReaderState.can-clear-sticker: Rectangle {
-        background: #0006;
-        TouchArea { clicked => { root.actions = false; } }
-        ActionButton {
-            x: parent.width - 222px; y: 181px; width: 210px; height: 50px;
+    HorizontalLayout {
+        x: 12px; y: 242px; width: parent.width - 24px; height: 42px;
+        spacing: 8px;
+        if !root.actions || !ReaderState.can-clear-sticker: Text {
+            horizontal-stretch: 1;
+            color: Theme.muted; font-size: Theme.caption; wrap: word-wrap;
+            horizontal-alignment: center; vertical-alignment: center;
+            text: ReaderState.filaman-offline ? (root.de ? "Offline · letzter Abgleich" : "Offline · last sync")
+                : !ReaderState.can-clear-sticker ? (root.de ? "Leeren mit FilaScan Import ab 0.6.0" : "Clear with FilaScan Import 0.6.0+")
+                : (root.de ? "Zum Umlagern zuerst Spule scannen" : "To move, scan a spool first");
+        }
+        if root.actions && ReaderState.can-clear-sticker: ActionButton {
+            horizontal-stretch: 1;
             normal-color: #49252d;
             label: root.de ? "Sticker leeren" : "Clear sticker";
             clicked => { root.actions = false; ReaderState.clear-sticker(); }
+        }
+        if ReaderState.can-clear-sticker: ActionButton {
+            width: 56px; label: "• • •";
+            accessible-label: root.de ? "Weitere Aktionen" : "More actions";
+            clicked => { root.actions = !root.actions; }
         }
     }
 }

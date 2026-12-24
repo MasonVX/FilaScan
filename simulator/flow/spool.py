@@ -21,7 +21,7 @@ def routes(add):
     add("location-menu", "Lagerort verwalten", "location-detail", "Aktionsmenü öffnen",
         [tap(440, 262)], "location-detail")
     add("location-clear", "Lagerort-Sticker leeren", "location-menu", "Sticker leeren",
-        [tap(340, 207)], "clear-ready")
+        [tap(210, 263)], "clear-ready")
     add("location-released", "Lagerort-Sticker freigegeben", "location-clear", "Leeren bestätigen",
         [tap(300, 283)], "clear-result")
     add("bambu", "Bambu-Spule scannen", "home", "Bambu-Tag auflegen",

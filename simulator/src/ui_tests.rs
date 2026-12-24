@@ -690,7 +690,10 @@ fn displays_spool_details_and_completes_an_interrupted_nfc_write() {
     assert_eq!(state.get_sticker_location(), "Trockenbox 2");
     act(Action::Tag { value: Tag::None });
     tap(440., 262.);
-    tap(340., 207.);
+    tap(340., 207.); // Tapping the location card only dismisses the menu.
+    assert!(!state.get_clearing_sticker());
+    tap(440., 262.);
+    tap(210., 263.);
     assert!(state.get_clearing_sticker() && !state.get_tag_can_confirm());
     act(Action::Tag { value: Tag::Location });
     assert!(!state.get_tag_can_confirm());
@@ -708,7 +711,7 @@ fn displays_spool_details_and_completes_an_interrupted_nfc_write() {
     assert!(!state.get_can_clear_sticker());
     act(Action::Mode { value: Mode::Online });
     tap(440., 262.);
-    tap(340., 207.);
+    tap(210., 263.);
     assert!(state.get_tag_can_confirm());
     state.invoke_confirm_tag_write(true);
     assert!(state.get_tag_assigned());
