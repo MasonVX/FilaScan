@@ -198,7 +198,7 @@ impl Model {
     pub fn plugin_version(&self) -> Option<&'static str> {
         let mode = if self.mode.offline() { self.last_connected } else { self.mode };
         match mode {
-            Mode::Online => Some("0.6.0"),
+            Mode::Online => Some("0.7.0"),
             Mode::Sticker => Some("0.3.0"),
             Mode::Legacy => Some("0.2.1"),
             _ => None,
@@ -213,7 +213,7 @@ impl Model {
     }
 
     pub fn cached_import(&self) -> bool {
-        self.mode.offline() && self.last_connected != Mode::Basic
+        self.mode.offline() && self.last_connected == Mode::Online
     }
 
     pub fn written(&self) -> bool {

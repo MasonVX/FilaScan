@@ -221,7 +221,7 @@ oben nach unten, um den Hinweis auf dem Startbildschirm zu prüfen.
 
 | Szenario | Erwartete Anzeige |
 | --- | --- |
-| Plugin 0.6.0 | NFC-Schreiben, Sticker leeren, Webaufträge und neue Spulen |
+| Plugin 0.7.0 | Filamentabgleich, NFC-Schreiben, Sticker leeren, Webaufträge und neue Spulen |
 | Plugin 0.3.0 | NFC-Schreiben für vorhandene Spulen am Gerät |
 | Plugin 0.2.1 | Import und Archivierung verfügbar, Updatehinweis für NFC |
 | Basismodus | Installation und Freigabe prüfen, keine Versionsangabe |

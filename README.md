@@ -19,7 +19,7 @@ WebAssembly. NFC, FilaMan and firmware updates are simulated.
 | Find an existing spool by its factory tag or assigned FilaMan sticker | No | Yes | Yes |
 | Move a spool using the touchscreen or an assigned location tag | No | Yes, with move permission | Yes |
 | Queue moves offline using the cached inventory on microSD | No | Yes | Yes |
-| Import a new Bambu Lab or OpenPrintTag spool | No | No | Yes |
+| Import a new Bambu Lab or OpenPrintTag spool | No | No | Yes, with plugin 0.7.0+ |
 | Archive a spool | No | No | Yes, online |
 | Write a sticker for a regular storage location without an identifier | No | No | Yes, online |
 | Write and assign a blank NTAG213, NTAG215 or NTAG216 sticker | No | No | Yes, online with plugin 0.3.0+ |
@@ -293,12 +293,12 @@ Bambu AMS locations whose identifier starts with `bambulab` are excluded. The
 spool is created only after the user chooses a regular storage location; Cancel
 leaves FilaMan unchanged.
 
-For new factory spools the scanner needs a plugin advertising `import_review`.
+For new factory spools the scanner needs FilaScan Import 0.7.0+ advertising `import_review`.
 It previews the scan with `POST /api/v1/devices/filascan/match-spool`.
 A unique, compatible match allows automatic import. Otherwise compare up to
 five suggestions, browse the same manufacturer's material in the catalog or
 confirm a new filament. Creating a filament requires a known diameter.
-**Cancel** leaves the inventory unchanged. Saving uses `/import-reviewed`
+Closing with **×** leaves the inventory unchanged. Saving uses `/import-reviewed`
 and checks the decision against the current catalog. Older plugins can still
 move known spools. Offline imports needing review stay on the SD card.
 Scan the spool again online to resolve them.

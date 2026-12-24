@@ -24,15 +24,34 @@ fn displays_spool_details_and_completes_an_interrupted_nfc_write() {
             end_y,
         })
     };
+    let advance = |ms| {
+        view.get_status_offset();
+        DRAG_TIME.set(DRAG_TIME.get() + Duration::from_millis(ms));
+        platform::update_timers_and_animations();
+        view.get_status_offset()
+    };
     let open_menu = || {
+        advance(190); // Settle a previous reset or simulated update restart.
         swipe(315., 145.);
         assert!(state.get_status_visible());
+        assert_eq!(advance(230), 0.);
         assert!(!state.get_update_page_visible());
     };
     let close_menu = || {
         swipe(10., 155.);
         assert!(!state.get_status_visible());
+        assert_eq!(advance(190), HEIGHT as f32);
     };
+
+    assert_eq!(view.get_status_offset(), HEIGHT as f32);
+    swipe(315., 145.);
+    assert!((1.0..319.0).contains(&advance(100)));
+    tap(220., 285.);
+    assert_eq!(state.get_wizard_step(), 0);
+    assert_eq!(advance(130), 0.);
+    swipe(10., 155.);
+    assert!((1.0..319.0).contains(&advance(80)));
+    assert_eq!(advance(110), HEIGHT as f32);
 
     act(Action::Reset);
     act(Action::Mode { value: Mode::Basic });
@@ -147,7 +166,7 @@ fn displays_spool_details_and_completes_an_interrupted_nfc_write() {
     assert!(!state.get_update_confirming());
     assert!(!state.get_update_page_visible());
     assert!(state.get_status_visible());
-    assert_eq!(model.borrow().plugin_version(), Some("0.6.0"));
+    assert_eq!(model.borrow().plugin_version(), Some("0.7.0"));
     for (mode, link) in [
         (Mode::Basic, LinkState::Basic),
         (Mode::Checking, LinkState::Checking),
@@ -167,7 +186,7 @@ fn displays_spool_details_and_completes_an_interrupted_nfc_write() {
             Mode::Offline | Mode::Nowifi => None,
             Mode::Basic | Mode::Checking | Mode::Denied => None,
             Mode::Sticker => Some("0.3.0"),
-            Mode::Online => Some("0.6.0"),
+            Mode::Online => Some("0.7.0"),
         };
         assert_eq!(model.borrow().plugin_version(), expected);
         assert_eq!(state.get_device().plugin_version.as_str(), expected.unwrap_or(""));
@@ -176,12 +195,13 @@ fn displays_spool_details_and_completes_an_interrupted_nfc_write() {
     act(Action::Mode { value: Mode::Offline });
     assert_eq!(model.borrow().plugin_version(), Some("0.2.1"));
     assert_eq!(state.get_device().plugin_version.as_str(), "0.2.1");
-    assert!(state.get_device().import_enabled);
+    assert!(!state.get_device().import_enabled);
     assert!(!state.get_can_choose_tag_spool());
     close_menu();
     open_menu();
     act(Action::Tap { x: 60., y: 18. });
     assert!(!state.get_status_visible());
+    advance(190);
     tap(220., 285.);
     assert!(!state.get_spool_picker());
     act(Action::Language {

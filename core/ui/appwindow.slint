@@ -16,6 +16,12 @@ export component AppWindow inherits Window {
     private property <bool> menu-locked: ReaderState.tag-busy || ReaderState.update-installing;
     private property <bool> menu-open: ReaderState.status-visible || ReaderState.update-page-visible;
 
+    out property <length> status-offset: root.menu-open ? 0px : root.height;
+    animate status-offset {
+        duration: root.menu-open ? 220ms : 180ms;
+        easing: ease-out;
+    }
+
     SwipeGestureHandler {
         width: parent.width;
         height: parent.height;
@@ -37,7 +43,7 @@ export component AppWindow inherits Window {
 
         // Keep the underlying view alive, including list positions and pending dialogs.
         Rectangle {
-            visible: !root.menu-open;
+            visible: root.status-offset > 0px;
             if ReaderState.reviewing && ReaderState.wizard-step == 0: ImportReview { }
             if ReaderState.wizard-step > 0: SpoolWizardView { }
             if ReaderState.wizard-step == 0 && (ReaderState.tag-kind-picker || ReaderState.tag-dialog || ReaderState.spool-picker): NfcTagView { }
@@ -69,7 +75,12 @@ export component AppWindow inherits Window {
                 }
             }
         }
-        if ReaderState.status-visible && !ReaderState.update-page-visible: DeviceStatusView { }
+        if (root.menu-open || root.status-offset < root.height) && !ReaderState.update-page-visible: DeviceStatusView {
+            y: root.status-offset;
+            height: root.height;
+        }
+        // Do not pass touches through to actions under the moving sheet.
+        if root.status-offset != (root.menu-open ? 0px : root.height): TouchArea { }
         if ReaderState.update-page-visible: UpdateView { }
     }
 }

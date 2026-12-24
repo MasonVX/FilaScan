@@ -119,7 +119,7 @@ export component ViewHeader inherits Rectangle {
 
 export component DeviceBar inherits Rectangle {
     height: root.detail ? 48px : 58px;
-    private property <bool> detail: ReaderState.status-visible;
+    in property <bool> detail;
     private property <bool> de: ReaderState.german;
 
     Rectangle {

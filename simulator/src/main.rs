@@ -275,7 +275,15 @@ impl Simulator {
 
     fn execute(&mut self, action: Action) -> Result<Snapshot, Box<dyn std::error::Error>> {
         let state = self.view.global::<ReaderState>();
+        #[cfg(not(target_arch = "wasm32"))]
+        let was_open = state.get_status_visible() || state.get_update_page_visible();
         apply_action(action, &self.view, &state, &self.model);
+        // The native snapshot protocol returns one settled frame per command.
+        #[cfg(not(target_arch = "wasm32"))]
+        if was_open != (state.get_status_visible() || state.get_update_page_visible()) {
+            self.view.get_status_offset();
+            DRAG_TIME.set(DRAG_TIME.get() + Duration::from_millis(230));
+        }
         advance_update(&state, &mut self.model.borrow_mut(), Instant::now());
         platform::update_timers_and_animations();
         #[cfg(not(target_arch = "wasm32"))]
@@ -568,7 +576,7 @@ fn scan(state: &ReaderState, model: &mut Model) {
         },
         has_inventory: cached,
         can_queue: cached,
-        import_enabled: plugin || model.cached_import(),
+        import_enabled: mode == Mode::Online || model.cached_import(),
         archive_enabled: plugin,
         move_enabled: plugin,
         binding_enabled: mode.can_write(),
