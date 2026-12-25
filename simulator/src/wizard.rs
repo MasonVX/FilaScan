@@ -178,6 +178,7 @@ pub fn connect_wizard(view: &AppWindow, model: &Rc<RefCell<Model>>) {
             Some(_) if id == 0 => Message("Filament und Spule angelegt", "Filament and spool created"),
             Some(_) => Message("Spule angelegt", "Spool created"),
         };
+        if id >= 0 { crate::printer::automatic(&s, 101); }
         s.set_status_text(message.text(s.get_german()).into());
     });
     s.on_start_spool_wizard(move || {

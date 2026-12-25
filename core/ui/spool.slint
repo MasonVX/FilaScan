@@ -283,6 +283,17 @@ export component SpoolView inherits Rectangle {
             actions := VerticalLayout {
                 padding: 6px;
                 spacing: 4px;
+                if ReaderState.printer-configured && ReaderState.filaman-spool-id != "" && !ReaderState.filaman-offline: ActionButton {
+                    label: root.de ? "Etikett drucken" : "Print label";
+                    enabled: !ReaderState.label-busy && !ReaderState.filaman-busy;
+                    clicked => {
+                        root.page = SpoolPage.overview;
+                        ReaderState.label-once = ReaderState.label-index;
+                        ReaderState.label-target = ReaderState.filaman-spool-id;
+                        ReaderState.label-material = ReaderState.material-name;
+                        ReaderState.printer-page = true;
+                    }
+                }
                 ActionButton {
                     label: root.de ? "Spulendetails" : "Spool details";
                     clicked => { root.page = SpoolPage.details; }

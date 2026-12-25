@@ -167,7 +167,7 @@ impl FilaManService {
         request_id: &str,
         uid: [u8; 7],
         previous_spool_id: Option<u64>,
-    ) -> Result<u64, String> {
+    ) -> Result<(u64,bool), String> {
         let settings = self.settings_for_scope(scope)?;
         if !self.can_create_spool() {
             return Err("FilaMan spool creation unavailable".into());
@@ -188,6 +188,6 @@ impl FilaManService {
         .await
         .map_err(|_| "FilaMan creation timed out; retry with the same request ID".to_string())??;
         self.settings_for_scope(scope)?;
-        created_id(&response).ok_or_else(|| "Unconfirmed FilaMan spool creation".into())
+        created_id(&response).map(|id| (id, response["status"] == "created")).ok_or_else(|| "Unconfirmed FilaMan spool creation".into())
     }
 }

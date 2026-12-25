@@ -15,6 +15,7 @@ on:
       - core/ui/**
       - core/src/spool.rs
       - core/src/app/spool_view.rs
+      - core/src/app/labels.rs
       - shared/src/type2.rs
       - scripts/build-simulator-wasm.sh
       - scripts/package-demo.sh

@@ -1,0 +1,70 @@
+import { ReaderState as S } from "app.slint";
+import { ActionButton, ViewHeader, Theme } from "components.slint";
+
+export component PrinterView inherits Rectangle {
+    background: Theme.canvas;
+    private property <bool> de: S.german;
+    private property <bool> manual: S.label-target != "";
+    private property <int> selected: root.manual ? S.label-once : S.label-index;
+    TouchArea { } // Keep taps off controls underneath the dialog.
+    VerticalLayout {
+        padding: 12px; padding-top: 4px; padding-bottom: 16px; spacing: 6px;
+        ViewHeader {
+            title: root.manual ? (root.de ? "Etikett drucken" : "Print label") : (root.de ? "Etikettendrucker" : "Label printer");
+            show-back: !root.manual;
+            show-close: root.manual;
+            back => { S.printer-page = false; }
+            close => { S.printer-page = false; }
+        }
+        Text {
+            height: 22px; color: Theme.accent; font-size: Theme.body; overflow: elide;
+            text: S.printer-name + " · " + S.printer-status;
+        }
+        Text {
+            height: 22px; color: Theme.ink; font-size: Theme.body; overflow: elide;
+            text: root.manual ? S.label-target + " · " + S.label-material
+                : S.label-result != "" ? S.label-result : (root.de ? "Druckvorlage auswählen" : "Select label template");
+        }
+        Flickable {
+            height: 142px;
+            viewport-height: max(self.height, templates.preferred-height);
+            templates := VerticalLayout {
+                width: parent.width; spacing: 4px;
+                for name[i] in S.label-templates: ActionButton {
+                    label: (i == root.selected ? "✓  " : "") + name;
+                    normal-color: i == root.selected ? #23565b : Theme.panel;
+                    enabled: !S.label-busy && !S.label-saving && !S.label-loading;
+                    clicked => {
+                        if root.manual { S.label-once = i; }
+                        else { S.label-save(i, S.label-auto); }
+                    }
+                }
+            }
+            if S.label-templates.length == 0: Text {
+                color: Theme.muted; font-size: Theme.body;
+                text: root.de ? "Keine freigegebene Vorlage" : "No shared templates";
+            }
+        }
+        if !root.manual: HorizontalLayout {
+            height: 42px; spacing: 6px;
+            ActionButton {
+                width: 140px;
+                label: root.de ? "Aktualisieren" : "Refresh";
+                enabled: !S.label-loading && !S.label-saving && !S.label-busy;
+                clicked => { S.label-refresh(); }
+            }
+            ActionButton {
+                label: (root.de ? "Bei Neuanlage: " : "On creation: ") + (S.label-auto ? (root.de ? "An" : "On") : (root.de ? "Aus" : "Off"));
+                primary: S.label-auto;
+                enabled: !S.label-saving && !S.label-loading && root.selected >= 0 && (S.printer-configured || S.label-auto);
+                clicked => { S.label-save(root.selected, !S.label-auto); }
+            }
+        }
+        if root.manual: ActionButton {
+            primary: true;
+            enabled: !S.label-busy && !S.label-loading && S.printer-configured && root.selected >= 0 && S.label-target == S.filaman-spool-id;
+            label: root.de ? "Ein Etikett drucken" : "Print one label";
+            clicked => { S.label-print(); }
+        }
+    }
+}

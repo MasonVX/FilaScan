@@ -28,6 +28,22 @@ WebAssembly. NFC, FilaMan and firmware updates are simulated.
 | Clear a FilaScan location sticker | No | No | Yes, online with plugin 0.6.0+ |
 | Clear a FilaScan spool sticker | No | No | Yes, online with plugin 0.4.2+ |
 
+### Optional spool labels
+
+With Label Printer 0.4.0 or later, grant the registered device print access
+and share the desired templates in FilaMan. The device needs `spools:read`.
+Manual printing works independently of FilaScan Import.
+
+Swipe up and choose **Label printer** to check status, select a template and
+enable **On creation**. This defaults to off. Preferences on microSD apply to
+the current server and device registration. From a registered spool choose
+**••• → Print label** to confirm one label with an optional one-time template.
+
+Only a confirmed, first online creation can trigger automatic printing.
+Rescans, moves and offline synchronization never trigger a print. Inventory
+operations remain independent. Check the physical printer before requesting
+another label if delivery is uncertain. FilaScan never queues or retries prints.
+
 Beta 6 and later support [creating a spool from the FilaMan catalog](docs/filaman-new-spool.md)
 and starting a sticker write from FilaMan. Both require an online scanner
 authorized in FilaScan Import 0.4.0 or later.

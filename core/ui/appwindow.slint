@@ -1,4 +1,5 @@
 import { ReaderState, DeviceStatus, LinkState } from "app.slint";
+import { PrinterView } from "printer.slint";
 import { IdleView } from "home.slint";
 import { DeviceStatusView } from "status.slint";
 import { SpoolView } from "spool.slint";
@@ -32,7 +33,9 @@ export component AppWindow inherits Window {
 
         swiped => {
             if self.handle-swipe-down && self.current-position.y > self.pressed-position.y + 40px {
-                if ReaderState.update-page-visible {
+                if ReaderState.printer-page {
+                    ReaderState.printer-page = false;
+                } else if ReaderState.update-page-visible {
                     ReaderState.update-confirming = false;
                     ReaderState.update-page-visible = false;
                 } else {
@@ -82,5 +85,20 @@ export component AppWindow inherits Window {
         // Do not pass touches through to actions under the moving sheet.
         if root.status-offset != (root.menu-open ? 0px : root.height): TouchArea { }
         if ReaderState.update-page-visible: UpdateView { }
+        if ReaderState.printer-page: PrinterView { }
+        if ReaderState.label-notice && !ReaderState.printer-page && !ReaderState.update-page-visible: Rectangle {
+            x: 8px; y: 6px; height: 46px; width: parent.width - 16px;
+            background: #254451; border-radius: 8px;
+            Text {
+                x: 10px; width: parent.width - 56px; font-size: 16px; color: white;
+                vertical-alignment: center; overflow: elide;
+                text: ReaderState.label-result;
+            }
+            Image {
+                x: parent.width - 36px; y: 11px; width: 24px; height: 24px;
+                source: @image-url("close.svg");
+            }
+            TouchArea { clicked => { ReaderState.label-notice = false; } }
+        }
     }
 }

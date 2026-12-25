@@ -85,6 +85,15 @@ def smoke(context, url, dev):
         tap(452, 28)
         assert frame() == initial, f"Header X did not close {tag}"
 
+    place("bambu")
+    tap(440, 262)
+    tap(350, 69)  # Print label
+    tap(140, 180)  # One-time template
+    tap(220, 282)
+    expect(page.locator("#status")).to_contain_text("#42 · Gesendet")
+    tap(450, 28)
+    page.click("#reset")
+
     place("location")
     expect(page.locator("#status")).to_contain_text("zuerst")
     location_view = frame()

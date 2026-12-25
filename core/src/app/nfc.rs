@@ -27,7 +27,7 @@ struct Creation {
     uid: Option<[u8; 7]>,
 }
 
-fn request_uuid() -> String {
+pub(super) fn request_uuid() -> String {
     let rng = esp_hal::rng::Rng::new();
     let [a, b, c, d] = core::array::from_fn(|_| rng.random());
     format!("{a:08x}-{:04x}-4{:03x}-{:04x}-{:04x}{d:08x}",
@@ -245,7 +245,7 @@ impl ReaderController {
         let Some(request) = self.filaman.take_web_request() else { return };
         let (scope, id) = (request.scope, request.id);
         if self.review.is_none() && !state.get_tag_kind_picker() && state.get_wizard_step() == 0 && state.get_can_choose_tag_spool() && !state.get_tag_dialog() && !state.get_spool_picker()
-            && !state.get_status_visible() && !state.get_choosing_location() && !state.get_filaman_busy()
+            && !state.get_status_visible() && !state.get_printer_page() && !state.get_choosing_location() && !state.get_filaman_busy()
             && !state.get_update_page_visible() && !state.get_update_installing() && !state.get_reading()
             && !state.get_tag_busy() && self.nfc_session.is_none()
         {
@@ -551,6 +551,7 @@ impl ReaderController {
     fn create_for_sticker(&mut self, sticker: Sticker) {
         let Some(session) = self.nfc_session.as_mut() else { return };
         let Some(creation) = session.creation.as_mut() else { return };
+        let immediate = creation.uid.is_none() && !self.filaman.is_offline();
         creation.uid = Some(sticker.uid);
         let request = creation.clone();
         let scope = session.scope.clone();
@@ -568,7 +569,11 @@ impl ReaderController {
             let result = service.create_spool(&scope, request.filament_id, request.location_id,
                 request.weight, &request.request_id, sticker.uid, None).await;
             if let Some(controller) = weak.upgrade() {
-                controller.borrow_mut().creation_result(sticker, result);
+                let mut controller = controller.borrow_mut();
+                if let Ok((id, created)) = result {
+                    controller.auto_label(&scope, id, created, immediate);
+                }
+                controller.creation_result(sticker, result.map(|(id, _)| id));
             }
         }).is_err() {
             state.set_creation_submitted(false);

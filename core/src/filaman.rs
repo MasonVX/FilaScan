@@ -30,6 +30,7 @@ use crate::{
 };
 
 mod catalog;
+mod printer;
 mod mode;
 mod import_payload;
 mod offline;
@@ -167,6 +168,7 @@ struct ExistingSpool {
 pub enum StorageOutcome {
     Review(Value),
     Applied {
+        created: bool,
         spool_id: u64,
         location_id: u64,
         location_name: String,
@@ -606,7 +608,7 @@ impl FilaManService {
                 remaining.push(operation);
                 continue;
             } else if let Some(spool) = &operation.spool {
-                self.apply_storage_online(&settings, spool, operation.location_id, None).await
+                self.apply_storage_online(&settings, spool, operation.location_id, None).await.map(|(id, _)| id)
             } else {
                 Err("Saved location operation has no spool".into())
             };
@@ -1013,8 +1015,8 @@ impl FilaManService {
             });
         }
         let result = async {
-            let spool_id = if let Some(id) = existing {
-                self.move_spool_with_settings(&settings, id, location_id).await?
+            let (spool_id, created) = if let Some(id) = existing {
+                (self.move_spool_with_settings(&settings, id, location_id).await?, false)
             } else {
                 let spool = spool.ok_or("No spool to store")?;
                 if !reviewed {
@@ -1033,7 +1035,7 @@ impl FilaManService {
                 self.update_pending_import(scope, spool, false).await?;
                 id
             };
-            Ok(StorageOutcome::Applied { spool_id, location_id, location_name: location_name.into() })
+            Ok(StorageOutcome::Applied { created, spool_id, location_id, location_name: location_name.into() })
         }.await;
         let outcome = match result {
             Ok(outcome) => Ok(outcome),
@@ -1070,19 +1072,19 @@ impl FilaManService {
         Ok(())
     }
 
-    async fn apply_storage_online(&self, settings: &FilaManSettings, spool: &FilamentSpool, location_id: u64, decision: Option<Value>) -> Result<u64, String> {
+    async fn apply_storage_online(&self, settings: &FilaManSettings, spool: &FilamentSpool, location_id: u64, decision: Option<Value>) -> Result<(u64, bool), String> {
         if let Some(existing) = self.find_spool(settings, spool).await? {
             if existing.location_id != Some(location_id) {
                 self.move_spool_with_settings(settings, existing.id, location_id).await?;
             }
-            return Ok(existing.id);
+            return Ok((existing.id, false));
         }
 
         let response = self.import_spool_inner(settings, spool, location_id, decision).await?;
         if response.status != "created" {
             self.move_spool_with_settings(settings, response.spool_id, location_id).await?;
         }
-        Ok(response.spool_id)
+        Ok((response.spool_id, response.status == "created"))
     }
 
     async fn enqueue_storage(&self, spool: Option<&FilamentSpool>, scope: &FilaManScope, existing: Option<PendingMove>, location_id: u64, location_name: &str) -> Result<(), String> {

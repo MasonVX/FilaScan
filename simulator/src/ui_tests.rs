@@ -54,6 +54,55 @@ fn displays_spool_details_and_completes_an_interrupted_nfc_write() {
     assert_eq!(advance(110), HEIGHT as f32);
 
     act(Action::Reset);
+    let saved = labels::Preferences { automatic: true, template: "preset:42".into() };
+    let caps = labels::Capabilities::parse(serde_json::json!({"api_version":1,"configured":true,
+        "templates":[{"id":"default","name":"Standard"}],"default_template_id":"default"})).unwrap();
+    caps.apply(&state, &saved);
+    assert!(!state.get_label_auto());
+    assert_eq!(state.get_label_index(), -1, "do not substitute the default after a revocation");
+    act(Action::Reset);
+    assert!(!state.get_label_auto());
+    open_menu();
+    tap(100.,292.);
+    assert!(state.get_printer_page());
+    tap(315.,282.);
+    assert!(state.get_label_auto());
+    tap(25.,26.);
+    close_menu();
+    act(Action::Tag { value: Tag::Bambu });
+    assert!(!state.get_label_notice());
+    tap(440.,262.);
+    tap(350.,69.);
+    assert_eq!(state.get_label_target(),"#42");
+    tap(160.,194.);
+    assert_eq!(state.get_label_once(),1);
+    assert_eq!(state.get_label_index(),0);
+    act(Action::Printer {value:"timeout".into()});
+    tap(220.,282.);
+    assert!(state.get_label_result().contains("unklar"));
+    tap(360.,28.);
+    act(Action::Mode { value: Mode::Offline });
+    act(Action::Mode { value: Mode::Online });
+    assert!(!state.get_label_notice());
+    act(Action::Printer {value:"removed".into()});
+    assert!(!state.get_label_auto());
+    assert_eq!(state.get_label_index(),-1);
+    for unavailable in ["missing","denied","unconfigured"] {
+        act(Action::Printer {value:unavailable.into()});
+        assert!(!state.get_printer_configured());
+    }
+    for (mode, expected) in [("confirmed","bestätigt"),("offline","offline"),("busy","belegt")] {
+        act(Action::Printer {value:mode.into()});
+        state.invoke_label_save(0,true);
+        printer::automatic(&state,77);
+        assert!(state.get_label_result().contains(expected));
+        state.set_label_notice(false);
+    }
+    act(Action::Mode { value: Mode::Offline });
+    printer::automatic(&state,78);
+    act(Action::Mode { value: Mode::Online });
+    assert!(!state.get_label_notice());
+    act(Action::Reset);
     act(Action::Mode { value: Mode::Basic });
     act(Action::WebWrite);
     assert!(!state.get_tag_dialog());
@@ -626,9 +675,13 @@ fn displays_spool_details_and_completes_an_interrupted_nfc_write() {
     assert!(!state.get_tag_can_confirm());
     act(Action::Tag { value: Tag::Ntag });
     assert!(state.get_tag_can_confirm());
+    state.invoke_label_save(0, true);
     tap(310., 283.);
     assert!(state.get_tag_assigned());
     assert_eq!(state.get_tag_prompt(), "Spool created and sticker assigned");
+    assert!(state.get_label_result().contains("#100"));
+    state.set_label_notice(false);
+    state.invoke_label_save(0, false);
     assert_eq!(model.borrow().created.len(), 1);
     assert_eq!(model.borrow().bound_spool(), Some(Spool::Created(100)));
     state.invoke_cancel_tag_write();

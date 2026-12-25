@@ -1,5 +1,19 @@
 # FilaScan-Simulator
 
+## Etikettendrucker
+
+Vom unteren Rand hochwischen und **Etikettendrucker** öffnen. Eine Vorlage
+wählen und bei Bedarf **Bei Neuanlage** einschalten. Eine vorhandene Spule
+kann über **••• → Etikett drucken** mit einer einmaligen Vorlage gedruckt werden.
+Der Simulator nutzt ausschließlich Testdaten. Es gibt keine Verbindung zu
+einem Drucker. Zurücksetzen deaktiviert die Automatik wieder.
+
+In der Entwickleransicht (`?mode=dev`) simuliert das Feld **Etikettendrucker**
+unter anderem eine fehlende Freigabe, eine entfernte Vorlage, einen belegten
+Drucker oder eine verlorene Antwort. Die Druckmeldung lässt sich durch
+Antippen ausblenden. Bei der Online-Neuanlage über den Assistenten oder
+beim bestätigten Import lässt sich die Automatik testen.
+
 ## Interaktives UI-Flowchart
 
 Im Projektverzeichnis mit Python 3 und der stabilen Rust-Toolchain ausführen.

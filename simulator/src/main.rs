@@ -30,6 +30,9 @@ use slint::{
 };
 
 mod fixtures;
+#[path = "../../core/src/app/labels.rs"]
+mod labels;
+mod printer;
 #[path = "../../core/src/app/match_choices.rs"]
 mod match_choices;
 #[cfg(test)]
@@ -118,6 +121,7 @@ enum Action {
     Mode {
         value: Mode,
     },
+    Printer { value: String },
     Fault {
         value: Fault,
     },
@@ -175,6 +179,7 @@ struct Snapshot {
     message: String,
     mode: Mode,
     plugin_version: Option<&'static str>,
+    printer: String,
     fault: Fault,
     supports_swipe: bool,
     tag: Tag,
@@ -195,6 +200,8 @@ struct Snapshot {
 // SpoolView's private overlays share the "spool" state.
 #[cfg(not(target_arch = "wasm32"))]
 fn screen_name(s: &ReaderState) -> &'static str {
+    if s.get_printer_page() { return if s.get_label_target().is_empty() { "printer" } else { "print-label" }; }
+    if s.get_label_notice() { return "print-result"; }
     if s.get_update_page_visible() {
         return match () {
             _ if s.get_update_countdown() > 0 => "countdown",
@@ -293,7 +300,9 @@ impl Simulator {
         });
 
         let model = self.model.borrow();
-        let message = if state.get_tag_dialog() || state.get_spool_picker() {
+        let message = if state.get_label_notice() {
+            state.get_label_result()
+        } else if state.get_tag_dialog() || state.get_spool_picker() {
             state.get_tag_prompt()
         } else {
             state.get_status_text()
@@ -315,6 +324,7 @@ impl Simulator {
             message: message.to_string(),
             mode: model.mode,
             plugin_version: model.plugin_version(),
+            printer: state.get_simulated_printer().to_string(),
             fault: model.fault,
             supports_swipe: true,
             tag: model.tag,
@@ -412,10 +422,15 @@ fn apply_action(action: Action, view: &AppWindow, state: &ReaderState, model: &R
             }
             scan(state, &mut model.borrow_mut());
         }
+        Action::Printer { value } => {
+            state.set_simulated_printer(value.into());
+            printer::refresh(state);
+        }
         Action::Fault { value } => model.borrow_mut().fault = value,
         Action::Mode { value } => {
             let mut model = model.borrow_mut();
             model.set_mode(value);
+            if !value.connected() { state.set_printer_page(false); }
             if value.connected() {
                 model.sync_locations();
             }
@@ -500,6 +515,7 @@ fn apply_action(action: Action, view: &AppWindow, state: &ReaderState, model: &R
         Action::Tap { x, y } => dispatch_pointer_path(view, x, y, x, y),
         Action::Swipe { x, y, end_x, end_y } => dispatch_pointer_path(view, x, y, end_x, end_y),
         Action::Reset => {
+            printer::reset(state);
             let mut model = model.borrow_mut();
             *model = Model::default();
             state.set_reviewing(false);
@@ -561,6 +577,7 @@ fn scan(state: &ReaderState, model: &mut Model) {
     let de = state.get_german();
     let text = |german, english| Message(german, english).text(de);
     let mode = model.mode;
+    printer::refresh(state);
     state.set_creating_spool(model.pending_creation.is_some());
     state.set_can_create_spool(mode == Mode::Online);
     let plugin = matches!(mode, Mode::Online | Mode::Sticker | Mode::Legacy);
@@ -793,6 +810,7 @@ fn show_spool_choices(state: &ReaderState, model: &Model) {
 }
 
 fn connect(view: &AppWindow, model: &Rc<RefCell<Model>>) {
+    printer::connect(view);
     wizard::connect_wizard(view, model);
     let state = view.global::<ReaderState>();
     let (weak, model_ref) = (view.as_weak(), model.clone());
@@ -933,7 +951,11 @@ fn connect(view: &AppWindow, model: &Rc<RefCell<Model>>) {
         let clearing = model.clearing;
         let location_write = model.target_location.is_some();
         let release_failed = clearing && model.fault == Fault::Binding;
+        let before = model.created.len();
         let result = model.confirm_write(clear);
+        if model.created.len() > before {
+            printer::automatic(&state, 99 + model.created.len() as u64);
+        }
         state.set_tag_assigned(result.is_ok());
         let message = match result {
             Ok(()) if clearing && location_write => Message("Sticker geleert. Lagerort und Spulen bleiben erhalten.",

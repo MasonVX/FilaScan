@@ -1,5 +1,5 @@
 import { ReaderState, LinkState } from "app.slint";
-import { Theme, DeviceBar, ConnectionText } from "components.slint";
+import { ActionButton, Theme, DeviceBar, ConnectionText } from "components.slint";
 
 component FeatureRow inherits Rectangle {
     in property <string> label;
@@ -111,41 +111,55 @@ export component DeviceStatusView inherits Rectangle {
             vertical-alignment: center;
             font-size: Theme.caption;
         }
-        Rectangle {
-            height: 52px;
-            background: update-touch.pressed ? Theme.panel : #203643;
-            border-radius: 8px;
-            HorizontalLayout {
-                padding-left: Theme.margin;
-                padding-right: Theme.margin;
-                spacing: 8px;
-                Text {
-                    text: "Firmware";
-                    color: Theme.ink;
-                    font-size: Theme.body;
-                    font-weight: 600;
-                    vertical-alignment: center;
-                }
-                Text {
-                    text: ReaderState.current-version;
-                    color: Theme.muted;
-                    font-size: Theme.caption;
-                    horizontal-stretch: 1;
-                    vertical-alignment: center;
-                    overflow: elide;
-                }
-                Text {
-                    text: "Updates ›";
-                    color: Theme.accent;
-                    font-size: Theme.body;
-                    vertical-alignment: center;
+        HorizontalLayout {
+            height: 52px; spacing: 6px;
+            if root.online: ActionButton {
+                width: 211px; height: 52px;
+                label: root.de ? "Etikettendrucker ›" : "Label printer ›";
+                clicked => {
+                    ReaderState.label-target = "";
+                    ReaderState.printer-page = true;
+                    ReaderState.label-refresh();
                 }
             }
-            update-touch := TouchArea {
-                enabled: !ReaderState.update-installing && !ReaderState.tag-busy;
-                clicked => {
-                    ReaderState.update-page-visible = true;
-                    if !ReaderState.update-checking { ReaderState.update-page-opened(); }
+            Rectangle {
+                horizontal-stretch: 1;
+                height: 52px;
+                background: update-touch.pressed ? Theme.panel : #203643;
+                border-radius: 8px;
+                HorizontalLayout {
+                    padding-left: Theme.margin;
+                    padding-right: Theme.margin;
+                    spacing: 8px;
+                    Text {
+                        visible: !root.online;
+                        text: root.online ? "" : "Firmware";
+                        color: Theme.ink;
+                        font-size: Theme.body;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                    }
+                    Text {
+                        text: ReaderState.current-version;
+                        color: Theme.muted;
+                        font-size: Theme.caption;
+                        horizontal-stretch: 1;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+                    Text {
+                        text: "Updates ›";
+                        color: Theme.accent;
+                        font-size: Theme.body;
+                        vertical-alignment: center;
+                    }
+                }
+                update-touch := TouchArea {
+                    enabled: !ReaderState.update-installing && !ReaderState.tag-busy;
+                    clicked => {
+                        ReaderState.update-page-visible = true;
+                        if !ReaderState.update-checking { ReaderState.update-page-opened(); }
+                    }
                 }
             }
         }

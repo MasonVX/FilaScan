@@ -38,6 +38,25 @@ export struct DeviceStatus {
 export struct MatchChoice { id: int, name: string, reason: string }
 
 export global ReaderState {
+    in-out property <string> simulated-printer;
+    in-out property <bool> printer-page;
+    in-out property <bool> printer-configured;
+    in-out property <string> printer-name: "Label Printer";
+    in-out property <string> printer-status;
+    in-out property <[string]> label-templates;
+    in-out property <int> label-index: -1;
+    in-out property <int> label-once: -1;
+    in-out property <bool> label-auto;
+    in-out property <bool> label-busy;
+    in-out property <bool> label-loading;
+    in-out property <bool> label-saving;
+    in-out property <string> label-target;
+    in-out property <string> label-material;
+    in-out property <string> label-result;
+    in-out property <bool> label-notice;
+    callback label-save(int, bool);
+    callback label-refresh();
+    callback label-print();
     in-out property <bool> reviewing;
     in-out property <string> review-scan;
     in-out property <[MatchChoice]> candidates;

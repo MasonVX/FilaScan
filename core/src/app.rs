@@ -26,6 +26,8 @@ use crate::{
 };
 
 mod nfc;
+mod labels;
+mod printer;
 mod wizard;
 mod review;
 mod match_choices;
@@ -102,6 +104,8 @@ pub struct ReaderController {
     spool_choice_scope: Option<FilaManScope>,
     current_location_id: Option<u64>,
     offline_pending: bool,
+    import_retry: bool,
+    printer: printer::Printer,
     connectivity_timer: slint::Timer,
     _reader: Rc<RefCell<RfidReader>>,
 }
@@ -146,6 +150,8 @@ pub fn init_app(
         spool_choice_scope: None,
         current_location_id: None,
         offline_pending: false,
+        import_retry: false,
+        printer: printer::Printer::default(),
         connectivity_timer: slint::Timer::default(),
         _reader: reader.clone(),
     }));
@@ -173,6 +179,7 @@ pub fn init_app(
                     state.set_can_create_spool(state.get_can_choose_tag_spool() && service.can_create_spool());
                     if let Some(controller) = weak_controller.upgrade() {
                         let mut controller = controller.borrow_mut();
+                        controller.poll_printer();
                         controller.poll_web_write();
                         let scope_is_current = controller.inventory_scope.is_some()
                             && controller.inventory_scope == service.scope() && service.integration_enabled();
@@ -263,6 +270,7 @@ pub fn init_app(
     nfc::connect_ui(&controller, &initial_window);
     wizard::connect(&controller);
     review::connect(&controller);
+    printer::connect(&controller);
 
     let reader_observer: Rc<RefCell<dyn RfidReaderObserver>> = controller.clone();
     reader.borrow_mut().subscribe(Rc::downgrade(&reader_observer));
@@ -373,6 +381,7 @@ impl ReaderController {
         self.inventory_scope = None;
         self.armed_for_location = false;
         self.current_location_id = None;
+        self.import_retry = false;
         self.offline_pending = false;
         let window = self.ui.unwrap();
         let state = window.global::<ReaderState>();
@@ -689,6 +698,7 @@ impl ReaderController {
             return;
         }
         let active_id = self.active_tray_uid.clone();
+        let immediate = !self.offline_pending && !self.import_retry && !service.is_offline();
         let spawn_result = spawner.spawn_heap(async move {
             let result = service
                 .store_spool_at(
@@ -702,6 +712,9 @@ impl ReaderController {
                 .await;
             if let Some(controller) = weak.upgrade() {
                 let mut controller = controller.borrow_mut();
+                if let Ok(StorageOutcome::Applied { spool_id, created, .. }) = &result {
+                    controller.auto_label(&scope, *spool_id, *created, immediate);
+                }
                 if controller.active_tray_uid == active_id && controller.filaman.scope().as_ref() == Some(&scope) {
                     controller.finish_spool_storage(spool, Some(scope), location, result);
                 }
@@ -730,6 +743,7 @@ impl ReaderController {
                 self.open_review(location, preview);
             }
             Ok(StorageOutcome::Applied {
+                created: _,
                 spool_id,
                 location_id,
                 location_name,
@@ -783,6 +797,7 @@ impl ReaderController {
                 }.into());
             }
             Err(error) => {
+                self.import_retry = true;
                 self.pending_spool = spool;
                 state.set_choosing_location(true);
                 state.set_location_prompt(if error == "FilaMan returned HTTP 409" && self.registered_spool_id.is_none() {

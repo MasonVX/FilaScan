@@ -69,6 +69,16 @@ def capture(binary):
     nfc.routes(add)
     group = "Gerät & Updates"
     updates(add)
+    group = "Etikettendrucker"
+    def tap(x, y):
+        return dict(action="tap", x=x, y=y)
+    add("printer", "Etikettendrucker", "status", "Etikettendrucker öffnen", [tap(110,292)], "printer")
+    add("printer-auto", "Automatik aktiv", "printer", "Bei Neuanlage einschalten", [tap(330,280)], "printer")
+    add("print-label", "Etikett bestätigen", "menu", "Etikett drucken", [tap(350,69)], "print-label")
+    add("print-template", "Einmalige Vorlage", "print-label", "Compact wählen", [tap(160,194)], "print-label")
+    add("print-result", "Versand ohne Bestätigung", "print-template", "Drucken", [tap(250,282)], "print-result")
+    add("print-unknown", "Unklarer Druckausgang", "print-label", "Antwortverlust simulieren",
+        [dict(action="printer",value="timeout"),tap(250,282)], "print-result")
     return list(nodes.values())
 
 

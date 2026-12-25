@@ -33,6 +33,7 @@ ALLOWED_ACTIONS = {
     "language",
     "mode",
     "tag",
+    "printer",
     "fault",
     "reset",
     "tap",
@@ -45,6 +46,7 @@ ALLOWED_VALUES = {
     "mode": {"online", "sticker", "legacy", "offline", "basic", "checking", "nowifi", "denied"},
     "language": {"de", "en"},
     "tag": {"none", "bambu", "prusament", "ntag", "locked", "location"},
+    "printer": {"ready","busy","offline","timeout","missing","denied","confirmed","unconfigured","removed"},
     "fault": {"none", "interrupted", "swap", "readback", "binding"},
 }
 
