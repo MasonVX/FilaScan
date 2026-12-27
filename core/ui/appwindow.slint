@@ -87,6 +87,9 @@ export component AppWindow inherits Window {
                     if event.kind == PointerEventKind.up && event.button == PointerEventButton.left
                             && self.mouse-y < self.pressed-y - 40px {
                         ReaderState.status-visible = true;
+                        if ReaderState.plugin-online || ReaderState.device.link == LinkState.basic {
+                            ReaderState.label-refresh();
+                        }
                     }
                 }
                 Rectangle {

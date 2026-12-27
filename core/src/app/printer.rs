@@ -17,7 +17,7 @@ pub(super) fn connect(c: &Rc<RefCell<ReaderController>>) {
     let s = window.global::<ReaderState>();
     s.on_label_refresh(move || {
         if let Some(c) = weak.upgrade() {
-            c.borrow_mut().discover_printer(true);
+            c.borrow_mut().discover_printer();
         }
     });
     let weak = Rc::downgrade(c);
@@ -60,12 +60,12 @@ impl ReaderController {
             }
             if scope.is_some() && !self.filaman.is_offline() && !s.get_label_loading() && !s.get_label_busy() && !s.get_label_saving() {
                 self.printer.scope = scope;
-                self.discover_printer(false);
+                self.discover_printer();
             }
         }
     }
 
-    fn discover_printer(&mut self, live: bool) {
+    fn discover_printer(&mut self) {
         let Some(scope) = self.printer.scope.clone() else { return };
         let w = self.ui.unwrap();
         let s = w.global::<ReaderState>();
@@ -102,7 +102,7 @@ impl ReaderController {
                 let Some(c) = weak.upgrade() else { return };
                 let w = c.borrow().ui.unwrap();
                 let s = w.global::<ReaderState>();
-                let check = live && caps.as_ref().is_some_and(|c| c.configured && c.has_templates());
+                let check = caps.as_ref().is_some_and(|cap| cap.configured && cap.has_templates());
                 {
                     let mut c = c.borrow_mut();
                     if c.printer.scope.as_ref() != Some(&scope) || service.scope().as_ref() != Some(&scope) {
@@ -119,8 +119,6 @@ impl ReaderController {
                         } else if !cap.has_templates() {
                             s.set_printer_no_template(true);
                             s.set_printer_status(c.t("No shared template", "Keine Vorlage freigegeben").into());
-                        } else if !check {
-                            s.set_printer_status(c.t("Not checked", "Nicht geprüft").into());
                         }
                     } else {
                         s.set_printer_missing(error.contains("404"));

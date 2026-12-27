@@ -70,7 +70,9 @@ fn displays_spool_details_and_completes_an_interrupted_nfc_write() {
     assert_eq!(state.get_label_index(), -1, "do not substitute the default after a revocation");
     act(Action::Reset);
     assert!(!state.get_label_auto());
+    state.set_printer_status("Nicht geprüft".into());
     open_menu();
+    assert_eq!(state.get_printer_status().as_str(), "Bereit");
     apply_action(Action::Tap { x: 200., y: 140. }, &view, &state, &model);
     assert!(state.get_features_page());
     start_panel_animation(&view);
