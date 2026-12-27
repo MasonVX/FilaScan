@@ -1,15 +1,19 @@
 # Neue Spulen und Schreibaufträge aus FilaMan
 
+Für die Gerätefunktionen wird eine passende Version des Spool Scanner-Plugins mit
+`/devices/spool-scanner/` benötigt. Firmware und Plugin gemeinsam aktualisieren.
+Der Scanner verwendet ausschließlich die neuen Gerätepfade.
+
 ## 1. Webintegration zuerst
 
 - FilaMan startet über die vorhandene Spulenaktion einen Auftrag für ein aktives Gerät. Spool Scanner meldet seine IP bereits per Heartbeat und empfängt POST /api/v1/rfid/write auf Port 80.
 - Nur positive Spulen-IDs akzeptieren. Keine Lagerort-Tags, kein Ersetzen, keine parallelen Aufträge. Erweiterte Felder ändern das kompakte NDEF-Format nicht.
-- Der Aufruf enthält keine Signatur. Der HTTP-Handler kennt die Quell-IP nicht. Daher über FilaScan Import 0.4.0 den offenen Auftrag des registrierten Geräts mit Ziel und Zeitfenster prüfen. Spulendaten aus FilaMan laden und lokal bestätigen lassen. Die lokale Schreibfunktion bleibt ab Plugin 0.3.0 verfügbar.
+- Der Aufruf enthält keine Signatur. Der HTTP-Handler kennt die Quell-IP nicht. Daher über das Spool Scanner-Plugin den offenen Auftrag des registrierten Geräts mit Ziel und Zeitfenster prüfen. Spulendaten aus FilaMan laden und lokal bestätigen lassen.
 - UID und freie Slots prüfen, schreiben, dieselbe UID zurücklesen, konfliktgeschützt binden. Ergebnis über /devices/rfid-result melden. Nach erfolgreicher Bindung nur UID melden, da eine erneute native Zuweisung mit spool_id fremde Chips ersetzen kann. Abbruch, Timeout und Verbindungsfehler gesondert testen.
 
 ## 2. Neue Spule aus dem Katalog
 
-- Gerätetoken im isolierten Backend prüfen. Der native POST /spools verlangt spools:create. Die Standardregistrierung vergibt dieses Recht nicht. FilaScan Import 0.4.0 bietet deshalb autorisierten Geräten POST /devices/filascan/spools mit filament_id, location_id, filament_weight_g und request_id (UUID). Die Antwort liefert spool_id. Dieselbe Anfrage darf bei Wiederholung keine zweite Spule erzeugen.
+- Gerätetoken im isolierten Backend prüfen. Der native POST /spools verlangt spools:create. Die Standardregistrierung vergibt dieses Recht nicht. Eine passende Version des Spool Scanner-Plugins bietet autorisierten Geräten POST /devices/spool-scanner/spools mit filament_id, location_id, filament_weight_g und request_id (UUID). Die Antwort liefert spool_id. Dieselbe Anfrage darf bei Wiederholung keine zweite Spule erzeugen.
 - Nur vorhandene Filamente der eigenen Instanz anbieten, auch ohne Bestand. Native Hersteller, Filamente und Lagerorte seitenweise laden. Nur belegte Hersteller- und Materialfilter zeigen. Produktbilder erst nach Auswahl laden.
 - Neu, Füllmenge netto als Restmenge, Gesamtgewicht inklusive Leerspule. Keine Waage, kein externer Katalog und keine Offline-Neuanlage.
 
@@ -22,7 +26,7 @@
 
 ## Lokaler Prüfstand
 
-Der Webstart setzt ein für FilaScan Import 0.4.0 freigegebenes Gerät voraus.
+Der Webstart setzt ein für das Spool Scanner-Plugin freigegebenes Gerät voraus.
 Der FilaMan-Server muss die beim Heartbeat gemeldete Geräte-IP im lokalen
 Netz per HTTP auf Port 80 erreichen. In der Spulenverwaltung die RFID-Aktion
 für eine Spule mit freiem Platz starten und Spool Scanner auswählen. Erst nach
@@ -44,7 +48,7 @@ Gerätefirmware angebunden. Der Test am physischen Leser steht noch aus.
 ## Ablauf auf dem Gerät
 
 1. **Neue Spule anlegen** öffnen. Dafür muss das Gerät online und in
-   FilaScan Import 0.4.0 für die Neuanlage und NFC-Zuordnung freigegeben sein.
+   das Spool Scanner-Plugin für die Neuanlage und NFC-Zuordnung freigegeben sein.
 2. Hersteller, Material und Filament aus FilaMan wählen. Die Füllmenge
    stammt aus dem Filamentprofil, ersatzweise sind 1000 g voreingestellt.
    Den ersten verfügbaren Lagerort prüfen und bei Bedarf per Liste oder

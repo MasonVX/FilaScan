@@ -32,8 +32,8 @@ export global ConnectionText {
         && !ReaderState.device.binding-enabled && ReaderState.device.plugin-outdated;
     out property <string> write-reason: !ReaderState.reader-available
         ? (de ? "NFC-Leser nicht bereit" : "NFC reader not ready")
-        : link == LinkState.basic ? (de ? "Benötigt FilaScan Import ab 0.3.0" : "Requires FilaScan Import 0.3.0 or later")
-        : needs-update ? (de ? "FilaScan Import auf 0.3.0 oder neuer aktualisieren" : "Update FilaScan Import to 0.3.0 or later")
+        : link == LinkState.basic ? (de ? "Passendes Spool Scanner-Plugin nötig" : "Requires a compatible Spool Scanner plugin")
+        : needs-update ? (de ? "Spool Scanner-Plugin aktualisieren" : "Update the Spool Scanner plugin")
         : link == LinkState.offline ? (de ? "FilaMan-Verbindung erforderlich" : "Connect to FilaMan to write stickers")
         : link == LinkState.plugin && !ReaderState.device.binding-enabled
             ? (de ? "Plugin meldet keine Schreibfunktion" : "Plugin reports no write support")

@@ -623,7 +623,7 @@ fn scan(state: &ReaderState, model: &mut Model) {
         binding_enabled: mode.can_write(),
         pending: model.pending_count(),
         plugin_version: model.plugin_version().unwrap_or_default().into(),
-        plugin_outdated: model.plugin_version() == Some("0.2.1"),
+        plugin_outdated: model.plugin_version() == Some("Demo-Legacy"),
     });
     if !state.get_can_archive_spool() || !state.get_choosing_location() {
         state.set_confirming_archive(false);

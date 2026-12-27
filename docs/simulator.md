@@ -211,7 +211,7 @@ Kanal wieder her. Dabei wird auch der virtuelle NFC-Sticker geleert.
 
 ## Neue Spulen und Webaufträge lokal testen
 
-Mit **Plugin 0.6.0** bleibt **••• → Sticker leeren** auch nach dem Abnehmen des zugeordneten Stickers verfügbar. Lege denselben Sticker wieder auf und bestätige das Leeren. **Fertig** führt zum Startbildschirm. Dort kannst du den leeren Sticker einer anderen oder einer neuen Spule zuordnen. Das **×** oben rechts schließt die Spulen- oder Lagerortansicht. Der Pfeil oben links führt in mehrstufigen Dialogen einen Schritt zurück.
+Mit **Plugin Demo** bleibt **••• → Sticker leeren** auch nach dem Abnehmen des zugeordneten Stickers verfügbar. Lege denselben Sticker wieder auf und bestätige das Leeren. **Fertig** führt zum Startbildschirm. Dort kannst du den leeren Sticker einer anderen oder einer neuen Spule zuordnen. Das **×** oben rechts schließt die Spulen- oder Lagerortansicht. Der Pfeil oben links führt in mehrstufigen Dialogen einen Schritt zurück.
 Beide verwenden Beispieldaten. Der Simulator verbindet sich nicht mit FilaMan.
 
 - **Neue Spule anlegen** öffnet die Auswahl von Hersteller, Material und Farbe.
@@ -235,9 +235,9 @@ oben nach unten, um den Hinweis auf dem Startbildschirm zu prüfen.
 
 | Szenario | Erwartete Anzeige |
 | --- | --- |
-| Plugin 0.7.0 | Filamentabgleich, NFC-Schreiben, Sticker leeren, Webaufträge und neue Spulen |
-| Plugin 0.3.0 | NFC-Schreiben für vorhandene Spulen am Gerät |
-| Plugin 0.2.1 | Import und Archivierung verfügbar, Updatehinweis für NFC |
+| Plugin Demo | Filamentabgleich, NFC-Schreiben, Sticker leeren, Webaufträge und neue Spulen |
+| Plugin Demo-NFC | NFC-Schreiben für vorhandene Spulen am Gerät |
+| Plugin Demo-Legacy | Import und Archivierung verfügbar, Updatehinweis für NFC |
 | Basismodus | Installation und Freigabe prüfen, keine Versionsangabe |
 | Offline oder kein WLAN | SD-Kopie, zuletzt bekannte Version, kein NFC-Schreiben |
 | Verbindungsprüfung | Prüfung läuft, keine Versionsangabe |

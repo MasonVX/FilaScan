@@ -36,7 +36,7 @@ export global Features {
         : S.device.inventory-sync-age == "0 min" ? (de ? "Gerade eben" : "Just now")
         : de ? "Vor " + S.device.inventory-sync-age : S.device.inventory-sync-age + " ago";
     private property <string> printer-hint: !online ? connect
-        : S.printer-missing ? (de ? "Installiere Label Printer ab 0.4.0 in FilaMan. Gib dem Gerät Druckzugriff und eine Vorlage frei. Manuell druckst du auch ohne FilaScan Import." : "Install Label Printer 0.4.0+ in FilaMan. Grant print access and share a template. Manual printing works without FilaScan Import.")
+        : S.printer-missing ? (de ? "Installiere Label Printer ab 0.4.0 in FilaMan. Gib dem Gerät Druckzugriff und eine Vorlage frei. Manuell druckst du auch ohne Scanner-Plugin." : "Install Label Printer 0.4.0+ in FilaMan. Grant print access and share a template. Manual printing works without the scanner plugin.")
         : S.printer-denied ? (de ? "Erlaube diesem Gerät in FilaMan das Lesen von Spulen und im Label-Printer-Plugin das Drucken." : "Grant this device spool read access in FilaMan and printing permission in Label Printer.")
         : S.printer-no-template ? (de ? "Gib in Label Printer mindestens eine Druckvorlage für dieses Gerät frei. Öffne anschließend die Druckereinstellungen." : "Share a template with this device in Label Printer, then open printer settings.")
         : !S.printer-configured ? (de ? "Prüfe in FilaMan das Plugin Label Printer, den Drucker und die freigegebenen Vorlagen." : "Check Label Printer, the printer setup and shared templates in FilaMan.")
@@ -69,26 +69,26 @@ export global Features {
                 : (de ? "FilaMan prüft beim Speichern, ob das Gerät Spulen verschieben darf." : "When you save, FilaMan checks whether the device may move spools."),
         }, {
             title: de ? "Spulen importieren" : "Import spools",
-            status: import-queue ? later : !online ? unavailable : S.device.import-enabled ? ready : (de ? "Plugin ab 0.7.0" : "Plugin 0.7.0+"),
+            status: import-queue ? later : !online ? unavailable : S.device.import-enabled ? ready : (de ? "Plugin prüfen" : "Check plugin"),
             tone: import-queue ? Theme.caution : online && S.device.import-enabled ? Theme.accent : Theme.muted,
             purpose: de ? "Scanne eine neue Bambu-Lab- oder OpenPrintTag-Spule, um sie in FilaMan anzulegen." : "Scan a new Bambu Lab or OpenPrintTag spool to add it to FilaMan.",
             hint: import-queue ? queued : !online ? connect : !S.device.import-enabled
-                ? (de ? "Installiere oder aktualisiere FilaScan Import auf mindestens 0.7.0 und prüfe die Gerätefreigabe." : "Install or update FilaScan Import to 0.7.0 or later and check device access.")
+                ? (de ? "Aktualisiere das Spool Scanner-Plugin in FilaMan und prüfe die Gerätefreigabe." : "Update the Spool Scanner plugin in FilaMan and check device access.")
                 : (de ? "Bei mehreren passenden Filamenten wählst du den richtigen Eintrag selbst aus." : "If several filaments match, you choose the correct entry."),
         }, {
             title: de ? "Spulen archivieren" : "Archive spools",
             status: S.can-archive-spool ? ready : basic ? plugin : online ? restricted : unavailable,
             tone: S.can-archive-spool ? Theme.accent : Theme.muted,
             purpose: de ? "Entferne eine verbrauchte Spule aus dem aktiven Bestand. Die Historie bleibt in FilaMan erhalten." : "Remove an empty spool from active stock while keeping its history in FilaMan.",
-            hint: !online ? connect : !S.can-archive-spool ? (de ? "Prüfe die Installation von FilaScan Import und die Freigabe zum Archivieren." : "Check FilaScan Import and the permission to archive spools.")
+            hint: !online ? connect : !S.can-archive-spool ? (de ? "Prüfe die Installation des Spool Scanner-Plugins und die Freigabe zum Archivieren." : "Check the Spool Scanner plugin and the permission to archive spools.")
                 : (de ? "Scanne die Spule, tippe auf den Lagerort und wähle „Spule archivieren“." : "Scan the spool, tap its location and select Archive spool."),
         }, {
             title: de ? "Sticker schreiben" : "Write stickers",
-            status: !S.reader-available ? ConnectionText.write-reason : S.can-choose-tag-spool ? ready : !online ? unavailable : basic || ConnectionText.needs-update ? (de ? "Plugin ab 0.3.0" : "Plugin 0.3.0+") : restricted,
+            status: !S.reader-available ? ConnectionText.write-reason : S.can-choose-tag-spool ? ready : !online ? unavailable : basic || ConnectionText.needs-update ? (de ? "Plugin prüfen" : "Check plugin") : restricted,
             tone: S.can-choose-tag-spool ? Theme.accent : Theme.muted,
             purpose: de ? "Verknüpfe eine Spule mit einem leeren NTAG213, 215 oder 216. Hersteller-Tags bleiben unverändert." : "Link a spool to a blank NTAG213, 215 or 216. Factory tags stay unchanged.",
             hint: !S.reader-available ? (de ? "Prüfe den Anschluss des NFC-Lesers." : "Check the NFC reader connection.") : !online ? connect
-                : basic || ConnectionText.needs-update ? (de ? "Installiere FilaScan Import ab 0.3.0 in FilaMan und gib das Gerät für die Zuordnung frei." : "Install FilaScan Import 0.3.0+ in FilaMan and authorize this device to assign stickers.")
+                : basic || ConnectionText.needs-update ? (de ? "Installiere das passende Spool Scanner-Plugin in FilaMan und gib das Gerät für die Zuordnung frei." : "Install the matching Spool Scanner plugin in FilaMan and authorize this device to assign stickers.")
                 : !S.can-choose-tag-spool ? ConnectionText.write-reason : (de ? "Wähle die Spule aus und halte nur den leeren Sticker bis zur Bestätigung an den Leser." : "Select the spool and hold only the blank sticker against the reader until confirmed."),
         }, {
             title: de ? "Etiketten drucken" : "Print labels",

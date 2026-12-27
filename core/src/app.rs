@@ -485,7 +485,7 @@ impl ReaderController {
                     state.set_status_text(if offline && !inventory_known {
                         self.t("Offline inventory is not available yet", "Offline-Inventar ist noch nicht verfügbar")
                     } else {
-                        self.t("Update FilaScan Import for filament matching.", "Für den Filamentabgleich FilaScan Import aktualisieren.")
+                        self.t("Update the scanner plugin for filament matching.", "Für den Filamentabgleich das Scanner-Plugin aktualisieren.")
                     }.into());
                     return;
                 }

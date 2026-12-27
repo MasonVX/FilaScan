@@ -334,7 +334,7 @@ impl FilaManService {
         if !self.can_auto_assign() {
             return;
         }
-        let path = format!("/devices/filascan/spools/{spool_id}/auto-assign");
+        let path = format!("/devices/spool-scanner/spools/{spool_id}/auto-assign");
         match self.api_post_with_settings(&settings, &path, &json!({})).await {
             Ok(reply) if reply.get("armed").and_then(Value::as_bool) == Some(true) => {
                 self.log_info(&format!("FilaMan auto-assignment armed for spool #{spool_id}"));
@@ -808,7 +808,7 @@ impl FilaManService {
 
     async fn probe_plugin(&self, settings: &FilaManSettings) -> Result<bool, String> {
         let response = with_timeout(HEARTBEAT_TIMEOUT, self.api_request_with_settings(
-            settings, Method::Get, "/devices/filascan/status", None, ApiAuthentication::DeviceToken,
+            settings, Method::Get, "/devices/spool-scanner/status", None, ApiAuthentication::DeviceToken,
         )).await.map_err(|_| "FilaMan plugin status request timed out")?;
         if FilaManScope::from_settings(settings) != self.scope() {
             return Err("FilaMan registration changed while checking the connection".into());
@@ -838,7 +838,7 @@ impl FilaManService {
         let changed = self.plugin_features.replace(Some(plugin)) != Some(plugin);
         if changed {
             self.log_info(match plugin.label() {
-                "plugin" => "FilaMan connection supports FilaScan Import features",
+                "plugin" => "FilaMan connection supports Spool Scanner features",
                 _ => "FilaMan base mode active (native inventory and location API)",
             });
         }
@@ -1002,7 +1002,7 @@ impl FilaManService {
         }
         if existing.is_none() {
             if !self.can_import() {
-                return Err("Creating a spool requires FilaScan Import".into());
+                return Err("Creating a spool requires the Spool Scanner plugin".into());
             }
             let spool = spool.ok_or("No spool to import")?;
             validate_spool(spool).map_err(String::from)?;
@@ -1037,7 +1037,7 @@ impl FilaManService {
                 let spool = spool.ok_or("No spool to store")?;
                 if !reviewed {
                     let (_, payload) = import_payload::build(spool, location_id, true)?;
-                    let preview = self.api_post_with_settings(&settings, "/devices/filascan/match-spool", &payload).await?;
+                    let preview = self.api_post_with_settings(&settings, "/devices/spool-scanner/match-spool", &payload).await?;
                     match preview["status"].as_str() {
                         Some("matched") => (),
                         Some("selection_required" | "not_found") if preview["revision"].is_string() => {
@@ -1135,7 +1135,7 @@ impl FilaManService {
 
     pub async fn archive_spool(&self, spool_id: u64, scope: &FilaManScope) -> Result<ArchiveOutcome, String> {
         if !self.can_archive() {
-            return Err("Archiving a spool requires FilaScan Import".into());
+            return Err("Archiving a spool requires the Spool Scanner plugin".into());
         }
         if spool_id == 0 {
             return Err("FilaMan spool is invalid".to_string());
@@ -1245,7 +1245,7 @@ impl FilaManService {
         if self.can_write_tags() {
             let response = self.api_post_with_settings(
                 settings,
-                "/devices/filascan/rfid-tags/resolve",
+                "/devices/spool-scanner/rfid-tags/resolve",
                 &json!({ "spool_id": spool_id, "chip_uid": hex::encode_upper(uid) }),
             ).await?;
             if response.get("status").and_then(Value::as_str) != Some("found")
@@ -1289,7 +1289,7 @@ impl FilaManService {
             return Err("Location tag unavailable or assignment pending".into());
         }
         let settings = self.settings_for_scope(scope)?;
-        let result = self.api_post_with_settings(&settings, "/devices/filascan/rfid-tags/resolve",
+        let result = self.api_post_with_settings(&settings, "/devices/spool-scanner/rfid-tags/resolve",
             &json!({"chip_uid": hex::encode_upper(uid)})).await?;
         if result.get("status").and_then(Value::as_str) != Some("not_found")
             || result.get("chip_uid").and_then(Value::as_str).and_then(parse_type2_uid) != Some(uid)
@@ -1326,9 +1326,9 @@ impl FilaManService {
 
     pub async fn release_sticker(&self, scope: &FilaManScope, id: u64, uid: [u8; 7], verified_empty: bool, location: bool) -> Result<(), String> {
         let (supported, key, route) = if location {
-            (self.can_clear_location(), "location_id", "/devices/filascan/rfid-tags/release-location")
+            (self.can_clear_location(), "location_id", "/devices/spool-scanner/rfid-tags/release-location")
         } else {
-            (self.can_clear_sticker(), "spool_id", "/devices/filascan/rfid-tags/release")
+            (self.can_clear_sticker(), "spool_id", "/devices/spool-scanner/rfid-tags/release")
         };
         if !supported || self.offline.bindings().iter().any(|b| &b.scope == scope && b.uid == uid) {
             return Err("Sticker release unavailable or assignment pending".into());
@@ -1420,11 +1420,11 @@ impl FilaManService {
 
     async fn request_tag_binding(&self, binding: &PendingBinding, bind: bool) -> Result<(), String> {
         if !self.can_write_tags() {
-            return Err("Writing and assigning stickers requires a compatible FilaScan Import plugin".into());
+            return Err("Writing and assigning stickers requires a compatible Spool Scanner plugin".into());
         }
         let settings = self.settings_for_scope(&binding.scope)?;
         let uid = hex::encode_upper(binding.uid);
-        let path = if bind { "/devices/filascan/rfid-tags/bind" } else { "/devices/filascan/rfid-tags/check" };
+        let path = if bind { "/devices/spool-scanner/rfid-tags/bind" } else { "/devices/spool-scanner/rfid-tags/check" };
         let mut body = json!({ "spool_id": binding.spool_id, "chip_uid": uid });
         if let Some(source) = binding.previous_spool_id {
             if !self.can_reuse_sticker() { return Err("Sticker reuse is unavailable".into()); }
@@ -1619,13 +1619,13 @@ impl FilaManService {
             return Err("FilaMan registration changed".into());
         }
         if !self.can_import() {
-            return Err("Creating a spool requires FilaScan Import".into());
+            return Err("Creating a spool requires the Spool Scanner plugin".into());
         }
         let extended = self.plugin_features.get().is_some_and(|p| p.openprinttag_metadata);
         let (spool_type, mut payload) = import_payload::build(spool, location_id, extended)?;
         if let Some(decision) = decision { payload["decision"] = decision; }
         let response = self
-            .api_post_with_settings(settings, &format!("/devices/filascan/import-reviewed?type={spool_type}"), &payload)
+            .api_post_with_settings(settings, &format!("/devices/spool-scanner/import-reviewed?type={spool_type}"), &payload)
             .await?;
         let result: ImportResponse = serde_json::from_value(response).map_err(|error| format!("invalid FilaMan plugin import response: {error}"))?;
         if !matches!(result.status.as_str(), "created" | "existing" | "updated") {
@@ -1645,7 +1645,7 @@ impl FilaManService {
         if plugin.move_location {
             let response = self.api_post_with_settings(
                 settings,
-                &format!("/devices/filascan/spools/{spool_id}/location"),
+                &format!("/devices/spool-scanner/spools/{spool_id}/location"),
                 &json!({ "location_id": location_id }),
             ).await?;
             let result: MoveResponse = serde_json::from_value(response)
@@ -1689,7 +1689,7 @@ impl FilaManService {
     }
 
     async fn archive_spool_inner(&self, settings: &FilaManSettings, spool_id: u64) -> Result<ArchiveResponse, String> {
-        let response = self.api_post_with_settings(settings, &format!("/devices/filascan/spools/{spool_id}/archive"), &json!({})).await?;
+        let response = self.api_post_with_settings(settings, &format!("/devices/spool-scanner/spools/{spool_id}/archive"), &json!({})).await?;
         let result: ArchiveResponse =
             serde_json::from_value(response).map_err(|error| format!("invalid FilaMan plugin archive response: {error}"))?;
         if result.status != "archived" || result.spool_id != spool_id {

@@ -22,7 +22,7 @@ SD-Dateien und lädt beim Start die jüngste gültige Version.
 
 ## FilaMan-Basismodus
 
-Ohne autorisiertes FilaScan Import verwendet Spool Scanner das native Inventar und
+Ohne autorisiertes Scanner-Plugin verwendet Spool Scanner das native Inventar und
 die native Lagerort-API. Bereits vorhandene Spulen werden anhand ihrer
 bestehenden Kennungen gefunden. Für neue Lagerortänderungen braucht das
 Gerätetoken die Berechtigung `spool_events:create_move_location`. Import,

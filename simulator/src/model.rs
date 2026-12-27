@@ -198,9 +198,9 @@ impl Model {
     pub fn plugin_version(&self) -> Option<&'static str> {
         let mode = if self.mode.offline() { self.last_connected } else { self.mode };
         match mode {
-            Mode::Online => Some("0.7.0"),
-            Mode::Sticker => Some("0.3.0"),
-            Mode::Legacy => Some("0.2.1"),
+            Mode::Online => Some("Demo"),
+            Mode::Sticker => Some("Demo-NFC"),
+            Mode::Legacy => Some("Demo-Legacy"),
             _ => None,
         }
     }

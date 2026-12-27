@@ -88,7 +88,7 @@ impl FilaManService {
             self.api_request_with_settings(
                 &settings,
                 Method::Get,
-                "/devices/filascan/catalog",
+                "/devices/spool-scanner/catalog",
                 None,
                 ApiAuthentication::DeviceToken,
             ),
@@ -183,7 +183,7 @@ impl FilaManService {
         }
         let response = with_timeout(
             HEARTBEAT_TIMEOUT,
-            self.api_post_with_settings(&settings, "/devices/filascan/spools", &payload),
+            self.api_post_with_settings(&settings, "/devices/spool-scanner/spools", &payload),
         )
         .await
         .map_err(|_| "FilaMan creation timed out; retry with the same request ID".to_string())??;

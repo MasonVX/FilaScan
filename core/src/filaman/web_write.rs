@@ -48,7 +48,7 @@ impl FilaManService {
 
     async fn pending_web_stamp(&self, scope: &FilaManScope, id: u64) -> Result<String, String> {
         let settings = self.settings_for_scope(scope)?;
-        let path = format!("/devices/filascan/web-write/{id}");
+        let path = format!("/devices/spool-scanner/web-write/{id}");
         let result = self
             .api_request_with_settings(&settings, Method::Get, &path, None, ApiAuthentication::DeviceToken)
             .await?;

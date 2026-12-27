@@ -158,7 +158,7 @@ export component LocationStickerView inherits Rectangle {
             color: Theme.muted; font-size: Theme.caption; wrap: word-wrap;
             horizontal-alignment: center; vertical-alignment: center;
             text: ReaderState.filaman-offline ? (root.de ? "Offline · letzter Abgleich" : "Offline · last sync")
-                : !ReaderState.can-clear-sticker ? (root.de ? "Leeren mit FilaScan Import ab 0.6.0" : "Clear with FilaScan Import 0.6.0+")
+                : !ReaderState.can-clear-sticker ? (root.de ? "Zum Leeren Plugin prüfen" : "Check plugin support for clearing")
                 : (root.de ? "Zum Umlagern zuerst Spule scannen" : "To move, scan a spool first");
         }
         if root.actions && ReaderState.can-clear-sticker: ActionButton {

@@ -71,7 +71,7 @@
 
       <section id="filaman" hidden>
         <h2 data-i18n="filamanIntegration">FilaMan integration</h2>
-        <p class="section-description" data-i18n="filamanDescription">Basic mode shows and moves existing spools. FilaScan Import adds spool import, archiving, and NFC sticker assignment.</p>
+        <p class="section-description" data-i18n="filamanDescription">Basic mode shows and moves existing spools. The Spool Scanner plugin adds spool import, archiving, and NFC sticker assignment.</p>
 
         <label for="filaman-url" data-i18n="filamanUrl">FilaMan URL</label>
         <input id="filaman-url" type="url" autocomplete="off" spellcheck="false" placeholder="http://192.168.5.20:8000">
@@ -84,7 +84,7 @@
         <div id="filaman-registration-form">
           <label for="filaman-device-code" data-i18n="deviceCode">Device registration code</label>
           <input id="filaman-device-code" type="text" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" maxlength="6" placeholder="ABC123">
-          <p class="field-help" data-i18n="deviceCodeHelp">Create a device in FilaMan and enter its 6-character one-time code. For plugin features, authorize the device on the FilaScan Import page.</p>
+          <p class="field-help" data-i18n="deviceCodeHelp">Create a device in FilaMan and enter its 6-character one-time code. For plugin features, authorize the device in the Spool Scanner plugin.</p>
           <button id="filaman-register" type="button" data-i18n="registerDevice">Register device</button>
         </div>
 
@@ -116,7 +116,7 @@
 
       <section id="ota" hidden>
         <h2 data-i18n="firmwareUpdate">Firmware update</h2>
-        <p class="section-description" data-i18n="firmwareDescription">Check for and install Spool Scanner releases published through GitHub.</p>
+        <p class="section-description" data-i18n="firmwareDescription">Check for and install Spool Scanner firmware releases published through GitHub.</p>
         <p id="ota-version" class="field-help"></p>
         <label for="ota-channel" data-i18n="updateChannel">Update channel</label>
         <select id="ota-channel">
@@ -144,15 +144,15 @@
           catalogDescription: 'The catalog is downloaded directly from BambuStudio and cached on the SD card.', catalogUrl: 'Catalog JSON URL',
           autoUpdate: 'Update automatically every 24 hours', saveCatalog: 'Save catalog settings', updateNow: 'Update now',
           filamanIntegration: 'FilaMan integration',
-          filamanDescription: "Basic mode shows and moves existing spools. FilaScan Import adds spool import, archiving, and NFC sticker assignment.",
-          pluginRelease: 'FilaScan Import releases', pluginVersion: 'FilaScan Import version',
+          filamanDescription: "Basic mode shows and moves existing spools. The Spool Scanner plugin adds spool import, archiving, and NFC sticker assignment.",
+          pluginRelease: 'Spool Scanner plugin releases', pluginVersion: 'Scanner plugin version',
           filamanUrl: 'FilaMan URL', httpHelp: 'HTTP is supported for trusted local networks but sends the device token and spool data without transport encryption.',
           caCertificate: 'TLS CA certificate (PEM, HTTPS only)', caHelp: 'Optional for HTTP. For HTTPS, use the CA certificate that issued the certificate for your FilaMan hostname.',
-          deviceCode: 'Device registration code', deviceCodeHelp: 'Create a device in FilaMan and enter its 6-character one-time code. For plugin features, authorize the device on the FilaScan Import page.', registerDevice: 'Register device',
+          deviceCode: 'Device registration code', deviceCodeHelp: 'Create a device in FilaMan and enter its 6-character one-time code. For plugin features, authorize the device in the Spool Scanner plugin.', registerDevice: 'Register device',
           registered: 'Registered', logoutDevice: 'Log out', logoutHelp: 'Logging out removes the stored token from Spool Scanner. Delete or revoke the device separately in FilaMan.', deviceLabel: 'Device',
           enableFilaman: 'Enable FilaMan integration', saveFilaman: 'Save FilaMan settings', testConnection: 'Test connection',
           filaManSpoolPageSize: 'Spools per request', filaManSpoolPageSizeHelp: 'Smaller pages reduce response size during inventory sync and spool lookup. Default: 10.',
-          firmwareUpdate: 'Firmware update', firmwareDescription: 'Check for and install Spool Scanner releases published through GitHub.',
+          firmwareUpdate: 'Firmware update', firmwareDescription: 'Check for and install Spool Scanner firmware releases published through GitHub.',
           updateChannel: 'Update channel', stable: 'Stable',
           checkUpdates: 'Check for updates', installUpdate: 'Install update', updateNotChecked: 'No update check has been run.', currentVersion: 'Current version',
         },
@@ -163,11 +163,11 @@
           catalogDescription: 'Der Katalog wird direkt aus BambuStudio geladen und auf der SD-Karte zwischengespeichert.', catalogUrl: 'Katalog-JSON-URL',
           autoUpdate: 'Alle 24 Stunden automatisch aktualisieren', saveCatalog: 'Katalogeinstellungen speichern', updateNow: 'Jetzt aktualisieren',
           filamanIntegration: 'FilaMan-Integration',
-          filamanDescription: 'Im Basismodus kannst du vorhandene Spulen anzeigen und verschieben. FilaScan Import ergänzt Import, Archivierung und NFC-Sticker-Zuordnung.',
-          pluginRelease: 'FilaScan Import-Versionen', pluginVersion: 'FilaScan Import-Version',
+          filamanDescription: 'Im Basismodus kannst du vorhandene Spulen anzeigen und verschieben. Das Plugin „Spool Scanner“ ergänzt Import, Archivierung und NFC-Sticker-Zuordnung.',
+          pluginRelease: 'Scanner-Plugin herunterladen', pluginVersion: 'Scanner-Plugin-Version',
           filamanUrl: 'FilaMan-URL', httpHelp: 'HTTP wird für vertrauenswürdige lokale Netzwerke unterstützt, überträgt Geräte-Token und Spulendaten jedoch unverschlüsselt.',
           caCertificate: 'TLS-CA-Zertifikat (PEM, nur HTTPS)', caHelp: 'Für HTTP optional. Verwende für HTTPS das CA-Zertifikat, das das Zertifikat des FilaMan-Hostnamens ausgestellt hat.',
-          deviceCode: 'Geräte-Registrierungscode', deviceCodeHelp: 'Lege in FilaMan ein Gerät an und trage dessen sechsstelligen Einmalcode ein. Für Plugin-Funktionen autorisierst du das Gerät auf der FilaScan-Import-Seite.', registerDevice: 'Gerät registrieren',
+          deviceCode: 'Geräte-Registrierungscode', deviceCodeHelp: 'Lege in FilaMan ein Gerät an und trage dessen sechsstelligen Einmalcode ein. Für Plugin-Funktionen autorisierst du das Gerät im Plugin „Spool Scanner“.', registerDevice: 'Gerät registrieren',
           registered: 'Registriert', logoutDevice: 'Abmelden', logoutHelp: 'Beim Abmelden wird der gespeicherte Token vom Gerät entfernt. Lösche oder widerrufe das Gerät separat in FilaMan.', deviceLabel: 'Gerät',
           enableFilaman: 'FilaMan-Integration aktivieren', saveFilaman: 'FilaMan-Einstellungen speichern', testConnection: 'Verbindung testen',
           filaManSpoolPageSize: 'Spulen pro Abruf', filaManSpoolPageSizeHelp: 'Kleinere Seiten verkürzen die Antworten beim Bestandsabgleich und bei der Spulensuche. Standard: 10.',
@@ -361,7 +361,7 @@
           disabled: tr('Integration disabled', 'Integration deaktiviert'),
           checking: tr('Checking FilaMan features', 'FilaMan-Funktionen werden geprüft'),
           native: tr('Basic mode', 'Basismodus'),
-          plugin: 'FilaScan Import'
+          plugin: 'Spool Scanner'
         };
         filamanStatus.textContent = `${config.busy ? tr('Working', 'In Arbeit') : config.state} · ${connection} · ${cache} · ${pending} · ${modes[config.mode] || modes.checking}`;
         const pluginInfo = document.querySelector('#filaman-plugin');
@@ -370,7 +370,7 @@
           const label = config.offline ? tr('Last known plugin version', 'Zuletzt bekannte Plugin-Version') : translations[currentLanguage].pluginVersion;
           pluginInfo.append(`${label}: ${config.plugin_version} · `);
         }
-        pluginInfo.append(tr('NFC stickers require version 0.3.0 or later. ', 'NFC-Sticker benötigen Version 0.3.0 oder neuer. '));
+        pluginInfo.append(tr('NFC writing requires the Spool Scanner plugin with the new device API. ', 'Zum Schreiben ist das Spool Scanner-Plugin mit neuer Geräte-API erforderlich. '));
         const releaseLink = document.createElement('a');
         releaseLink.href = 'https://github.com/MasonVX/filascan-import/releases';
         releaseLink.target = '_blank';

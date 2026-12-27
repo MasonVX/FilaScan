@@ -21,28 +21,33 @@ If setup mode opens, select **Spool Scanner** on your phone or computer.
 Older firmware advertises **FilaScan**. The local address remains
 `filascan.local` and firmware downloads keep their `FilaScan-` filenames.
 
-## Which features need FilaScan Import?
+## Which features need the Spool Scanner plugin?
 
-| Task | Standalone | FilaMan without plugin | FilaMan with [FilaScan Import](https://github.com/MasonVX/filascan-import) |
+**Update the plugin and firmware together.** The plugin must provide
+`/api/v1/devices/spool-scanner/`. Published plugin versions through 1.0.1 use the old
+prefix. There is no fallback to those routes. Native FilaMan features
+remain available with the corresponding device permissions.
+
+| Task | Standalone | FilaMan without plugin | FilaMan with [Spool Scanner](https://github.com/MasonVX/filascan-import) |
 | --- | --- | --- | --- |
 | Read Bambu Lab or OpenPrintTag factory tags and view spool details | Yes | Yes | Yes |
 | Find an existing spool by its factory tag or assigned FilaMan sticker | No | Yes | Yes |
 | Move a spool using the touchscreen or an assigned location tag | No | Yes, with move permission | Yes |
 | Queue moves offline using the cached inventory on microSD | No | Yes | Yes |
-| Import a new Bambu Lab or OpenPrintTag spool | No | No | Yes, with plugin 0.7.0+ |
+| Import a new Bambu Lab or OpenPrintTag spool | No | No | Yes, online |
 | Archive a spool | No | No | Yes, online |
 | Write a sticker for a regular storage location without an identifier | No | No | Yes, online |
-| Write and assign a blank NTAG213, NTAG215 or NTAG216 sticker | No | No | Yes, online with plugin 0.3.0+ |
-| Arm automatic printer slot assignment after scanning a registered spool | No | No | Yes, online with plugin 0.5.0+ |
+| Write and assign a blank NTAG213, NTAG215 or NTAG216 sticker | No | No | Yes, online |
+| Arm automatic printer slot assignment after scanning a registered spool | No | No | Yes, online |
 | View a registered location sticker and its last known spool count | No | Yes | Yes |
-| Clear a Spool Scanner location sticker | No | No | Yes, online with plugin 0.6.0+ |
-| Clear a Spool Scanner spool sticker | No | No | Yes, online with plugin 0.4.2+ |
+| Clear a Spool Scanner location sticker | No | No | Yes, online |
+| Clear a Spool Scanner spool sticker | No | No | Yes, online |
 
 ### Optional spool labels
 
 With Label Printer 0.4.0 or later, grant the registered device print access
 and share the desired templates in FilaMan. The device needs `spools:read`.
-Manual printing works independently of FilaScan Import.
+Manual printing works independently of the scanner plugin.
 
 Swipe up and choose **Label printer** to check status, select a template and
 enable **On creation**. This defaults to off. Preferences on microSD apply to
@@ -56,7 +61,7 @@ another label if delivery is uncertain. Spool Scanner never queues or retries pr
 
 Spool Scanner supports [creating a spool from the FilaMan catalog](docs/filaman-new-spool.md)
 and starting a sticker write from FilaMan. Both require an online scanner
-authorized in FilaScan Import 0.4.0 or later.
+authorized in the Spool Scanner plugin.
 
 Both readers support Bambu Lab tags and the listed NFC stickers. OpenPrintTag
 requires the **PN5180**. Factory tags are read-only.
@@ -78,7 +83,7 @@ update. Keep the device powered until it restarts.
 For [FilaMan integration](#filaman-integration), insert a FAT-formatted microSD
 card. Enter the registration code from FilaMan in the scanner's web interface
 and enable the integration. For plugin features, also install
-[FilaScan Import](https://github.com/MasonVX/filascan-import) in FilaMan and
+[Spool Scanner](https://github.com/MasonVX/filascan-import) in FilaMan and
 authorize the scanner in the plugin settings.
 
 ## Portable enclosure
@@ -241,7 +246,7 @@ Existing stickers do not need to be rewritten.
 
 Moving a spool through the native FilaMan API requires the device permission
 `spool_events:create_move_location`. The configuration page shows **Basic mode**
-or **FilaScan Import** after checking the connection.
+or **Spool Scanner** after checking the connection.
 
 #### Writing an NFC sticker
 
@@ -249,8 +254,8 @@ On a recognized spool, open **•••** and select **Add sticker**, or open **
 from the idle screen, choose **Spool sticker** and select an existing spool. Place a blank NTAG213,
 NTAG215 or NTAG216 sticker on the reader and confirm the displayed spool and
 tag. Spool Scanner writes and verifies the spool reference, then sends the sticker UID
-to the FilaScan Import plugin for that existing spool. This requires FilaScan
-Import 0.3.0 or newer, an authorized device and an online connection for the
+to the Spool Scanner plugin for that existing spool. This requires
+an authorized device and an online connection for the
 first assignment. A UID owned by another entry or a full pair of RFID slots
 is reported as a conflict.
 
@@ -269,7 +274,7 @@ again.
 
 #### Reusing a sticker
 
-With [FilaScan Import 0.4.2](https://github.com/MasonVX/filascan-import/releases/tag/filascan-import-v0.4.2) or later online, scan the sticker and choose
+With the scanner plugin online, scan the sticker and choose
 **••• → Clear sticker**. The option remains available after you lift the
 sticker. Put the same sticker back and confirm on the device. Spool Scanner
 checks the UID, erases the Spool Scanner record, verifies the result and releases
@@ -289,7 +294,7 @@ to assign the empty sticker. Tap × in the top right of a spool or location scre
 From the home screen, scan a registered location sticker on its own. The
 scanner shows the location and the active spool count from its last inventory
 sync, even offline. To clear a Spool Scanner location sticker, connect to FilaMan
-with FilaScan Import 0.6.0 or newer, choose **••• → Clear sticker** and
+with the scanner plugin, choose **••• → Clear sticker** and
 confirm with the same sticker on the reader. Spool Scanner verifies the empty
 record before releasing its UID. The location and its spools stay in place.
 If the release fails, retry in the dialog before reusing the sticker.
@@ -297,7 +302,7 @@ If the release fails, retry in the dialog before reusing the sticker.
 #### Moving, importing and archiving spools
 
 To label a shelf, open **Write NFC sticker → Location sticker** while online
-with FilaScan Import. Select a regular FilaMan location without an identifier,
+with the scanner plugin. Select a regular FilaMan location without an identifier,
 place a blank NTAG213, NTAG215 or NTAG216 on the reader and confirm. Spool Scanner
 reads the sticker back before registering its UID with FilaMan.
 
@@ -317,8 +322,8 @@ Bambu AMS locations whose identifier starts with `bambulab` are excluded. The
 spool is created only after the user chooses a regular storage location; Cancel
 leaves FilaMan unchanged.
 
-For new factory spools the scanner needs FilaScan Import 0.7.0+ advertising `import_review`.
-It previews the scan with `POST /api/v1/devices/filascan/match-spool`.
+For new factory spools the scanner needs the plugin advertising `import_review`.
+It previews the scan with `POST /api/v1/devices/spool-scanner/match-spool`.
 A unique, compatible match allows automatic import. Otherwise compare up to
 five suggestions, browse the same manufacturer's material in the catalog or
 confirm a new filament. Creating a filament requires a known diameter.

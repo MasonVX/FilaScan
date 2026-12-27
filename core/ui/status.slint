@@ -75,7 +75,7 @@ export component DeviceStatusView inherits Rectangle {
         InfoRow { label: root.de ? "IP-Adresse" : "IP address"; value: S.device.wifi-ip == "" ? "–" : S.device.wifi-ip; }
         InfoRow { label: "Server"; value: ConnectionText.label; tone: ConnectionText.tone; }
         InfoRow {
-            label: "FilaScan Import";
+            label: root.de ? "Scanner-Plugin" : "Scanner plugin";
             value: S.device.link == LinkState.basic ? (root.de ? "Installation & Freigabe prüfen" : "Check installation and access")
                 : S.plugin-online ? (root.version == "" ? (root.de ? "Verbunden" : "Connected") : root.version)
                 : S.filaman-offline && root.version != "" ? (root.de ? "Zuletzt " : "Last seen ") + root.version : "–";

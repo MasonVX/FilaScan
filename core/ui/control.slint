@@ -37,13 +37,13 @@ export component ControlCenter inherits Rectangle {
     private property <bool> online: S.plugin-online || link == LinkState.basic;
     private property <string> summary: S.device.pending > 0
         ? (de ? "Synchronisierung ausstehend · " : "Pending sync · ") + S.device.pending
-        : link == LinkState.basic ? (de ? "Basisbetrieb · FilaScan Import prüfen" : "Basic mode · Check FilaScan Import")
+        : link == LinkState.basic ? (de ? "Basisbetrieb · Spool Scanner-Plugin prüfen" : "Basic mode · Check Spool Scanner plugin")
         : link == LinkState.denied ? (de ? "Gerätefreigabe in FilaMan prüfen" : "Check device access in FilaMan")
         : link == LinkState.checking ? (de ? "Funktionen werden geprüft…" : "Checking features…")
         : !online ? (S.device.has-inventory && S.filaman-offline
             ? (de ? "Spulenbestand von SD-Karte" : "Inventory from SD card")
             : (de ? "Nur lokale Funktionen" : "Local features only"))
-        : !S.device.import-enabled ? (de ? "Für Spulenimport FilaScan Import ab 0.7.0 nötig" : "Spool import requires FilaScan Import 0.7.0+")
+        : !S.device.import-enabled ? (de ? "Spulenimport im Plugin prüfen" : "Check plugin support for spool import")
         : S.can-choose-tag-spool && S.can-archive-spool && S.device.move-enabled
             ? (de ? "Alle Spulenfunktionen verfügbar" : "All spool features available")
             : (de ? "Spulenfunktionen eingeschränkt" : "Limited spool features");
