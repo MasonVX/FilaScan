@@ -49,8 +49,8 @@ def next_version(channel, tags, merged, requested=None):
     if channel == "stable" and active:
         has_beta = any(v > stable and tag in merged for (v, _), tag in releases.items())
         if has_beta or target >= latest[0]:
-            require(releases[latest] in merged and target == latest[0],
-                    f"Merge {releases[latest]} and promote its exact version.")
+            require(releases[latest] in merged and target >= latest[0],
+                    f"Merge {releases[latest]} and promote its version or a higher explicit target.")
     version = ".".join(map(str, target))
     if channel == "beta":
         require(target >= latest[0], "Cannot go back to an older beta series.")

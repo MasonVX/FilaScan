@@ -149,6 +149,9 @@ sed -n 's/^version = "\\(.*\\)"/firmware_version=\\1/p' core/Cargo.toml >>build/
     def test_version_selection(self):
         tags = ["filascan-v0.2.11", "filascan-v0.3.0-beta.9", "filascan-v0.3.0-beta.10", "v99"]
         self.assertEqual(release.next_version("stable", tags, tags[:1]), ("0.2.12", tags[0]))
+        self.assertEqual(release.next_version("stable", tags, tags, "1.0.0"), ("1.0.0", tags[0]))
+        with self.assertRaises(SystemExit):
+            release.next_version("stable", tags, tags[:2], "1.0.0")
         self.assertEqual(release.next_version("beta", tags, tags), ("0.3.0-beta.11", tags[2]))
         with self.assertRaises(SystemExit):
             release.next_version("stable", tags, tags[:2])

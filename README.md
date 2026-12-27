@@ -5,7 +5,7 @@ filament spool reader. Hold a spool against the reader to see its material,
 color, product image and spool parameters, and optionally manage it in FilaMan.
 
 The display and web interface support English and German. This README describes
-the **0.3.0 beta**. See [Installation](#installation) to switch from stable firmware.
+**FilaScan 1.0**. See [Installation](#installation) to upgrade your device.
 
 [Try the interactive beta demo](https://masonvx.github.io/FilaScan/demo/beta/) without hardware.
 The demo runs the beta firmware’s native Slint UI code in your browser via
@@ -44,7 +44,7 @@ Rescans, moves and offline synchronization never trigger a print. Inventory
 operations remain independent. Check the physical printer before requesting
 another label if delivery is uncertain. FilaScan never queues or retries prints.
 
-Beta 6 and later support [creating a spool from the FilaMan catalog](docs/filaman-new-spool.md)
+FilaScan supports [creating a spool from the FilaMan catalog](docs/filaman-new-spool.md)
 and starting a sticker write from FilaMan. Both require an online scanner
 authorized in FilaScan Import 0.4.0 or later.
 
@@ -61,11 +61,9 @@ Connect a **WT32-SC01 Plus with 16 MB flash** by USB and open the
 computer. It guides you through installation, with an option to retain existing
 FilaScan settings. No local build tools are required.
 
-The installer uses the latest stable release. **0.2.11** still requires the
-plugin for FilaMan integration. To try the beta, swipe up from the bottom
-edge, select **Beta** on the firmware update screen and confirm installation
-of the offered update. Switching back to **Stable** only changes
-which updates you receive. It does not downgrade the firmware.
+The installer uses the latest stable release. To upgrade from the 0.3.0
+beta series, swipe up, open **Firmware**, select **Stable** and confirm the
+update. Keep the device powered until it restarts.
 
 For [FilaMan integration](#filaman-integration), insert a FAT-formatted microSD
 card. Enter the registration code from FilaMan in the scanner's web interface
@@ -662,6 +660,8 @@ and the GitHub CLI. Preview uses local tags and committed changes only.
 
 An active beta series advances numerically, for example from `beta.10` to
 `beta.11`. Merge beta into main **with history** before promoting it to stable.
+To promote a merged beta with a higher stable version, specify the target
+explicitly, for example `./scripts/release.sh stable --version 1.0.0 --dry-run`.
 After promotion, merge main back into beta to start the next cycle. Without
 an active series, the default is the next patch. Use `--version 0.4.0` to
 choose a new target, for example `./scripts/release.sh beta --version 0.4.0 --dry-run`.
