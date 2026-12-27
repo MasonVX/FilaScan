@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.0-beta.19 - 2026-12-27
+
+### New features
+
+- Move the swipe handle with device status and dismiss all submenus on swipe down
+
 ## 0.3.0-beta.18 - 2026-12-27
 
 ### Bug fixes
