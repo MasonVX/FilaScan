@@ -706,7 +706,12 @@ release containing both firmware images, checksums, the OTA manifest, build
 metadata and the tested browser demo. Tag a stable release from `origin/main`. Tag a beta such as
 `filascan-v0.3.0-beta.1` from `origin/beta`. The website workflow publishes
 both available channels and packages the browser installer from the stable release.
-Only the release job receives permission to create releases, and only the Pages
+After a stable release is published, GitHub Actions syncs `main` into `beta`.
+It fast-forwards when possible and preserves independent beta changes with a
+merge. If a conflict or concurrent push blocks the sync, resolve it on `beta`
+before the next beta release. The sync never force-pushes or creates a tag.
+
+The release and branch sync jobs have repository write access. Only the Pages
 job receives Pages write and OIDC token permissions. The Spool Scanner version in
 `core/Cargo.toml` must match the version in the tag. GitHub Pages must use
 **GitHub Actions** as its source in the repository settings before the first OTA
