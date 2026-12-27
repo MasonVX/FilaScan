@@ -58,7 +58,7 @@ export function prepareDemo(send, screen, status, reset) {
   main.innerHTML = `
     <header><h1>${icon('<path d="M3 9V4h5m8 0h5v5M3 15v5h5m8 0h5v-5M7 12h10"/>')}Spool Scanner</h1>
       <span id="demo-name"></span>
-      <a href="https://github.com/MasonVX/FilaScan/tree/beta" target="_blank" rel="noopener">GitHub ↗</a>
+      <a href="https://github.com/MasonVX/spool-scanner-firmware/tree/beta" target="_blank" rel="noopener">GitHub ↗</a>
     </header>
     <section class="bench">
       <h2 id="pick"></h2>

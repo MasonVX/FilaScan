@@ -10,7 +10,7 @@ import sys
 PREFIX = "filascan-v"
 VERSION = r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)"
 TAG = re.compile(PREFIX + VERSION + r"(?:-beta\.([1-9][0-9]*))?")
-REPO = "MasonVX/FilaScan"
+REPO = "MasonVX/spool-scanner-firmware"
 
 
 def run(*args):

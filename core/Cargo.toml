@@ -3,7 +3,7 @@ name = "FilaScan"
 version = "1.0.1"
 edition = "2024"
 license-file = "../LICENSE.md"
-homepage = "https://github.com/MasonVX/FilaScan"
+homepage = "https://github.com/MasonVX/spool-scanner-firmware"
 rust-version = "1.90"
 
 [profile.release]

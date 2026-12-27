@@ -7,7 +7,7 @@ color, product image and spool parameters, and optionally manage it in FilaMan.
 The display and web interface support English and German. This README describes
 **Spool Scanner 1.0**. See [Installation](#installation) to upgrade your device.
 
-[Try the interactive beta demo](https://masonvx.github.io/FilaScan/demo/beta/) without hardware.
+[Try the interactive beta demo](https://masonvx.github.io/spool-scanner-firmware/demo/beta/) without hardware.
 The demo runs the beta firmware’s native Slint UI code in your browser via
 WebAssembly. NFC, FilaMan and firmware updates are simulated.
 
@@ -23,12 +23,12 @@ Older firmware advertises **FilaScan**. The local address remains
 
 ## Which features need the Spool Scanner plugin?
 
-**Update the plugin and firmware together.** The plugin must provide
-`/api/v1/devices/spool-scanner/`. Published plugin versions through 1.0.1 use the old
-prefix. There is no fallback to those routes. Native FilaMan features
-remain available with the corresponding device permissions.
+**Update the plugin and firmware together.** Spool Scanner plugin 1.0.0 or
+newer must provide `/api/v1/devices/spool-scanner/`. The legacy FilaScan
+plugin through 1.0.1 uses the old prefix. There is no fallback to those routes.
+Native FilaMan features remain available with the corresponding device permissions.
 
-| Task | Standalone | FilaMan without plugin | FilaMan with [Spool Scanner](https://github.com/MasonVX/filascan-import) |
+| Task | Standalone | FilaMan without plugin | FilaMan with [Spool Scanner](https://github.com/MasonVX/spool-scanner-plugin) |
 | --- | --- | --- | --- |
 | Read Bambu Lab or OpenPrintTag factory tags and view spool details | Yes | Yes | Yes |
 | Find an existing spool by its factory tag or assigned FilaMan sticker | No | Yes | Yes |
@@ -72,7 +72,7 @@ are available with your current connection, permissions and plugin version.
 ## Installation
 
 Connect a **WT32-SC01 Plus with 16 MB flash** by USB and open the
-[online installer](https://masonvx.github.io/FilaScan/) in Chrome or Edge on a
+[online installer](https://masonvx.github.io/spool-scanner-firmware/) in Chrome or Edge on a
 computer. It guides you through installation, with an option to retain existing
 Spool Scanner settings. No local build tools are required.
 
@@ -83,7 +83,7 @@ update. Keep the device powered until it restarts.
 For [FilaMan integration](#filaman-integration), insert a FAT-formatted microSD
 card. Enter the registration code from FilaMan in the scanner's web interface
 and enable the integration. For plugin features, also install
-[Spool Scanner](https://github.com/MasonVX/filascan-import) in FilaMan and
+[Spool Scanner](https://github.com/MasonVX/spool-scanner-plugin) in FilaMan and
 authorize the scanner in the plugin settings.
 
 ## Portable enclosure
@@ -539,7 +539,7 @@ web and network tasks initialize; the ESP-IDF bootloader can otherwise return to
 the previous application partition after a failed first boot.
 
 The update channel is hosted entirely by GitHub at
-`https://masonvx.github.io/FilaScan/`. It hosts the USB web installer alongside
+`https://masonvx.github.io/spool-scanner-firmware/`. It hosts the USB web installer alongside
 `ota.toml` for Stable, `ota-beta.toml` when a beta is published, and the matching
 application images. The
 current updater verifies the image size and CRC32 supplied by the HTTPS
@@ -547,7 +547,7 @@ manifest. Keep the merged release image available as a USB recovery path.
 
 ### Install from your browser
 
-Open [Install Spool Scanner](https://masonvx.github.io/FilaScan/) in Chrome or Edge on
+Open [Install Spool Scanner](https://masonvx.github.io/spool-scanner-firmware/) in Chrome or Edge on
 a computer and connect a **WT32-SC01 Plus (ESP32-S3, 16 MB flash)** via a USB
 data cable. No existing Spool Scanner installation or local build tools are needed.
 The chip family is detected, but the specific display board is not.

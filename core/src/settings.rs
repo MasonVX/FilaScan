@@ -28,6 +28,6 @@ pub fn rfid_reader_mode() -> shared::reader::ReaderMode {
 // Release firmware is published as direct HTTPS assets by GitHub Pages. The
 // trailing NUL is required by the embedded X.509 parser.
 pub const OTA_DOMAIN: &str = "masonvx.github.io";
-pub const OTA_PATH: &str = "/FilaScan/";
+pub const OTA_PATH: &str = "/spool-scanner-firmware/";
 pub const OTA_TOML_FILENAME: &str = "ota.toml";
 pub const OTA_TLS_CERTIFICATE: &str = concat!(include_str!("certs/isrg-root-x1.pem"), "\0");

@@ -59,7 +59,7 @@ bewusst ergänzt, die Bilder und Verbindungen entstehen bei jedem Lauf neu.
 
 ## Im Browser ausprobieren
 
-[Öffentliche Beta-Demo starten](https://masonvx.github.io/FilaScan/demo/beta/)
+[Öffentliche Beta-Demo starten](https://masonvx.github.io/spool-scanner-firmware/demo/beta/)
 
 Die WebAssembly-Version rendert die Slint-Oberfläche des Geräts in einem
 480 × 320 Pixel großen Canvas. NFC, FilaMan und Updates sind simuliert.
