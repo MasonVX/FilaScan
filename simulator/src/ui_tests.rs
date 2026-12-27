@@ -96,7 +96,7 @@ fn displays_spool_details_and_completes_an_interrupted_nfc_write() {
             tap(200., 285.);
             assert!(state.get_printer_page());
             assert!(!state.get_printer_configured());
-            swipe(10., 155.);
+            tap(24., 24.);
             assert_eq!(screen_name(&state), "feature-detail");
             act(Action::Printer { value: "ready".into() });
             assert!(!state.get_printer_missing());
@@ -114,6 +114,14 @@ fn displays_spool_details_and_completes_an_interrupted_nfc_write() {
     tap(25.,26.);
     close_menu();
     act(Action::Tag { value: Tag::Bambu });
+    open_menu();
+    tap(200., 140.);
+    tap(180., 303.);
+    tap(200., 285.);
+    assert!(state.get_printer_page() && state.get_feature_detail());
+    close_menu();
+    assert!(!state.get_features_page() && !state.get_feature_detail() && !state.get_printer_page());
+    assert_eq!(screen_name(&state), "spool");
     assert!(!state.get_label_notice());
     tap(440.,262.);
     tap(350.,69.);
@@ -229,6 +237,10 @@ fn displays_spool_details_and_completes_an_interrupted_nfc_write() {
         tick(seconds);
         assert_eq!(state.get_update_progress(), 100);
         assert_eq!(state.get_update_countdown(), 14 - seconds as i32);
+        if seconds == 10 {
+            swipe(5., 155.);
+            assert!(state.get_update_installing() && state.get_update_page_visible());
+        }
     }
     tick(14);
     assert!(!state.get_update_installing());
@@ -258,7 +270,8 @@ fn displays_spool_details_and_completes_an_interrupted_nfc_write() {
     swipe(12., 150.);
     assert!(!state.get_update_confirming());
     assert!(!state.get_update_page_visible());
-    assert!(state.get_status_visible());
+    assert!(!state.get_status_visible());
+    open_menu();
     assert_eq!(model.borrow().plugin_version(), Some("0.7.0"));
     for (mode, link) in [
         (Mode::Basic, LinkState::Basic),
@@ -294,10 +307,10 @@ fn displays_spool_details_and_completes_an_interrupted_nfc_write() {
     assert!(!state.get_printer_page());
     tap(200., 140.);
     assert!(state.get_features_page());
-    swipe(15., 160.);
-    assert!(!state.get_features_page());
-    assert!(state.get_status_visible());
+    tap(350., 68.);
+    assert!(state.get_connection_tab());
     close_menu();
+    assert!(!state.get_features_page());
     open_menu();
     act(Action::Tap { x: 60., y: 18. });
     assert!(!state.get_status_visible());

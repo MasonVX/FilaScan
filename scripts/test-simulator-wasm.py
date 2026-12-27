@@ -245,6 +245,12 @@ def smoke(context, url, dev):
     tap(24, 24)
     page.wait_for_timeout(300)
     assert frame() == detail, "Back should return to print help"
+    page.mouse.move(x, box["y"] + box["height"] * 0.015)
+    page.mouse.down()
+    page.mouse.move(x, box["y"] + box["height"] / 2, steps=5)
+    page.mouse.up()
+    page.wait_for_timeout(300)
+    assert frame() == initial, "Swipe down from print help should dismiss the entire sheet"
     print("PASS", page.url)
     return page
 

@@ -46,18 +46,13 @@ export component AppWindow inherits Window {
         handle-swipe-right: ReaderState.features-page && !ReaderState.feature-detail && !ReaderState.printer-page && ReaderState.connection-tab;
         swiped => {
             if self.handle-swipe-down && self.current-position.y > self.pressed-position.y + 40px {
-                if ReaderState.printer-page {
-                    ReaderState.printer-page = false;
-                } else if ReaderState.feature-detail {
-                    ReaderState.feature-detail = false;
-                } else if ReaderState.features-page {
-                    ReaderState.features-page = false;
-                } else if ReaderState.update-page-visible {
-                    ReaderState.update-confirming = false;
-                    ReaderState.update-page-visible = false;
-                } else {
-                    ReaderState.status-visible = false;
-                }
+                // Swipe dismisses the entire sheet. Header arrows still go back one level.
+                ReaderState.printer-page = false;
+                ReaderState.feature-detail = false;
+                ReaderState.features-page = false;
+                ReaderState.update-confirming = false;
+                ReaderState.update-page-visible = false;
+                ReaderState.status-visible = false;
             } else if self.handle-swipe-left && self.current-position.x < self.pressed-position.x - 40px {
                 ReaderState.connection-tab = true;
             } else if self.handle-swipe-right && self.current-position.x > self.pressed-position.x + 40px {
@@ -92,14 +87,6 @@ export component AppWindow inherits Window {
                         }
                     }
                 }
-                Rectangle {
-                    x: (parent.width - self.width) / 2;
-                    y: parent.height - 7px;
-                    width: 68px;
-                    height: 4px;
-                    border-radius: 2px;
-                    background: #738a9b;
-                }
             }
         }
         if root.menu-open || root.status-offset < root.height: ControlCenter {
@@ -108,16 +95,29 @@ export component AppWindow inherits Window {
             height: root.height;
         }
         if root.features-offset < root.width || (ReaderState.features-page): DeviceStatusView {
-            x: root.features-offset; width: root.width; height: root.height;
+            x: root.menu-open ? root.features-offset : 0px;
+            y: root.status-offset; width: root.width; height: root.height;
         }
         if root.detail-offset < root.width || ReaderState.feature-detail: FeatureDetail {
-            x: root.detail-offset; width: root.width; height: root.height;
+            x: root.menu-open ? root.detail-offset : 0px;
+            y: root.status-offset; width: root.width; height: root.height;
         }
         if root.printer-offset < root.width || (ReaderState.printer-page && ReaderState.label-target == ""): PrinterView {
-            x: root.printer-offset; width: root.width; height: root.height;
+            x: root.menu-open ? root.printer-offset : 0px;
+            y: root.status-offset; width: root.width; height: root.height;
         }
         if root.update-offset < root.width || (ReaderState.update-page-visible): UpdateView {
-            x: root.update-offset; width: root.width; height: root.height;
+            x: root.menu-open ? root.update-offset : 0px;
+            y: root.status-offset; width: root.width; height: root.height;
+        }
+        // Follow the sheet edge and stay inset at both ends of its travel.
+        if !root.menu-locked: Rectangle {
+            x: (parent.width - self.width) / 2;
+            y: 3px + root.status-offset * ((root.height - self.height - 6px) / root.height);
+            width: 68px;
+            height: 4px;
+            border-radius: 2px;
+            background: #738a9b;
         }
         if ReaderState.printer-page && ReaderState.label-target != "": PrinterView { }
         // Block taps until the incoming or outgoing view has settled.
