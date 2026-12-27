@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.2 - 2026-12-27
+
+### Bug fixes
+
+- Use the new Spool Scanner firmware update and installer address
+
 ## 1.0.1 - 2026-12-27
 
 ### Breaking changes

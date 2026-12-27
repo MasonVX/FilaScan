@@ -1,6 +1,6 @@
 [package]
 name = "FilaScan"
-version = "1.0.1"
+version = "1.0.2"
 edition = "2024"
 license-file = "../LICENSE.md"
 homepage = "https://github.com/MasonVX/spool-scanner-firmware"
