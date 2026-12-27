@@ -32,6 +32,6 @@
 
 Inspect the tag's `firmware.yml` run, release assets and Pages deployment.
 Check `ota.toml` for stable or `ota-beta.toml` for beta under
-`https://masonvx.github.io/spool-scanner-firmware/`. For beta also compare
-`demo/beta/version.txt`. A successful build alone does not confirm deployment.
+`https://masonvx.github.io/spool-scanner-firmware/`. Compare `demo/version.txt` with stable and,
+when the beta is newer, `demo/beta/version.txt` with beta. A successful build alone does not confirm deployment.
 Keep the merged USB recovery image available in `build/`.

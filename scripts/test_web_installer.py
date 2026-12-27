@@ -1,4 +1,5 @@
 import hashlib
+import prepare_demos
 import importlib.util
 from pathlib import Path
 import struct
@@ -9,6 +10,20 @@ import zlib
 spec = importlib.util.spec_from_file_location("installer", Path(__file__).with_name("prepare-web-installer.py"))
 installer = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(installer)
+
+
+class DemoTests(unittest.TestCase):
+    def test_only_newer_beta_is_offered(self):
+        for beta in ("", "filascan-v0.3.0-beta.19", "filascan-v1.0.2-beta.99"):
+            self.assertEqual(prepare_demos.channels("filascan-v1.0.2", beta), {"stable": "1.0.2"})
+        self.assertEqual(
+            prepare_demos.channels("filascan-v1.0.2", "filascan-v1.0.10-beta.1"),
+            {"stable": "1.0.2", "beta": "1.0.10-beta.1"},
+        )
+
+    def test_malformed_tag_is_rejected(self):
+        with self.assertRaises(ValueError):
+            prepare_demos.channels("filascan-v1.0.2", "filascan-v1.0.3")
 
 
 class PackagingTests(unittest.TestCase):

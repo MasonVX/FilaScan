@@ -265,7 +265,7 @@ if __name__ == "__main__":
         demo = smoke(context, url, False)
         demo.click("#reset")
         demo.set_viewport_size({"width": 375, "height": 812})
-        expect(demo.locator("#demo-name")).to_be_visible()
+        expect(demo.locator("#demo-name:visible, .demo-channels [aria-current]")).to_be_visible()
         rows = demo.locator("[data-tag]").evaluate_all("items => items.map(i => i.offsetTop)")
         assert len(rows) == 4 and len(set(rows)) == 1, "Mobile samples must share one row"
         brand = demo.locator(".plate strong")

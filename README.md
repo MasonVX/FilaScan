@@ -7,9 +7,11 @@ color, product image and spool parameters, and optionally manage it in FilaMan.
 The display and web interface support English and German. This README describes
 **Spool Scanner 1.0**. See [Installation](#installation) to upgrade your device.
 
-[Try the interactive beta demo](https://masonvx.github.io/spool-scanner-firmware/demo/beta/) without hardware.
-The demo runs the beta firmware’s native Slint UI code in your browser via
-WebAssembly. NFC, FilaMan and firmware updates are simulated.
+[Try the interactive demo](https://masonvx.github.io/spool-scanner-firmware/demo/) without hardware.
+The demo runs the stable firmware’s native Slint UI code in your browser via
+WebAssembly. NFC, FilaMan and firmware updates are simulated. The channel
+switcher offers the beta demo when a newer beta is available. Otherwise the
+beta URL redirects to the stable demo.
 
 ### Upgrading from FilaScan
 
@@ -684,8 +686,8 @@ choose a new target, for example `./scripts/release.sh beta --version 0.4.0 --dr
 The script generates both Cargo versions, the changelog and release notes,
 commits them locally, tests the build and verifies checksums. Only then does
 it push the branch and annotated tag atomically. GitHub Actions publishes
-the release and OTA channel. The beta workflow also tests and deploys the
-browser demo. See [recovery instructions](.agents/skills/filascan-release/references/publishing.md)
+the release and OTA channel. The website deploys the tested browser demos for
+the available release channels. See [recovery instructions](.agents/skills/filascan-release/references/publishing.md)
 if a check fails.
 
 ## Continuous integration
@@ -700,8 +702,8 @@ dependency cache, and the ESP toolchain is cached as soon as it is installed.
 Release builds can restore both caches from `main`.
 
 Tags matching `filascan-v*` run the same reproducible build and create a GitHub
-release containing both firmware images, checksums, the OTA manifest and build
-metadata. Tag a stable release from `origin/main`. Tag a beta such as
+release containing both firmware images, checksums, the OTA manifest, build
+metadata and the tested browser demo. Tag a stable release from `origin/main`. Tag a beta such as
 `filascan-v0.3.0-beta.1` from `origin/beta`. The website workflow publishes
 both available channels and packages the browser installer from the stable release.
 Only the release job receives permission to create releases, and only the Pages

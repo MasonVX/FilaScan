@@ -59,7 +59,10 @@ bewusst ergänzt, die Bilder und Verbindungen entstehen bei jedem Lauf neu.
 
 ## Im Browser ausprobieren
 
-[Öffentliche Beta-Demo starten](https://masonvx.github.io/spool-scanner-firmware/demo/beta/)
+[Öffentliche stabile Demo starten](https://masonvx.github.io/spool-scanner-firmware/demo/)
+
+Die Demo bietet den Wechsel zur Beta an, wenn eine neuere Beta verfügbar ist.
+Ohne neuere Beta führt die Beta-Adresse zur stabilen Demo zurück.
 
 Die WebAssembly-Version rendert die Slint-Oberfläche des Geräts in einem
 480 × 320 Pixel großen Canvas. NFC, FilaMan und Updates sind simuliert.
@@ -117,18 +120,18 @@ uv run --with playwright python scripts/test-simulator-wasm.py http://127.0.0.1:
 `core/Cargo.toml`. Mit `./scripts/package-demo.sh` lässt sich das getestete
 Verzeichnis lokal als `dist/FilaScan-<Version>-demo.tar.gz` verpacken.
 
-### Veröffentlichung mit einer Beta
+### Veröffentlichung mit Firmware-Releases
 
-Für jeden Beta-Tag baut GitHub Actions den Simulator und die Gerätefirmware
+Für jeden stabilen Release und jede Beta baut GitHub Actions den Simulator und die Gerätefirmware
 parallel aus demselben Commit. Der Simulator-Workflow prüft die Tag-Formate,
 die Slint-Oberfläche und beide Browsermodi in Chrome. Erst wenn beide Builds
-und die Tests bestanden sind, wird das Demo-Archiv an die Vorabversion angehängt.
+und die Tests bestanden sind, wird das Demo-Archiv an den jeweiligen Release angehängt.
 
-GitHub Pages verwendet für die Demo und den Beta-OTA-Kanal denselben
-Release. Auch beim Veröffentlichen einer stabilen Firmware oder einer
-Website-Änderung wird das archivierte Beta-Paket übernommen. Fehlt es oder
-stimmt die enthaltene Version nicht, stoppt die Veröffentlichung vor dem
-Deployment. Die bisherige Website bleibt dann online.
+GitHub Pages stellt die stabile Demo unter `/demo/` bereit. Eine neuere Beta
+ist über den Kanalumschalter unter `/demo/beta/` erreichbar. Die Website nutzt
+die archivierten Demo-Pakete der jeweiligen Firmware-Releases. Fehlt ein
+benötigtes Paket oder stimmt seine Version nicht, stoppt die Veröffentlichung
+vor dem Deployment. Die bisherige Website bleibt dann online.
 
 Der Simulator verwendet Beispieldaten im Arbeitsspeicher. Reichweite, RF-Timing
 und echte PN5180-/PN532-Kommunikation werden auf dem Gerät geprüft. Die

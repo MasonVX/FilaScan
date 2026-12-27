@@ -146,17 +146,13 @@ jobs:
           retention-days: 14
 
   simulator:
-    if: startsWith(github.ref, 'refs/tags/filascan-v') && contains(github.ref_name, '-beta.')
+    if: startsWith(github.ref, 'refs/tags/filascan-v')
     uses: ./.github/workflows/simulator.yml
 
   release:
     name: Publish tagged firmware
     needs: [build, simulator]
-    # Stable tags deliberately skip the beta simulator job.
-    if: >-
-      !cancelled() && startsWith(github.ref, 'refs/tags/filascan-v') &&
-      needs.build.result == 'success' &&
-      (!contains(github.ref_name, '-beta.') || needs.simulator.result == 'success')
+    if: startsWith(github.ref, 'refs/tags/filascan-v')
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -173,8 +169,7 @@ jobs:
           artifact-ids: ${{ needs.build.outputs.artifact-id }}
           path: dist
 
-      - name: Download tested beta demo
-        if: contains(github.ref_name, '-beta.')
+      - name: Download tested demo
         uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           artifact-ids: ${{ needs.simulator.outputs.artifact-id }}
@@ -186,13 +181,14 @@ jobs:
         shell: bash
         run: |
           version="${GITHUB_REF_NAME#filascan-v}"
+          demo="dist/FilaScan-$version-demo.tar.gz"
+          test "$(tar -xOzf "$demo" version.txt)" = "$version"
           release_args=(--latest)
           if [[ "$version" == *-beta.* ]]; then
-            demo="dist/FilaScan-$version-demo.tar.gz"
-            test "$(tar -xOzf "$demo" version.txt)" = "$version"
-            release_args=(--prerelease --latest=false "$demo")
+            release_args=(--prerelease --latest=false)
           fi
           gh release create "$GITHUB_REF_NAME" \
+            "$demo" \
             dist/FilaScan-esp32s3.bin \
             "dist/FilaScan-$version-ota.bin" \
             dist/SHA256SUMS \
@@ -206,10 +202,6 @@ jobs:
 
   pages:
     name: Publish installer and OTA channel
-    # Stable builds skip the beta simulator upstream of the release job.
-    if: >-
-      !cancelled() && needs.release.result == 'success' &&
-      startsWith(github.ref, 'refs/tags/filascan-v')
     needs: release
     permissions:
       actions: read

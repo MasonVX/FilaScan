@@ -7,6 +7,7 @@ on:
       - website/**
       - scripts/prepare-web-installer.py
       - scripts/test_web_installer.py
+      - scripts/prepare_demos.py
       - .github/workflows/website.yml
   workflow_dispatch:
   workflow_call:
@@ -73,17 +74,7 @@ jobs:
           fi
           python3 scripts/prepare-web-installer.py stable-assets public "${beta_args[@]}"
 
-          # Reuse the tested demo from the same beta as the OTA manifest.
-          if [[ -n "$beta_tag" ]]; then
-            version="${beta_tag#filascan-v}"
-            demo="FilaScan-$version-demo.tar.gz"
-            gh release download "$beta_tag" --repo "$GITHUB_REPOSITORY" --pattern "$demo"
-            mkdir -p public/demo/beta
-            tar -xzf "$demo" -C public/demo/beta
-            test "$(cat public/demo/beta/version.txt)" = "$version"
-            test -s public/demo/beta/index.html
-            test -s public/demo/beta/pkg/filascan_bg.wasm
-          fi
+          python3 scripts/prepare_demos.py "$stable_tag" "$beta_tag"
       - uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b # v5
       - uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b # v4
         id: pages-artifact
