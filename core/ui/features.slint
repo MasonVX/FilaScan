@@ -1,0 +1,134 @@
+import { ReaderState as S, LinkState } from "app.slint";
+import { Theme, ConnectionText, ViewHeader, ActionButton } from "components.slint";
+
+struct Feature {
+    title: string,
+    status: string,
+    tone: color,
+    purpose: string,
+    hint: string,
+}
+
+export global Features {
+    private property <bool> de: S.german;
+    private property <bool> basic: S.device.link == LinkState.basic;
+    out property <bool> online: S.plugin-online || basic;
+    private property <bool> cached: S.filaman-offline && S.device.has-inventory;
+    private property <bool> queue: cached && S.device.can-queue;
+    private property <bool> import-queue: queue && S.device.import-enabled;
+    private property <bool> print-ready: online && S.printer-ready && S.printer-configured;
+    private property <string> ready: de ? "Bereit" : "Ready";
+    private property <string> plugin: de ? "Plugin erforderlich" : "Plugin required";
+    private property <string> restricted: de ? "Nicht freigegeben" : "Not enabled";
+    private property <string> later: de ? "Auf SD vormerken" : "Queue on SD";
+    private property <string> unavailable: S.device.link == LinkState.checking ? (de ? "Wird geprüft" : "Checking")
+        : S.device.link == LinkState.denied ? ConnectionText.label : (de ? "Online erforderlich" : "Online only");
+    private property <string> connect: S.device.link == LinkState.denied
+        ? (de ? "Prüfe in FilaMan die Freigabe für dieses Gerät." : "Check this device’s access in FilaMan.")
+        : S.device.link == LinkState.no-wifi ? (de ? "Verbinde FilaScan mit dem WLAN und prüfe die Verbindung zu FilaMan." : "Connect FilaScan to Wi-Fi and check the connection to FilaMan.")
+        : S.device.link == LinkState.checking ? (de ? "Warte, bis die Verbindungsprüfung abgeschlossen ist." : "Wait for the connection check to finish.")
+        : (de ? "Prüfe die FilaMan-Adresse und ob der Server erreichbar ist." : "Check the FilaMan address and make sure the server is reachable.");
+    private property <string> queued: (de ? "FilaScan speichert Änderungen auf SD und überträgt sie bei erneuter Verbindung. Ausstehend: " : "Changes are saved on SD and sent when you reconnect. Pending: ") + S.device.pending;
+    out property <string> counts: S.device.inventory-spool-count < 0 || S.device.inventory-location-count < 0
+        ? (de ? "Unbekannt" : "Unknown")
+        : S.device.inventory-spool-count + (de ? " Spulen · " : " spools · ") + S.device.inventory-location-count + (de ? " Lagerorte" : " locations");
+    out property <string> sync: S.device.inventory-sync-age == "" ? (de ? "Unbekannt" : "Unknown")
+        : S.device.inventory-sync-age == "0 min" ? (de ? "Gerade eben" : "Just now")
+        : de ? "Vor " + S.device.inventory-sync-age : S.device.inventory-sync-age + " ago";
+    private property <string> printer-hint: !online ? connect
+        : S.printer-missing ? (de ? "Installiere Label Printer ab 0.4.0 in FilaMan. Gib dem Gerät Druckzugriff und eine Vorlage frei. Manuell druckst du auch ohne FilaScan Import." : "Install Label Printer 0.4.0+ in FilaMan. Grant print access and share a template. Manual printing works without FilaScan Import.")
+        : S.printer-denied ? (de ? "Erlaube diesem Gerät in FilaMan das Lesen von Spulen und im Label-Printer-Plugin das Drucken." : "Grant this device spool read access in FilaMan and printing permission in Label Printer.")
+        : S.printer-no-template ? (de ? "Gib in Label Printer mindestens eine Druckvorlage für dieses Gerät frei. Öffne anschließend die Druckereinstellungen." : "Share a template with this device in Label Printer, then open printer settings.")
+        : !S.printer-configured ? (de ? "Prüfe in FilaMan das Plugin Label Printer, den Drucker und die freigegebenen Vorlagen." : "Check Label Printer, the printer setup and shared templates in FilaMan.")
+        : S.printer-name + "\n" + (de ? "Vorlage: " : "Template: ") + (S.label-index >= 0 && S.label-index < S.label-templates.length ? S.label-templates[S.label-index] : "–")
+            + "\n" + (de ? "Bei Neuanlage: " : "On creation: ") + (S.label-auto ? (de ? "An" : "On") : (de ? "Aus" : "Off"));
+
+    out property <[Feature]> rows: [
+        {
+            title: de ? "NFC lesen" : "Read NFC tags",
+            status: S.reader-available ? ready : (de ? "Leser nicht bereit" : "Reader not ready"),
+            tone: S.reader-available ? Theme.accent : Theme.caution,
+            purpose: de ? "Halte eine Spule oder einen Sticker an den Leser. Das Lesen funktioniert auch ohne FilaMan." : "Hold a spool or sticker against the reader. Reading works without FilaMan.",
+            hint: !S.reader-available ? (de ? "Prüfe den Anschluss des NFC-Lesers und starte FilaScan neu." : "Check the NFC reader connection and restart FilaScan.")
+                : (de ? "Bambu Lab und NTAG213, 215 oder 216 funktionieren mit beiden Lesern. OpenPrintTag erfordert den PN5180." : "Both readers support Bambu Lab and NTAG213, 215 or 216. OpenPrintTag requires a PN5180."),
+        }, {
+            title: de ? "Spulenbestand" : "Inventory",
+            status: online ? "Live" : cached ? (de ? "Lokale Kopie" : "Local copy") : unavailable,
+            tone: online ? Theme.accent : cached ? Theme.caution : Theme.muted,
+            purpose: online ? (de ? "FilaScan kann Spulen direkt in FilaMan nachschlagen. Die lokale Kopie wird separat abgeglichen." : "FilaScan can look up spools in FilaMan. The local copy syncs separately.")
+                : cached ? (de ? "Du siehst die letzte lokale Kopie. Neuere Änderungen in FilaMan können fehlen." : "You can see the last local copy. Recent changes in FilaMan may be missing.")
+                : (de ? "Für die Zuordnung gescannter Sticker braucht FilaScan Zugriff auf den Spulenbestand." : "FilaScan needs inventory access to identify registered stickers."),
+            hint: S.device.has-inventory ? counts + "\n" + (de ? "Letzter Abgleich: " : "Last sync: ") + sync
+                : online ? (de ? "Noch keine lokale Kopie verfügbar." : "No local copy available yet.") : connect,
+        }, {
+            title: de ? "Lagerort ändern" : "Change location",
+            status: queue ? later : !online ? unavailable : S.device.move-enabled ? (de ? "Direkt" : "Direct") : (de ? "Rechte beim Speichern" : "Access checked on save"),
+            tone: queue || (online && !S.device.move-enabled) ? Theme.caution : online ? Theme.accent : Theme.muted,
+            purpose: de ? "Scanne eine Spule und dann einen Lagerort-Sticker. Du kannst den Lagerort auch am Bildschirm auswählen." : "Scan a spool, then a location sticker. You can also choose a location on screen.",
+            hint: queue ? queued : !online ? connect : S.device.move-enabled ? (de ? "Der neue Lagerort wird direkt in FilaMan gespeichert." : "The new location is saved directly in FilaMan.")
+                : (de ? "FilaMan prüft beim Speichern, ob das Gerät Spulen verschieben darf." : "When you save, FilaMan checks whether the device may move spools."),
+        }, {
+            title: de ? "Spulen importieren" : "Import spools",
+            status: import-queue ? later : !online ? unavailable : S.device.import-enabled ? ready : (de ? "Plugin ab 0.7.0" : "Plugin 0.7.0+"),
+            tone: import-queue ? Theme.caution : online && S.device.import-enabled ? Theme.accent : Theme.muted,
+            purpose: de ? "Scanne eine neue Bambu-Lab- oder OpenPrintTag-Spule, um sie in FilaMan anzulegen." : "Scan a new Bambu Lab or OpenPrintTag spool to add it to FilaMan.",
+            hint: import-queue ? queued : !online ? connect : !S.device.import-enabled
+                ? (de ? "Installiere oder aktualisiere FilaScan Import auf mindestens 0.7.0 und prüfe die Gerätefreigabe." : "Install or update FilaScan Import to 0.7.0 or later and check device access.")
+                : (de ? "Bei mehreren passenden Filamenten wählst du den richtigen Eintrag selbst aus." : "If several filaments match, you choose the correct entry."),
+        }, {
+            title: de ? "Spulen archivieren" : "Archive spools",
+            status: S.can-archive-spool ? ready : basic ? plugin : online ? restricted : unavailable,
+            tone: S.can-archive-spool ? Theme.accent : Theme.muted,
+            purpose: de ? "Entferne eine verbrauchte Spule aus dem aktiven Bestand. Die Historie bleibt in FilaMan erhalten." : "Remove an empty spool from active stock while keeping its history in FilaMan.",
+            hint: !online ? connect : !S.can-archive-spool ? (de ? "Prüfe die Installation von FilaScan Import und die Freigabe zum Archivieren." : "Check FilaScan Import and the permission to archive spools.")
+                : (de ? "Scanne die Spule, tippe auf den Lagerort und wähle „Spule archivieren“." : "Scan the spool, tap its location and select Archive spool."),
+        }, {
+            title: de ? "Sticker schreiben" : "Write stickers",
+            status: !S.reader-available ? ConnectionText.write-reason : S.can-choose-tag-spool ? ready : !online ? unavailable : basic || ConnectionText.needs-update ? (de ? "Plugin ab 0.3.0" : "Plugin 0.3.0+") : restricted,
+            tone: S.can-choose-tag-spool ? Theme.accent : Theme.muted,
+            purpose: de ? "Verknüpfe eine Spule mit einem leeren NTAG213, 215 oder 216. Hersteller-Tags bleiben unverändert." : "Link a spool to a blank NTAG213, 215 or 216. Factory tags stay unchanged.",
+            hint: !S.reader-available ? (de ? "Prüfe den Anschluss des NFC-Lesers." : "Check the NFC reader connection.") : !online ? connect
+                : basic || ConnectionText.needs-update ? (de ? "Installiere FilaScan Import ab 0.3.0 in FilaMan und gib das Gerät für die Zuordnung frei." : "Install FilaScan Import 0.3.0+ in FilaMan and authorize this device to assign stickers.")
+                : !S.can-choose-tag-spool ? ConnectionText.write-reason : (de ? "Wähle die Spule aus und halte nur den leeren Sticker bis zur Bestätigung an den Leser." : "Select the spool and hold only the blank sticker against the reader until confirmed."),
+        }, {
+            title: de ? "Etiketten drucken" : "Print labels",
+            status: !online ? unavailable : S.printer-status != "" ? S.printer-status : (de ? "Drucker prüfen" : "Check printer"),
+            tone: print-ready ? Theme.accent : S.printer-denied && online ? Theme.danger : Theme.muted,
+            purpose: de ? "Drucke über das Spulenmenü oder automatisch bei einer Online-Neuanlage. Offline wird kein Druck vorgemerkt." : "Print from the spool menu or automatically on online creation. Offline prints are never queued.",
+            hint: printer-hint,
+        }
+    ];
+}
+
+export component FeatureDetail inherits Rectangle {
+    background: Theme.canvas;
+    private property <Feature> item: Features.rows[S.feature-index];
+    TouchArea { }
+    ViewHeader {
+        x: Theme.margin; width: parent.width - 2 * Theme.margin; y: 0px;
+        title: root.item.title; show-back: true; show-close: false;
+        back => { S.feature-detail = false; }
+    }
+    Text {
+        x: Theme.margin; y: 50px; height: 28px;
+        text: root.item.status; color: root.item.tone; font-size: 19px; font-weight: 700;
+    }
+    Text {
+        x: Theme.margin; width: parent.width - 2 * Theme.margin; y: 86px; height: 66px;
+        text: root.item.purpose; color: Theme.ink; font-size: 17px; wrap: word-wrap;
+    }
+    Rectangle {
+        x: Theme.margin; y: 161px; width: parent.width - 2 * Theme.margin;
+        height: 96px; border-radius: 9px; background: Theme.panel;
+        Text {
+            x: 12px; width: parent.width - 24px; height: parent.height;
+            text: root.item.hint; font-size: Theme.body; color: Theme.ink;
+            wrap: word-wrap; vertical-alignment: center; overflow: elide;
+        }
+    }
+    if S.feature-index == 6 && Features.online: ActionButton {
+        x: Theme.margin; y: 266px; width: parent.width - 2 * Theme.margin;
+        label: S.german ? "Druckereinstellungen öffnen" : "Open printer settings";
+        clicked => { S.label-target = ""; S.printer-page = true; S.label-refresh(); }
+    }
+}

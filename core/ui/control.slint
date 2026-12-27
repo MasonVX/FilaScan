@@ -68,7 +68,7 @@ export component ControlCenter inherits Rectangle {
         MenuRow {
             icon: @image-url("functions.svg");
             label: root.de ? "Funktionen & Verbindung" : "Features & connection";
-            clicked => { S.features-page = true; }
+            clicked => { S.connection-tab = false; S.features-page = true; }
         }
         MenuRow {
             icon: @image-url("printer.svg");

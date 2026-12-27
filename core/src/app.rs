@@ -60,8 +60,15 @@ fn device_status(service: &FilaManService) -> DeviceStatus {
         .and_then(|v| v.split_once('.'))
         .and_then(|(minor, _)| minor.parse::<u32>().ok())
         .is_some_and(|minor| minor < 3);
+    let address = service.local_ipv4_address();
+    let counts = service.inventory_counts();
     DeviceStatus {
         link,
+        wifi_connected: address.is_some(),
+        wifi_ip: address.unwrap_or_default().into(),
+        inventory_spool_count: counts.map(|v| v.0 as i32).unwrap_or(-1),
+        inventory_location_count: counts.map(|v| v.1 as i32).unwrap_or(-1),
+        inventory_sync_age: service.inventory_sync_minutes().map(|minutes| format!("{minutes} min")).unwrap_or_default().into(),
         plugin_version: version.into(),
         plugin_outdated: outdated,
         has_inventory: service.has_inventory(),

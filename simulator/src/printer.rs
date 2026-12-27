@@ -23,6 +23,9 @@ pub fn refresh(s: &ReaderState) {
     let mode = s.get_simulated_printer();
     let de = s.get_german();
     let unavailable = matches!(mode.as_str(), "missing" | "denied");
+    s.set_printer_missing(mode == "missing");
+    s.set_printer_denied(mode == "denied");
+    s.set_printer_no_template(mode == "removed");
     if mode == "removed" || unavailable {
         s.set_label_templates(ModelRc::default());
         s.set_label_index(-1);

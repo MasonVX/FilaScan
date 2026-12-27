@@ -220,6 +220,27 @@ def smoke(context, url, dev):
     page.wait_for_function("old => document.querySelector('#screen').toDataURL() !== old",
                            arg=initial, timeout=2500)
     assert frame() != initial, "Swipe up did not change the display"
+    # Wait for the vertical sheet and the animated submenus to settle.
+    page.wait_for_timeout(320)
+    center = frame()
+    tap(200, 140)
+    page.wait_for_timeout(300)
+    features = frame()
+    assert features != center
+    tap(350, 68)
+    assert frame() != features, "Connection tab did not open"
+    tap(90, 68)
+    assert frame() == features
+    tap(180, 303)
+    page.wait_for_timeout(300)
+    detail = frame()
+    assert detail != features
+    tap(200, 285)
+    page.wait_for_timeout(300)
+    assert frame() != detail, "Printer settings did not open"
+    tap(24, 24)
+    page.wait_for_timeout(300)
+    assert frame() == detail, "Back should return to print help"
     print("PASS", page.url)
     return page
 

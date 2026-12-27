@@ -24,6 +24,11 @@ export enum LinkState { checking, disabled, no-wifi, offline, denied, basic, plu
 
 export struct DeviceStatus {
     link: LinkState,
+    wifi-connected: bool,
+    wifi-ip: string,
+    inventory-spool-count: int,
+    inventory-location-count: int,
+    inventory-sync-age: string,
     plugin-version: string,
     plugin-outdated: bool,
     has-inventory: bool,
@@ -42,6 +47,9 @@ export global ReaderState {
     in-out property <bool> printer-page;
     in-out property <bool> printer-configured;
     in-out property <bool> printer-ready;
+    in-out property <bool> printer-missing;
+    in-out property <bool> printer-denied;
+    in-out property <bool> printer-no-template;
     in-out property <string> printer-name: "Label Printer";
     in-out property <string> printer-status;
     in-out property <[string]> label-templates;
@@ -69,6 +77,9 @@ export global ReaderState {
     in-out property <DeviceStatus> device;
     in-out property <bool> status-visible: false;
     in-out property <bool> features-page;
+    in-out property <bool> connection-tab;
+    in-out property <bool> feature-detail;
+    in-out property <int> feature-index;
     out property <bool> filaman-offline: root.device.link == LinkState.offline
         || root.device.link == LinkState.no-wifi || root.device.link == LinkState.denied;
     out property <bool> plugin-online: root.device.link == LinkState.plugin;

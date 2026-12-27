@@ -50,6 +50,8 @@ impl ReaderController {
                 self.printer = Printer::default();
                 s.set_printer_page(false);
                 s.set_printer_configured(false);
+                s.set_printer_missing(false);
+                s.set_printer_denied(false);
                 s.set_label_auto(false);
                 s.set_label_result("".into());
                 s.set_label_notice(false);
@@ -71,6 +73,9 @@ impl ReaderController {
             return;
         }
         s.set_label_loading(true);
+        s.set_printer_no_template(false);
+        s.set_printer_missing(false);
+        s.set_printer_denied(false);
         s.set_printer_ready(false);
         s.set_printer_status(self.t("Checking…", "Prüfe…").into());
         let service = self.filaman.clone();
@@ -97,7 +102,7 @@ impl ReaderController {
                 let Some(c) = weak.upgrade() else { return };
                 let w = c.borrow().ui.unwrap();
                 let s = w.global::<ReaderState>();
-                let check = live && caps.as_ref().is_some_and(|c| c.configured);
+                let check = live && caps.as_ref().is_some_and(|c| c.configured && !c.templates.is_empty());
                 {
                     let mut c = c.borrow_mut();
                     if c.printer.scope.as_ref() != Some(&scope) || service.scope().as_ref() != Some(&scope) {
@@ -111,10 +116,15 @@ impl ReaderController {
                         }
                         if !cap.configured {
                             s.set_printer_status(c.t("Not configured", "Nicht eingerichtet").into());
+                        } else if cap.templates.is_empty() {
+                            s.set_printer_no_template(true);
+                            s.set_printer_status(c.t("No shared template", "Keine Vorlage freigegeben").into());
                         } else if !check {
                             s.set_printer_status(c.t("Not checked", "Nicht geprüft").into());
                         }
                     } else {
+                        s.set_printer_missing(error.contains("404"));
+                        s.set_printer_denied(error.contains("403") || error.contains("401"));
                         s.set_label_templates(ModelRc::default());
                         s.set_label_index(-1);
                         s.set_printer_configured(false);
@@ -134,10 +144,25 @@ impl ReaderController {
                     c.printer.capabilities = caps;
                 }
                 if check {
-                    let value = service.label_api(&scope, "status", None).await.unwrap_or(Value::Null);
+                    let result = service.label_api(&scope, "status", None).await;
                     if c.borrow().printer.scope.as_ref() == Some(&scope) {
+                        let error = result.as_ref().err().map(String::as_str).unwrap_or("");
+                        s.set_printer_missing(error.contains("404"));
+                        s.set_printer_denied(error.contains("403") || error.contains("401"));
+                        let value = result.unwrap_or(Value::Null);
+                        if s.get_printer_missing() || s.get_printer_denied() {
+                            s.set_printer_configured(false);
+                        }
                         s.set_printer_ready(value["api_version"] == 1 && value["status"] == "ready");
-                        s.set_printer_status(labels::status(&value, s.get_german()).into());
+                        s.set_printer_status(
+                            if s.get_printer_missing() {
+                                c.borrow().t("Plugin missing", "Plugin fehlt")
+                            } else if s.get_printer_denied() {
+                                c.borrow().t("Access denied", "Zugriff verweigert")
+                            } else {
+                                labels::status(&value, s.get_german())
+                            }.into(),
+                        );
                     }
                 }
                 s.set_label_loading(false);

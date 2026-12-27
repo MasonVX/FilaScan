@@ -1,3 +1,4 @@
+import { FeatureDetail } from "features.slint";
 import { ControlCenter } from "control.slint";
 import { ReaderState, DeviceStatus, LinkState } from "app.slint";
 import { PrinterView } from "printer.slint";
@@ -26,6 +27,8 @@ export component AppWindow inherits Window {
 
     out property <length> features-offset: ReaderState.features-page ? 0px : root.width;
     animate features-offset { duration: 180ms; easing: ease-out; }
+    out property <length> detail-offset: ReaderState.feature-detail ? 0px : root.width;
+    animate detail-offset { duration: 180ms; easing: ease-out; }
     out property <length> printer-offset: ReaderState.printer-page && ReaderState.label-target == "" ? 0px : root.width;
     animate printer-offset { duration: 180ms; easing: ease-out; }
     out property <length> update-offset: ReaderState.update-page-visible ? 0px : root.width;
@@ -39,18 +42,26 @@ export component AppWindow inherits Window {
         enabled: root.menu-open && !root.menu-locked;
         handle-swipe-down: self.pressed-position.y <= 64px;
 
+        handle-swipe-left: ReaderState.features-page && !ReaderState.feature-detail && !ReaderState.printer-page && !ReaderState.connection-tab;
+        handle-swipe-right: ReaderState.features-page && !ReaderState.feature-detail && !ReaderState.printer-page && ReaderState.connection-tab;
         swiped => {
             if self.handle-swipe-down && self.current-position.y > self.pressed-position.y + 40px {
-                if ReaderState.features-page {
-                    ReaderState.features-page = false;
-                } else if ReaderState.printer-page {
+                if ReaderState.printer-page {
                     ReaderState.printer-page = false;
+                } else if ReaderState.feature-detail {
+                    ReaderState.feature-detail = false;
+                } else if ReaderState.features-page {
+                    ReaderState.features-page = false;
                 } else if ReaderState.update-page-visible {
                     ReaderState.update-confirming = false;
                     ReaderState.update-page-visible = false;
                 } else {
                     ReaderState.status-visible = false;
                 }
+            } else if self.handle-swipe-left && self.current-position.x < self.pressed-position.x - 40px {
+                ReaderState.connection-tab = true;
+            } else if self.handle-swipe-right && self.current-position.x > self.pressed-position.x + 40px {
+                ReaderState.connection-tab = false;
             }
         }
 
@@ -96,6 +107,9 @@ export component AppWindow inherits Window {
         if root.features-offset < root.width || (ReaderState.features-page): DeviceStatusView {
             x: root.features-offset; width: root.width; height: root.height;
         }
+        if root.detail-offset < root.width || ReaderState.feature-detail: FeatureDetail {
+            x: root.detail-offset; width: root.width; height: root.height;
+        }
         if root.printer-offset < root.width || (ReaderState.printer-page && ReaderState.label-target == ""): PrinterView {
             x: root.printer-offset; width: root.width; height: root.height;
         }
@@ -105,6 +119,7 @@ export component AppWindow inherits Window {
         if ReaderState.printer-page && ReaderState.label-target != "": PrinterView { }
         // Block taps until the incoming or outgoing view has settled.
         if root.status-offset != (root.menu-open ? 0px : root.height)
+            || root.detail-offset != (ReaderState.feature-detail ? 0px : root.width)
             || root.features-offset != ((ReaderState.features-page) ? 0px : root.width)
             || root.printer-offset != ((ReaderState.printer-page && ReaderState.label-target == "") ? 0px : root.width)
             || root.update-offset != ((ReaderState.update-page-visible) ? 0px : root.width): TouchArea { }

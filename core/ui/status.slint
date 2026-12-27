@@ -1,143 +1,91 @@
-import { ReaderState, LinkState } from "app.slint";
+import { ReaderState as S, LinkState } from "app.slint";
 import { ViewHeader, Theme, ConnectionText } from "components.slint";
+import { Features } from "features.slint";
 
-component FeatureRow inherits Rectangle {
+component InfoRow inherits Rectangle {
     in property <string> label;
     in property <string> value;
-    in property <color> tone: Theme.muted;
-    vertical-stretch: 1;
+    in property <color> tone: Theme.ink;
+    in property <bool> selectable;
+    callback clicked();
+    height: 33px;
+    background: touch.pressed ? Theme.panel : Theme.canvas;
     HorizontalLayout {
-        padding-left: Theme.margin;
-        padding-right: Theme.margin;
-        spacing: 8px;
-        Rectangle {
+        padding-left: Theme.margin; padding-right: Theme.margin; spacing: 9px;
+        if root.selectable: Rectangle {
             width: 20px;
             if root.tone == Theme.accent: Image { source: @image-url("check.svg"); width: 20px; height: 20px; }
             if root.tone != Theme.accent: Text {
-                text: root.tone == Theme.caution ? "●" : "–"; color: root.tone;
-                horizontal-alignment: center; vertical-alignment: center; font-size: 18px;
+                text: root.tone == Theme.muted ? "–" : "●"; color: root.tone;
+                horizontal-alignment: center; vertical-alignment: center; font-size: 17px;
             }
         }
         Text { text: root.label; font-size: Theme.body; color: Theme.ink; vertical-alignment: center; }
         Text {
             text: root.value; overflow: elide; horizontal-stretch: 1;
-            horizontal-alignment: right;
-            vertical-alignment: center;
-            font-size: Theme.caption;
-            color: root.tone;
+            horizontal-alignment: right; vertical-alignment: center;
+            font-size: Theme.caption; color: root.tone;
         }
+        if root.selectable: Text { text: "›"; font-size: 20px; vertical-alignment: center; color: Theme.muted; }
     }
     Rectangle { x: Theme.margin; width: parent.width - 2 * Theme.margin; y: parent.height - 1px; height: 1px; background: Theme.line; }
+    touch := TouchArea { enabled: root.selectable; clicked => { root.clicked(); } }
 }
 
 export component DeviceStatusView inherits Rectangle {
     background: Theme.canvas;
-    private property <bool> de: ReaderState.german;
-    private property <bool> basic: ReaderState.device.link == LinkState.basic;
-    private property <string> version: ReaderState.device.plugin-version;
-    private property <string> plugin-required: de ? "Plugin erforderlich" : "Plugin required";
-    private property <bool> online: ReaderState.plugin-online || ReaderState.device.link == LinkState.basic;
-    private property <bool> cached: ReaderState.filaman-offline && ReaderState.device.has-inventory;
-    private property <bool> queue: cached && ReaderState.device.can-queue;
-    private property <string> available: "";
-    private property <string> later: de ? "Auf SD vormerken" : "Queue on SD";
-    private property <string> unavailable: ReaderState.device.link == LinkState.checking
-        ? (de ? "Wird geprüft" : "Checking") : "";
-    VerticalLayout {
-        Rectangle {
-            height: 48px;
-            ViewHeader {
-                x: Theme.margin; width: parent.width - 2 * Theme.margin;
-                title: root.de ? "Funktionen & Verbindung" : "Features & connection";
-                show-back: true; show-close: false;
-                back => { ReaderState.features-page = false; }
-            }
-            Text {
-                x: parent.width - self.preferred-width - Theme.margin;
-                width: self.preferred-width; text: ConnectionText.label;
-                font-size: Theme.caption; color: ConnectionText.tone; vertical-alignment: center;
-            }
+    private property <bool> de: S.german;
+    private property <string> version: S.device.plugin-version;
+    ViewHeader {
+        x: Theme.margin; y: 0px; width: parent.width - 2 * Theme.margin;
+        title: root.de ? "Funktionen & Verbindung" : "Features & connection";
+        show-back: true; show-close: false;
+        back => { S.features-page = false; }
+    }
+    Text {
+        x: parent.width - self.preferred-width - Theme.margin; y: 0px; height: 48px;
+        width: self.preferred-width; text: ConnectionText.label;
+        font-size: Theme.caption; color: ConnectionText.tone; vertical-alignment: center;
+    }
+    for title[i] in [root.de ? "Funktionen" : "Features", root.de ? "Verbindung" : "Connection"]: Rectangle {
+        private property <bool> active: S.connection-tab == (i == 1);
+        x: i * 240px; y: 48px; height: 40px; width: 240px;
+        background: self.active ? #203643 : Theme.panel;
+        Text {
+            text: title; font-size: Theme.body; font-weight: 600; color: parent.active ? Theme.accent : Theme.muted;
+            horizontal-alignment: center; vertical-alignment: center;
         }
-        if ReaderState.device.link != LinkState.disabled: Rectangle {
-            height: 32px;
-            background: Theme.panel;
-            HorizontalLayout {
-                padding-left: Theme.margin;
-                padding-right: Theme.margin;
-                spacing: Theme.gap;
-                Text {
-                    text: "FilaScan Import" + (ReaderState.plugin-online && root.version != "" ? " " + root.version : "");
-                    font-size: Theme.caption;
-                    font-weight: 600;
-                    color: Theme.ink;
-                    vertical-alignment: center;
-                    overflow: elide;
-                    horizontal-stretch: 1;
-                }
-                Text {
-                    text: root.basic ? (root.de ? "Installation und Freigabe prüfen" : "Check installation and access")
-                        : ConnectionText.needs-update ? (root.de ? "Für NFC auf 0.3.0+ aktualisieren" : "Update to 0.3.0+ for NFC")
-                        : ReaderState.plugin-online ? (root.de ? "Verbunden" : "Connected")
-                        : ReaderState.device.link == LinkState.denied ? (root.de ? "Freigabe prüfen" : "Check access")
-                        : ReaderState.filaman-offline && root.version != ""
-                            ? (root.de ? "Zuletzt " : "Last seen ") + root.version
-                        : root.unavailable;
-                    color: root.basic || ConnectionText.needs-update || ReaderState.device.link == LinkState.denied
-                        ? Theme.caution : ReaderState.plugin-online ? Theme.accent : Theme.muted;
-                    font-size: Theme.caption;
-                    vertical-alignment: center;
-                }
-            }
+        if self.active: Rectangle { y: parent.height - 3px; height: 3px; background: Theme.accent; }
+        TouchArea { clicked => { S.connection-tab = i == 1; } }
+    }
+    if !S.connection-tab: Rectangle {
+        y: 88px;
+        for row[i] in Features.rows: InfoRow {
+            y: i * 33px; label: row.title; value: row.status; tone: row.tone; selectable: true;
+            clicked => { S.feature-index = i; S.feature-detail = true; }
         }
-        FeatureRow {
-            label: root.de ? "Tags lesen" : "Read tags";
-            value: ReaderState.reader-available ? (root.de ? "Lokal bereit" : "Ready locally") : (root.de ? "Leser nicht bereit" : "Reader not ready");
-            tone: ReaderState.reader-available ? Theme.accent : Theme.caution;
+    }
+    if S.connection-tab: VerticalLayout {
+        y: 88px; height: 231px;
+        InfoRow {
+            label: root.de ? "WLAN" : "Wi-Fi";
+            value: S.device.wifi-connected ? (root.de ? "Verbunden" : "Connected") : (root.de ? "Nicht verbunden" : "Disconnected");
+            tone: S.device.wifi-connected ? Theme.accent : Theme.caution;
         }
-        FeatureRow {
-            label: root.de ? "Spulenbestand" : "Inventory";
-            value: root.cached ? (root.de ? "SD-Kopie" : "SD copy")
-                : root.online ? "FilaMan" : root.unavailable;
-            tone: root.cached ? Theme.caution : root.online ? Theme.accent : Theme.muted;
+        InfoRow { label: root.de ? "IP-Adresse" : "IP address"; value: S.device.wifi-ip == "" ? "–" : S.device.wifi-ip; }
+        InfoRow { label: "Server"; value: ConnectionText.label; tone: ConnectionText.tone; }
+        InfoRow {
+            label: "FilaScan Import";
+            value: S.device.link == LinkState.basic ? (root.de ? "Installation & Freigabe prüfen" : "Check installation and access")
+                : S.plugin-online ? (root.version == "" ? (root.de ? "Verbunden" : "Connected") : root.version)
+                : S.filaman-offline && root.version != "" ? (root.de ? "Zuletzt " : "Last seen ") + root.version : "–";
+            tone: S.plugin-online && S.device.import-enabled ? Theme.accent : Theme.muted;
         }
-        FeatureRow {
-            label: root.de ? "Lagerort ändern" : "Change location";
-            value: root.queue ? root.later : !root.online ? root.unavailable
-                : ReaderState.device.move-enabled ? root.available : (root.de ? "Rechteprüfung beim Speichern" : "Permission checked on save");
-            tone: root.queue ? Theme.caution : root.online && ReaderState.device.move-enabled ? Theme.accent : Theme.muted;
-        }
-        FeatureRow {
-            label: root.de ? "Spulen importieren" : "Import spools";
-            value: root.basic ? root.plugin-required : ReaderState.plugin-online && !ReaderState.device.import-enabled ? (root.de ? "Plugin ab 0.7.0" : "Plugin 0.7.0+") : !ReaderState.device.import-enabled ? root.unavailable : root.queue ? root.later : root.online ? root.available : root.unavailable;
-            tone: !ReaderState.device.import-enabled ? Theme.muted : root.queue ? Theme.caution : root.online ? Theme.accent : Theme.muted;
-        }
-        FeatureRow {
-            label: root.de ? "Spulen archivieren" : "Archive spools";
-            value: root.basic ? root.plugin-required : ReaderState.can-archive-spool ? root.available : root.unavailable;
-            tone: ReaderState.can-archive-spool ? Theme.accent : Theme.muted;
-        }
-        FeatureRow {
-            label: root.de ? "NFC-Sticker schreiben" : "Write NFC sticker";
-            value: ReaderState.can-choose-tag-spool ? root.available
-                : !ReaderState.reader-available ? ConnectionText.write-reason
-                : root.basic || ConnectionText.needs-update ? (root.de ? "Plugin ab 0.3.0" : "Plugin 0.3.0+")
-                : ReaderState.plugin-online ? ConnectionText.write-reason : root.unavailable;
-            tone: ReaderState.can-choose-tag-spool ? Theme.accent : Theme.muted;
-        }
-        FeatureRow {
-            label: root.de ? "Etiketten drucken" : "Print labels";
-            value: !root.online ? "Offline" : ReaderState.printer-ready && ReaderState.printer-configured ? ReaderState.printer-name
-                : ReaderState.printer-status != "" ? ReaderState.printer-status
-                : (root.de ? "Drucker prüfen" : "Check printer");
-            tone: root.online && ReaderState.printer-ready && ReaderState.printer-configured ? Theme.accent : Theme.muted;
-        }
-        if ReaderState.device.pending > 0: Text {
-            height: 24px;
-            text: (root.de ? "Synchronisierung ausstehend · " : "Pending sync · ") + ReaderState.device.pending;
-            color: Theme.caution;
-            horizontal-alignment: center;
-            vertical-alignment: center;
-            font-size: Theme.caption;
+        InfoRow { label: root.de ? "Lokaler Bestand" : "Local inventory"; value: Features.counts; }
+        InfoRow { label: root.de ? "Letzter Abgleich" : "Last sync"; value: Features.sync; }
+        InfoRow {
+            label: root.de ? "Ausstehende Änderungen" : "Pending changes"; value: S.device.pending;
+            tone: S.device.pending > 0 ? Theme.caution : Theme.accent;
         }
     }
 }

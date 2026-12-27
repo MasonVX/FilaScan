@@ -19,6 +19,19 @@ def updates(add):
         [swipe], "status")
     add("features", "Funktionen · Online", "status", "Funktionen öffnen",
         [tap(200, 140)], "features")
+    add("connection", "Verbindung · Online", "features", "Verbindung öffnen",
+        [tap(350, 68)], "connection")
+    for key, title, y in [
+        ("tags", "Tags lesen", 105),
+        ("inventory", "Spulenbestand", 138),
+        ("location", "Lagerort ändern", 171),
+        ("import", "Spulen importieren", 204),
+        ("archive", "Spulen archivieren", 237),
+        ("write", "NFC-Sticker schreiben", 270),
+        ("print", "Etiketten drucken", 303),
+    ]:
+        add(f"feature-{key}", f"{title} · Details", "features", f"{title} öffnen",
+            [tap(200, y)], "feature-detail")
     for mode, title in [
         ("offline", "Offline · Änderung ausstehend"),
         ("basic", "Basismodus"),
@@ -37,6 +50,18 @@ def updates(add):
         if mode in {"offline", "basic"}:
             add(f"features-{mode}", f"Funktionen · {title}", key, "Funktionen öffnen",
                 [tap(200, 140)], "features")
+            add(f"connection-{mode}", f"Verbindung · {title}", f"features-{mode}", "Verbindung öffnen",
+                [tap(350, 68)], "connection")
+        if mode == "offline":
+            add("feature-location-offline", "Lagerort · Offline", "features-offline", "Lagerort öffnen",
+                [tap(200, 171)], "feature-detail")
+        if mode == "basic":
+            add("feature-write-basic", "NFC-Sticker · Basismodus", "features-basic", "Sticker öffnen",
+                [tap(200, 270)], "feature-detail")
+    add("features-legacy", "Funktionen · Älteres Plugin", "status-legacy", "Funktionen öffnen",
+        [tap(200, 140)], "features")
+    add("feature-import-legacy", "Import · Älteres Plugin", "features-legacy", "Import öffnen",
+        [tap(200, 204)], "feature-detail")
     add("update", "Stabiler Kanal", "status", "Firmware-Update", [tap(424, 265)], "update")
     add("beta", "Beta verfügbar", "update", "Beta auswählen", [tap(389, 119)], "beta")
     add("update-confirm", "Installation bestätigen", "beta", "Installieren",
@@ -95,6 +120,18 @@ def capture(binary):
         return dict(action="tap", x=x, y=y)
     add("printer", "Etikettendrucker", "status", "Etikettendrucker öffnen", [tap(100,202)], "printer")
     add("printer-auto", "Automatik aktiv", "printer", "Bei Neuanlage einschalten", [tap(330,280)], "printer")
+    add("printer-missing", "Kontrollzentrum · Drucker-Plugin fehlt", "status", "Plugin fehlt simulieren",
+        [dict(action="printer", value="missing")], "status")
+    add("printer-missing-settings", "Druckereinstellungen · Plugin fehlt", "printer-missing",
+        "Druckereinstellungen öffnen", [tap(100,202)], "printer")
+    add("feature-print-missing", "Etiketten drucken · Plugin fehlt", "features",
+        "Plugin fehlt simulieren und Druckfunktion öffnen",
+        [dict(action="printer", value="missing"), tap(200,303)], "feature-detail")
+    add("feature-print-missing-settings", "Druckereinstellungen aus Funktionsdetails", "feature-print-missing",
+        "Druckereinstellungen öffnen", [tap(200,270)], "printer")
+    for mode, title in [("denied", "Zugriff verweigert"), ("removed", "Vorlage fehlt"), ("unconfigured", "Nicht eingerichtet")]:
+        add(f"printer-{mode}", f"Drucker · {title}", "status", "Drucker öffnen",
+            [dict(action="printer", value=mode), tap(100, 202)], "printer")
     add("print-label", "Etikett bestätigen", "menu", "Etikett drucken", [tap(350,69)], "print-label")
     add("print-template", "Einmalige Vorlage", "print-label", "Compact wählen", [tap(160,194)], "print-label")
     add("print-result", "Versand ohne Bestätigung", "print-template", "Drucken", [tap(250,282)], "print-result")

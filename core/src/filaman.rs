@@ -208,6 +208,7 @@ pub struct FilaManService {
     plugin_version: RefCell<Option<String>>,
     offline: OfflineState,
     inventory_refresh_ticks: Cell<u16>,
+    last_inventory_refresh: Cell<Option<Instant>>,
     sdcard_available: bool,
 }
 
@@ -230,6 +231,7 @@ impl FilaManService {
             plugin_version: RefCell::new(None),
             offline: OfflineState::new(),
             inventory_refresh_ticks: Cell::new(0),
+            last_inventory_refresh: Cell::new(None),
             sdcard_available,
         })
     }
@@ -296,6 +298,18 @@ impl FilaManService {
     pub fn has_network(&self) -> bool {
         let stack = self.framework.borrow().stack;
         stack.is_link_up() && stack.config_v4().is_some()
+    }
+
+    pub fn inventory_counts(&self) -> Option<(usize, usize)> {
+        self.offline.has_inventory().then(|| {
+            let status = self.offline.status();
+            (status.cached_spools, status.cached_locations)
+        })
+    }
+
+    // A cached snapshot loaded after reboot has no known refresh time.
+    pub fn inventory_sync_minutes(&self) -> Option<u64> {
+        self.last_inventory_refresh.get().map(|time| (Instant::now() - time).as_secs() / 60)
     }
 
     pub fn checking_connection(&self) -> bool {
@@ -561,6 +575,7 @@ impl FilaManService {
             let spool_count = prepared.spool_count();
             let location_count = prepared.location_count();
             self.offline.commit_inventory(prepared);
+            self.last_inventory_refresh.set(Some(Instant::now()));
             if changed {
                 self.log_info(&format!(
                     "FilaMan inventory refreshed: {spool_count} spools, {location_count} locations; snapshot {}",
@@ -655,7 +670,7 @@ impl FilaManService {
         result
     }
 
-    fn local_ipv4_address(&self) -> Option<String> {
+    pub fn local_ipv4_address(&self) -> Option<String> {
         let stack = self.framework.borrow().stack;
         if !stack.is_link_up() {
             return None;
@@ -683,6 +698,7 @@ impl FilaManService {
         }
         if FilaManScope::from_settings(&settings) != self.scope() {
             self.offline.clear_inventory();
+            self.last_inventory_refresh.set(None);
             self.plugin_features.set(None);
             self.plugin_version.borrow_mut().take();
             self.device_name.borrow_mut().take();

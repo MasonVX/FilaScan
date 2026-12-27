@@ -78,6 +78,30 @@ fn displays_spool_details_and_completes_an_interrupted_nfc_write() {
     assert!((1.0..479.0).contains(&view.get_features_offset()));
     advance(110);
     assert_eq!(view.get_features_offset(), 0.);
+    tap(350., 68.);
+    assert!(state.get_connection_tab());
+    assert_eq!(screen_name(&state), "connection");
+    act(Action::Swipe { x: 80., y: 170., end_x: 390., end_y: 170. });
+    assert!(!state.get_connection_tab());
+    assert!(!state.get_feature_detail());
+    for i in 0..7 {
+        tap(180., 105. + i as f32 * 33.);
+        assert_eq!(screen_name(&state), "feature-detail");
+        assert_eq!(state.get_feature_index(), i);
+        if i == 6 {
+            act(Action::Printer { value: "missing".into() });
+            assert!(state.get_printer_missing());
+            tap(200., 285.);
+            assert!(state.get_printer_page());
+            assert!(!state.get_printer_configured());
+            swipe(10., 155.);
+            assert_eq!(screen_name(&state), "feature-detail");
+            act(Action::Printer { value: "ready".into() });
+            assert!(!state.get_printer_missing());
+        }
+        tap(24., 24.);
+        assert_eq!(screen_name(&state), "features");
+    }
     tap(24., 24.);
     assert!(!state.get_features_page());
     assert_eq!(view.get_features_offset(), WIDTH as f32);

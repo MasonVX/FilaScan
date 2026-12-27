@@ -211,7 +211,8 @@ fn screen_name(s: &ReaderState) -> &'static str {
             _ => "update",
         };
     }
-    if s.get_features_page() { return "features"; }
+    if s.get_feature_detail() { return "feature-detail"; }
+    if s.get_features_page() { return if s.get_connection_tab() { "connection" } else { "features" }; }
     if s.get_status_visible() {
         return "status";
     }
@@ -379,13 +380,14 @@ fn encode_frame(pixels: &SharedPixelBuffer<Rgb8Pixel>) -> Result<String, png::En
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-fn panels(state: &ReaderState<'_>) -> (bool, bool, bool) {
-    (state.get_features_page(), state.get_printer_page(), state.get_update_page_visible())
+fn panels(state: &ReaderState<'_>) -> (bool, bool, bool, bool) {
+    (state.get_features_page(), state.get_feature_detail(), state.get_printer_page(), state.get_update_page_visible())
 }
 
 #[cfg(not(target_arch = "wasm32"))]
 fn start_panel_animation(view: &AppWindow) {
     view.get_features_offset();
+    view.get_detail_offset();
     view.get_printer_offset();
     view.get_update_offset();
 }
@@ -537,6 +539,8 @@ fn apply_action(action: Action, view: &AppWindow, state: &ReaderState, model: &R
             state.set_german(true);
             state.set_status_visible(false);
             state.set_features_page(false);
+            state.set_feature_detail(false);
+            state.set_connection_tab(false);
             state.set_choosing_location(false);
             state.set_update_page_visible(false);
             state.set_update_beta(false);
@@ -596,8 +600,13 @@ fn scan(state: &ReaderState, model: &mut Model) {
     state.set_creating_spool(model.pending_creation.is_some());
     state.set_can_create_spool(mode == Mode::Online);
     let plugin = matches!(mode, Mode::Online | Mode::Sticker | Mode::Legacy);
-    let cached = mode.offline();
+    let cached = mode.offline() || mode.connected();
     state.set_device(DeviceStatus {
+        wifi_connected: mode != Mode::Nowifi,
+        wifi_ip: if mode != Mode::Nowifi { "192.168.1.42".into() } else { "".into() },
+        inventory_spool_count: if cached { 24 } else { -1 },
+        inventory_location_count: if cached { 4 } else { -1 },
+        inventory_sync_age: if cached { "3 min".into() } else { "".into() },
         link: match mode {
             Mode::Online | Mode::Sticker | Mode::Legacy => LinkState::Plugin,
             Mode::Basic => LinkState::Basic,
@@ -607,7 +616,7 @@ fn scan(state: &ReaderState, model: &mut Model) {
             Mode::Denied => LinkState::Denied,
         },
         has_inventory: cached,
-        can_queue: cached,
+        can_queue: mode.offline(),
         import_enabled: mode == Mode::Online || model.cached_import(),
         archive_enabled: plugin,
         move_enabled: plugin,

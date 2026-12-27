@@ -17,15 +17,31 @@ export component PrinterView inherits Rectangle {
             close => { S.printer-page = false; }
         }
         Text {
-            height: 22px; color: Theme.accent; font-size: Theme.body; overflow: elide;
-            text: S.printer-name + " · " + S.printer-status;
+            height: 22px; color: S.printer-ready && S.printer-configured ? Theme.accent : Theme.caution; font-size: Theme.body; overflow: elide;
+            text: S.printer-configured ? S.printer-name + " · " + S.printer-status : "Label Printer · " + S.printer-status;
         }
         Text {
             height: 22px; color: Theme.ink; font-size: Theme.body; overflow: elide;
             text: root.manual ? S.label-target + " · " + S.label-material
+                : S.label-loading ? (root.de ? "Drucker wird geprüft…" : "Checking printer…")
+                : !S.printer-configured ? (root.de ? "Etiketten für FilaMan-Spulen drucken" : "Print labels for FilaMan spools")
                 : S.label-result != "" ? S.label-result : (root.de ? "Druckvorlage auswählen" : "Select label template");
         }
-        Flickable {
+        if !S.label-loading && !S.printer-configured: Rectangle {
+            height: 142px; border-radius: 9px; background: Theme.panel;
+            Text {
+                x: 12px; width: parent.width - 24px; height: parent.height;
+                color: Theme.ink; font-size: Theme.body; wrap: word-wrap; vertical-alignment: center;
+                text: S.printer-missing
+                    ? (root.de ? "Installiere das Plugin Label Printer ab Version 0.4.0 in FilaMan. Richte den Drucker ein und gib diesem Gerät Druckzugriff und eine Vorlage frei. Danach hier aktualisieren." : "Install Label Printer 0.4.0 or later in FilaMan. Set up a printer, grant this device print access and share a template. Then refresh here.")
+                    : S.printer-denied
+                    ? (root.de ? "Erlaube dem Gerät in FilaMan, Spulen zu lesen. Gib ihm im Plugin Label Printer Druckzugriff und eine Vorlage frei. Danach hier aktualisieren." : "Grant this device spool read access in FilaMan. Allow printing and share a template in Label Printer. Then refresh here.")
+                    : S.printer-no-template
+                    ? (root.de ? "Für dieses Gerät ist keine Vorlage verfügbar. Gib im Plugin Label Printer eine Vorlage frei und aktualisiere hier." : "No template is available to this device. Share a template in Label Printer, then refresh here.")
+                    : (root.de ? "Prüfe in FilaMan, ob das Plugin Label Printer erreichbar und ein Drucker eingerichtet ist. Gib mindestens eine Vorlage frei und aktualisiere hier." : "Check that Label Printer is reachable in FilaMan and a printer is configured. Share at least one template, then refresh here.");
+            }
+        }
+        if S.label-loading || S.printer-configured: Flickable {
             height: 142px;
             viewport-height: max(self.height, templates.preferred-height);
             templates := VerticalLayout {
@@ -48,12 +64,12 @@ export component PrinterView inherits Rectangle {
         if !root.manual: HorizontalLayout {
             height: 42px; spacing: 6px;
             ActionButton {
-                width: 140px;
+                width: S.printer-configured ? 140px : parent.width;
                 label: root.de ? "Aktualisieren" : "Refresh";
                 enabled: !S.label-loading && !S.label-saving && !S.label-busy;
                 clicked => { S.label-refresh(); }
             }
-            ActionButton {
+            if S.printer-configured: ActionButton {
                 label: (root.de ? "Bei Neuanlage: " : "On creation: ") + (S.label-auto ? (root.de ? "An" : "On") : (root.de ? "Aus" : "Off"));
                 primary: S.label-auto;
                 enabled: !S.label-saving && !S.label-loading && root.selected >= 0 && (S.printer-configured || S.label-auto);
