@@ -1,15 +1,25 @@
-# FilaScan
+# Spool Scanner
 
-FilaScan turns a WT32-SC01 Plus with a PN532 or PN5180 into a standalone
+Spool Scanner turns a WT32-SC01 Plus with a PN532 or PN5180 into a standalone
 filament spool reader. Hold a spool against the reader to see its material,
 color, product image and spool parameters, and optionally manage it in FilaMan.
 
 The display and web interface support English and German. This README describes
-**FilaScan 1.0**. See [Installation](#installation) to upgrade your device.
+**Spool Scanner 1.0**. See [Installation](#installation) to upgrade your device.
 
 [Try the interactive beta demo](https://masonvx.github.io/FilaScan/demo/beta/) without hardware.
 The demo runs the beta firmware’s native Slint UI code in your browser via
 WebAssembly. NFC, FilaMan and firmware updates are simulated.
+
+### Upgrading from FilaScan
+
+Use OTA or leave **Erase device** unchecked in the USB installer. Keep the
+same microSD card. The scanner reuses your saved Wi-Fi network, FilaMan
+registration, inventory and existing NFC stickers. No re-pairing is needed.
+
+If setup mode opens, select **Spool Scanner** on your phone or computer.
+Older firmware advertises **FilaScan**. The local address remains
+`filascan.local` and firmware downloads keep their `FilaScan-` filenames.
 
 ## Which features need FilaScan Import?
 
@@ -25,8 +35,8 @@ WebAssembly. NFC, FilaMan and firmware updates are simulated.
 | Write and assign a blank NTAG213, NTAG215 or NTAG216 sticker | No | No | Yes, online with plugin 0.3.0+ |
 | Arm automatic printer slot assignment after scanning a registered spool | No | No | Yes, online with plugin 0.5.0+ |
 | View a registered location sticker and its last known spool count | No | Yes | Yes |
-| Clear a FilaScan location sticker | No | No | Yes, online with plugin 0.6.0+ |
-| Clear a FilaScan spool sticker | No | No | Yes, online with plugin 0.4.2+ |
+| Clear a Spool Scanner location sticker | No | No | Yes, online with plugin 0.6.0+ |
+| Clear a Spool Scanner spool sticker | No | No | Yes, online with plugin 0.4.2+ |
 
 ### Optional spool labels
 
@@ -42,9 +52,9 @@ the current server and device registration. From a registered spool choose
 Only a confirmed, first online creation can trigger automatic printing.
 Rescans, moves and offline synchronization never trigger a print. Inventory
 operations remain independent. Check the physical printer before requesting
-another label if delivery is uncertain. FilaScan never queues or retries prints.
+another label if delivery is uncertain. Spool Scanner never queues or retries prints.
 
-FilaScan supports [creating a spool from the FilaMan catalog](docs/filaman-new-spool.md)
+Spool Scanner supports [creating a spool from the FilaMan catalog](docs/filaman-new-spool.md)
 and starting a sticker write from FilaMan. Both require an online scanner
 authorized in FilaScan Import 0.4.0 or later.
 
@@ -59,7 +69,7 @@ are available with your current connection, permissions and plugin version.
 Connect a **WT32-SC01 Plus with 16 MB flash** by USB and open the
 [online installer](https://masonvx.github.io/FilaScan/) in Chrome or Edge on a
 computer. It guides you through installation, with an option to retain existing
-FilaScan settings. No local build tools are required.
+Spool Scanner settings. No local build tools are required.
 
 The installer uses the latest stable release. To upgrade from the 0.3.0
 beta series, swipe up, open **Firmware**, select **Stable** and confirm the
@@ -76,11 +86,11 @@ authorize the scanner in the plugin settings.
 The [portable RFID reader project on MakerWorld](https://makerworld.com/en/models/3291128-rdif-reader-portable#profileId-3734282)
 provides a printable enclosure for the scanner.
 
-<img src="docs/images/filascan-portable.png" alt="FilaScan in a portable black enclosure showing a scanned Bambu Lab spool" width="420">
+<img src="docs/images/filascan-portable.png" alt="Spool Scanner in a portable black enclosure showing a scanned Bambu Lab spool" width="420">
 
 ## Project background
 
-FilaScan is a new application built on the code foundation of
+Spool Scanner is a new application built on the code foundation of
 [SpoolEase](https://github.com/yanshay/SpoolEase), via the
 [mybesttools fork](https://github.com/mybesttools/SpoolEase). Its spool-reader
 interface and FilaMan workflows were developed independently. It is a community
@@ -88,9 +98,9 @@ project, not affiliated with Bambu Lab or the SpoolEase maintainers.
 
 ## Functionality in detail
 
-FilaScan reads Bambu Lab factory MIFARE Classic 1K tags. With a PN5180 it also
+Spool Scanner reads Bambu Lab factory MIFARE Classic 1K tags. With a PN5180 it also
 reads OpenPrintTag NFC-V tags containing an NDEF record with the
-`application/vnd.openprinttag` MIME type. FilaScan only reads these factory tags. The PN532 does not support the ISO/IEC 15693 protocol required by
+`application/vnd.openprinttag` MIME type. Spool Scanner only reads these factory tags. The PN532 does not support the ISO/IEC 15693 protocol required by
 OpenPrintTag.
 
 OpenPrintTag data is decoded independently from the Bambu format and converted
@@ -103,7 +113,7 @@ The parser is tested against the official OpenPrintTag sample for specification
 revision `7e09cc3` and has also been verified with a physical Prusament tag.
 
 OpenPrintTag defines exact color values but no separate marketing color-name
-field. For Prusament tags, FilaScan uses the manufacturer's material-name suffix
+field. For Prusament tags, Spool Scanner uses the manufacturer's material-name suffix
 when it contains a product variant (for example, `PLA Galaxy Black` becomes
 `Galaxy Black`). Other manufacturers use a localized approximate color family
 calculated from the RGB value until a manufacturer-specific resolver is added.
@@ -129,7 +139,7 @@ For Bambu tags, the device display shows:
 - production date
 - 16-byte tray UID and RFID tag UID
 
-Bambu block 10 is unreliable for physical dimensions. FilaScan omits its width
+Bambu block 10 is unreliable for physical dimensions. Spool Scanner omits its width
 and lets the import plugin use the selected filament profile. OpenPrintTag
 imports include extra measurements and further colors when the plugin advertises
 `openprinttag_metadata`. A tag without diameter needs a matching catalog product.
@@ -155,7 +165,7 @@ payload block read from the tag.
 Authentication keys and Wi-Fi credentials are not logged. The in-memory log
 retains the most recent 120 lines and is cleared when the device restarts.
 
-The tag stores raw identifiers and values. FilaScan downloads the official
+The tag stores raw identifiers and values. Spool Scanner downloads the official
 [`filaments_color_codes.json`](https://github.com/bambulab/BambuStudio/blob/master/resources/profiles/BBL/filament/filaments_color_codes.json)
 catalog directly from BambuStudio. The catalog is validated before use and
 cached as `/filascan/catalog/catalog.jsn` on the SD card. It supplies the official
@@ -170,7 +180,7 @@ the protected configuration page. Only direct HTTPS URLs on
 `raw.githubusercontent.com` are accepted. A failed download or invalid JSON
 does not replace the last valid SD-card cache.
 
-For a recognized five-digit Bambu product code, FilaScan queries Bambu's EU
+For a recognized five-digit Bambu product code, Spool Scanner queries Bambu's EU
 Store `globalSearchV2` API. It accepts only one exact search result and uses the
 highlighted SKU's first `mediaFiles` product image, matching the resolver used
 by the FilaMan Bambu Lab plugin. The selected CDN image is requested as a
@@ -183,7 +193,7 @@ unavailable, the product code is unknown or the lookup fails, the spool data
 and color preview remain available without an image.
 
 Product images are not stored in device flash. With an SD card installed,
-FilaScan checks `/filascan/images/<product-code>.jpg` before contacting the
+Spool Scanner checks `/filascan/images/<product-code>.jpg` before contacting the
 Bambu Store API. A valid cache hit is displayed without a network request and
 survives restarts and firmware updates. Invalid JPEG files are ignored and
 downloaded again when Wi-Fi is available. Cached images do not expire or refresh
@@ -194,7 +204,7 @@ must fetch it again. Product images remain Bambu Lab content and are retrieved
 at runtime; they are not included in the firmware image.
 
 Product enrichment is separate from tag decoding. Bambu product images use the
-existing Bambu resolver. For OpenPrintTag, FilaScan derives the database brand
+existing Bambu resolver. For OpenPrintTag, Spool Scanner derives the database brand
 and material slugs from the tag's brand and material names and requests the
 fixed public endpoint at `https://database.openprinttag.org`. The returned
 material JSON may supply missing colors and temperature parameters, plus tags,
@@ -213,16 +223,16 @@ fixed and is not exposed as a configuration setting.
 
 ### FilaMan integration
 
-FilaScan can add a recognized Bambu or OpenPrintTag spool to a separate
+Spool Scanner can add a recognized Bambu or OpenPrintTag spool to a separate
 [FilaMan](https://github.com/Fire-Devils/filaman-system) instance. Bambu uses
 `bambulab:<TRAY_UUID>` as its external ID; OpenPrintTag uses
 `openprinttag:<instance-uuid>`. These external IDs still identify existing imports.
-Once a spool is resolved, FilaScan uses its FilaMan spool ID for inventory
+Once a spool is resolved, Spool Scanner uses its FilaMan spool ID for inventory
 actions. Original-tag imports omit the physical chip UID.
 
 #### Basic mode
 
-In basic mode, FilaScan matches factory tags by external ID. For an assigned
+In basic mode, Spool Scanner matches factory tags by external ID. For an assigned
 FilaMan sticker, both the spool ID and the chip UID must match the inventory.
 Once verified, the sticker shows the filament, color, remaining weight, print
 and drying temperatures, and a supported product image when available. These
@@ -238,38 +248,38 @@ or **FilaScan Import** after checking the connection.
 On a recognized spool, open **•••** and select **Add sticker**, or open **Write NFC sticker**
 from the idle screen, choose **Spool sticker** and select an existing spool. Place a blank NTAG213,
 NTAG215 or NTAG216 sticker on the reader and confirm the displayed spool and
-tag. FilaScan writes and verifies the spool reference, then sends the sticker UID
+tag. Spool Scanner writes and verifies the spool reference, then sends the sticker UID
 to the FilaScan Import plugin for that existing spool. This requires FilaScan
 Import 0.3.0 or newer, an authorized device and an online connection for the
 first assignment. A UID owned by another entry or a full pair of RFID slots
 is reported as a conflict.
 
-Use a dedicated sticker. FilaScan checks the first 64 bytes of user memory
+Use a dedicated sticker. Spool Scanner checks the first 64 bytes of user memory
 for a blank sticker. Data farther back may remain on the chip and become
-hidden from other NFC apps. Before writing, FilaScan checks the UID, write
+hidden from other NFC apps. Before writing, Spool Scanner checks the UID, write
 protection and target pages. It reads those pages back before assignment.
 
-Keep the sticker in place. FilaScan makes up to three attempts to write or
+Keep the sticker in place. Spool Scanner makes up to three attempts to write or
 clear it, checking the UID, protection and page contents before each attempt.
 It skips data pages that already match and stops if it detects a different
 sticker or unexpected data. If prompted, keep the dialog open and present
 the same sticker again. If assignment fails after verification, the display tells you
-whether FilaScan saved it for automatic retry or you need to scan the sticker
+whether Spool Scanner saved it for automatic retry or you need to scan the sticker
 again.
 
 #### Reusing a sticker
 
 With [FilaScan Import 0.4.2](https://github.com/MasonVX/filascan-import/releases/tag/filascan-import-v0.4.2) or later online, scan the sticker and choose
 **••• → Clear sticker**. The option remains available after you lift the
-sticker. Put the same sticker back and confirm on the device. FilaScan
-checks the UID, erases the FilaScan record, verifies the result and releases
+sticker. Put the same sticker back and confirm on the device. Spool Scanner
+checks the UID, erases the Spool Scanner record, verifies the result and releases
 that UID in FilaMan. The spool, its history and any second sticker are kept.
 This works for active and archived spools. Archiving alone leaves the sticker assigned.
 
 If writing is interrupted, keep the dialog open and present the same sticker.
 If release fails after readback, retry in the dialog or check the RFID slot
 in FilaMan before using the sticker again. Factory tags and detected foreign records cannot be cleared. **Clear sticker** removes the
-FilaScan reference only. It does not erase the entire chip.
+Spool Scanner reference only. It does not erase the entire chip.
 
 Choose **Done** to return home. Use **Write NFC sticker** or **Create new spool**
 to assign the empty sticker. Tap × in the top right of a spool or location screen to return home.
@@ -278,9 +288,9 @@ to assign the empty sticker. Tap × in the top right of a spool or location scre
 
 From the home screen, scan a registered location sticker on its own. The
 scanner shows the location and the active spool count from its last inventory
-sync, even offline. To clear a FilaScan location sticker, connect to FilaMan
+sync, even offline. To clear a Spool Scanner location sticker, connect to FilaMan
 with FilaScan Import 0.6.0 or newer, choose **••• → Clear sticker** and
-confirm with the same sticker on the reader. FilaScan verifies the empty
+confirm with the same sticker on the reader. Spool Scanner verifies the empty
 record before releasing its UID. The location and its spools stay in place.
 If the release fails, retry in the dialog before reusing the sticker.
 
@@ -288,7 +298,7 @@ If the release fails, retry in the dialog before reusing the sticker.
 
 To label a shelf, open **Write NFC sticker → Location sticker** while online
 with FilaScan Import. Select a regular FilaMan location without an identifier,
-place a blank NTAG213, NTAG215 or NTAG216 on the reader and confirm. FilaScan
+place a blank NTAG213, NTAG215 or NTAG216 on the reader and confirm. Spool Scanner
 reads the sticker back before registering its UID with FilaMan.
 
 Scan the spool, wait for its details and replace it with the location sticker.
@@ -296,7 +306,7 @@ The move starts immediately, without opening a menu. Scan the spool again
 before moving it elsewhere. For a new factory spool waiting for a storage
 location, scanning the location sticker confirms the import. See the [implementation and test plan](docs/filaman-nfc.md).
 
-After a scan, FilaScan first checks whether that source identity is already registered.
+After a scan, Spool Scanner first checks whether that source identity is already registered.
 For an existing spool, its current location appears as a button in the spool
 view. Pressing it opens the location selector; choosing another regular
 location moves the existing spool and records the change through the FilaMan
@@ -333,31 +343,31 @@ change without checking that the reported material matches the scan.
 #### Device registration
 
 Create a device in FilaMan, then enter its six-character one-time registration
-code on FilaScan's protected
-web page. FilaScan exchanges the code through
+code on Spool Scanner's protected
+web page. Spool Scanner exchanges the code through
 `POST /api/v1/devices/register`, validates the returned
 `dev.<device-id>.<secret>` token and stores it on the SD card. The one-time code
 is never stored or written to the diagnostic log. The permanent token is never
 returned to the browser after it has been stored. The configuration page shows
 only the registration state and non-secret device identity. **Log out** removes
-the credential from FilaScan but does not delete or revoke the device in
+the credential from Spool Scanner but does not delete or revoke the device in
 FilaMan.
 
 Authorize the registered device on the plugin's FilaMan configuration page to
-enable plugin features. FilaScan shows its name when supplied by the plugin
+enable plugin features. Spool Scanner shows its name when supplied by the plugin
 and the numeric device ID otherwise. FilaMan integration is disabled by default.
-The connection test checks the native spool and location lists. FilaScan probes
+The connection test checks the native spool and location lists. Spool Scanner probes
 the plugin separately after a successful heartbeat and enables the capabilities
 the plugin reports.
 
-While a device is registered, FilaScan sends the official FilaMan device
+While a device is registered, Spool Scanner sends the official FilaMan device
 heartbeat every 60 seconds. The heartbeat reports the local IPv4 address and
 updates the device's last-seen timestamp, allowing FilaMan to show its current
 online state and network address. Heartbeats are skipped while another FilaMan
 operation is active. FilaMan marks a device offline after three minutes without
 a heartbeat.
 
-FilaScan also maintains an offline inventory from the existing paginated
+Spool Scanner also maintains an offline inventory from the existing paginated
 `GET /api/v1/spools` and `GET /api/v1/locations` routes. The active spool IDs,
 locations, canonical external IDs and native RFID assignments are kept in RAM. A deterministic JSON
 snapshot is written to the SD card only when its serialized contents change;
@@ -367,7 +377,7 @@ In the protected web configuration, **Spools per request** controls both
 inventory refresh and online spool lookup. It defaults to 10 on new and
 existing installations and accepts 1–50. Smaller pages reduce the size of
 each response while keeping the same inventory coverage of up to 5,000 active
-spools. After changing the setting, FilaScan refreshes the inventory at the
+spools. After changing the setting, Spool Scanner refreshes the inventory at the
 next successful heartbeat.
 
 When Wi-Fi or FilaMan is unavailable, the cached inventory is used to identify
@@ -379,14 +389,14 @@ the heartbeat recovers, existing-spool moves are synchronized through the
 location API available in the active mode. Queued imports and sticker assignments
 wait for the required plugin capability. Successful operations are removed from
 the queue and the inventory snapshot is refreshed. Before replaying a native
-move, FilaScan checks the current location and skips a move that already arrived.
+move, Spool Scanner checks the current location and skips a move that already arrived.
 
 The configuration page reports whether FilaMan is online, the number of cached
 spools and locations, and the number of pending operations. Offline storage
 requires an SD card and a previously downloaded location list. RFID decoding
 and spool display continue to work without either FilaMan or an SD card.
 
-For HTTPS, FilaScan validates the server certificate against the configured
+For HTTPS, Spool Scanner validates the server certificate against the configured
 PEM CA before sending the token or spool data. Direct HTTP URLs are also
 supported for trusted local networks and do not require a CA certificate; the
 token and spool data are then transmitted without transport encryption.
@@ -421,7 +431,7 @@ touch and board wiring follow the original
 
 ### PN5180 wiring
 
-FilaScan supports the common `PN5180-NFC R1.1-170710` module. Connect both
+Spool Scanner supports the common `PN5180-NFC R1.1-170710` module. Connect both
 power rails shown on that module.
 
 | PN5180 signal | WT32-SC01 Plus |
@@ -441,7 +451,7 @@ MSB first. The shared bus starts at 500 kHz for reliable detection of either
 reader. The PN532 backend reverses its wire bytes in software as required by
 the PN532 SPI protocol.
 
-At startup, FilaScan resets GPIO 21 and validates the PN5180 product, firmware
+At startup, Spool Scanner resets GPIO 21 and validates the PN5180 product, firmware
 and EEPROM versions. A valid response selects the PN5180 backend. Otherwise it
 starts the PN532 backend using GPIO 14 as its IRQ input. Only one reader module
 may be connected at a time.
@@ -469,8 +479,8 @@ catalog update settings, FilaMan integration settings, firmware updates and a
 read-only live diagnostic log. It contains no local inventory, printer, MQTT,
 scale or filament-management settings.
 
-When no Wi-Fi credentials are stored, FilaScan creates an access point named
-`FilaScan`. Connect to it and open:
+When no Wi-Fi credentials are stored, Spool Scanner creates an access point named
+`Spool Scanner`. Connect to it and open:
 
 ```text
 http://192.168.2.1/config
@@ -482,10 +492,10 @@ page, enter the Wi-Fi SSID and password, then select **Save and restart**.
 Wi-Fi credentials are stored in device flash. The configuration page remains
 available through the device's local network address after provisioning.
 When stored credentials are present but no Wi-Fi connection and IPv4 address
-can be established within 60 seconds after startup, FilaScan starts its setup
+can be established within 60 seconds after startup, Spool Scanner starts its setup
 access point at `http://192.168.2.1/config`. The stored credentials are retained.
 This fallback is evaluated only during startup. If a connection that was
-successfully established during startup is lost later, FilaScan retries that
+successfully established during startup is lost later, Spool Scanner retries that
 network without enabling the setup access point; restart the device to open a
 new 60-second fallback window.
 The selected language, catalog settings, FilaMan settings and the last valid
@@ -532,13 +542,13 @@ manifest. Keep the merged release image available as a USB recovery path.
 
 ### Install from your browser
 
-Open [Install FilaScan](https://masonvx.github.io/FilaScan/) in Chrome or Edge on
+Open [Install Spool Scanner](https://masonvx.github.io/FilaScan/) in Chrome or Edge on
 a computer and connect a **WT32-SC01 Plus (ESP32-S3, 16 MB flash)** via a USB
-data cable. No existing FilaScan installation or local build tools are needed.
+data cable. No existing Spool Scanner installation or local build tools are needed.
 The chip family is detected, but the specific display board is not.
 
 Leave **Erase device** unchecked (the default) to preserve Wi-Fi settings on
-FilaScan installations using the current partition layout. The installer writes
+Spool Scanner installations using the current partition layout. The installer writes
 only the bootloader, partition table, OTA selection data and first application
 slot. It resets the boot selection to that slot while leaving the settings
 partitions untouched. Preservation is not guaranteed for other firmware or older
@@ -690,7 +700,7 @@ metadata. Tag a stable release from `origin/main`. Tag a beta such as
 `filascan-v0.3.0-beta.1` from `origin/beta`. The website workflow publishes
 both available channels and packages the browser installer from the stable release.
 Only the release job receives permission to create releases, and only the Pages
-job receives Pages write and OIDC token permissions. The FilaScan version in
+job receives Pages write and OIDC token permissions. The Spool Scanner version in
 `core/Cargo.toml` must match the version in the tag. GitHub Pages must use
 **GitHub Actions** as its source in the repository settings before the first OTA
 publication.
@@ -748,5 +758,5 @@ and hardware testing process as other contributions.
 
 ## License
 
-FilaScan retains the inherited Apache License 2.0 with Commons Clause terms.
+Spool Scanner retains the inherited Apache License 2.0 with Commons Clause terms.
 See [`LICENSE.md`](LICENSE.md).

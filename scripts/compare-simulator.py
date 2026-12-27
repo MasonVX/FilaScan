@@ -171,7 +171,7 @@ class ComparisonHandler(BaseHTTPRequestHandler):
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="Bereits laufende lokale FilaScan-Simulatoren vergleichen.",
+        description="Bereits laufende lokale Simulatoren für Spool Scanner vergleichen.",
         epilog="Die Simulatoren separat starten. Beim Öffnen werden nur ihre Displayzustände gelesen.",
     )
     parser.add_argument("--port", type=int, default=8790, help="Lokaler HTTP-Port (Standard: 8790)")
@@ -180,7 +180,7 @@ def main() -> None:
         parser.error("Einen freien Port außerhalb der Simulator-Ports wählen")
     try:
         with ThreadingHTTPServer(("127.0.0.1", args.port), ComparisonHandler) as server:
-            print(f"FilaScan-Vergleich: http://127.0.0.1:{args.port}/", flush=True)
+            print(f"Spool Scanner · Vergleich: http://127.0.0.1:{args.port}/", flush=True)
             server.serve_forever()
     except KeyboardInterrupt:
         pass

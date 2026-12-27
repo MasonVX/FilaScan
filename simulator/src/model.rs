@@ -354,8 +354,8 @@ impl Model {
         let Some(uid) = self.tag.uid() else {
             if self.pending_creation.is_some() {
                 return (Message(
-                    "Leeren NFC-Sticker auf den Leser legen.\nNach Bestätigung legt FilaMan die Spule an. FilaScan schreibt dann die ID auf den Sticker.",
-                    "Place a blank NFC sticker on the reader.\nOnce you confirm, FilaMan creates the spool and FilaScan writes its ID to the sticker.",
+                    "Leeren NFC-Sticker auf den Leser legen.\nNach Bestätigung legt FilaMan die Spule an. Der Scanner schreibt die ID auf den Sticker.",
+                    "Place a blank NFC sticker on the reader.\nOnce you confirm, FilaMan creates the spool and the scanner writes its ID to the sticker.",
                 ), false);
             }
             return (

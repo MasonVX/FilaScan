@@ -78,7 +78,7 @@ pub(super) fn connect_ui(controller: &Rc<RefCell<ReaderController>>, window: &Ap
             let state = window.global::<ReaderState>();
             if !state.get_tag_busy() {
                 controller.close_review();
-                controller.end_web_write(None, "Cancelled on FilaScan");
+                controller.end_web_write(None, "Cancelled on Spool Scanner");
                 controller.nfc_session = None;
                 state.set_tag_kind_picker(false);
                 state.set_writing_location(false);
@@ -112,7 +112,7 @@ pub(super) fn connect_ui(controller: &Rc<RefCell<ReaderController>>, window: &Ap
                 reader_state.set_writing_location(false);
                 reader_state.set_tag_dialog(false);
                 controller.close_review();
-                controller.end_web_write(None, "Cancelled on FilaScan");
+                controller.end_web_write(None, "Cancelled on Spool Scanner");
                 controller.nfc_session = None;
                 controller.completed_creation = None;
                 controller.clear_wizard();
@@ -258,7 +258,7 @@ impl ReaderController {
                 return;
             }
         }
-        self.filaman.finish_web_write(scope, id, request.issued_at, None, "FilaScan busy or unavailable");
+        self.filaman.finish_web_write(scope, id, request.issued_at, None, "Spool Scanner busy or unavailable");
     }
 
     fn begin_clear_sticker(&mut self) {
@@ -364,8 +364,8 @@ impl ReaderController {
         state.set_creating_spool(true);
         state.set_creation_submitted(false);
         state.set_tag_prompt(self.t(
-            "Place a blank NFC sticker on the reader.\nOnce you confirm, FilaMan creates the spool and FilaScan writes its ID to the sticker.",
-            "Leeren NFC-Sticker auf den Leser legen.\nNach Bestätigung legt FilaMan die Spule an. FilaScan schreibt dann die ID auf den Sticker."
+            "Place a blank NFC sticker on the reader.\nOnce you confirm, FilaMan creates the spool and the scanner writes its ID to the sticker.",
+            "Leeren NFC-Sticker auf den Leser legen.\nNach Bestätigung legt FilaMan die Spule an. Der Scanner schreibt die ID auf den Sticker."
         ).into());
         if let Some((uid, memory)) = self.present_sticker.clone() {
             self.preview_sticker(uid, &memory, memory.len(), true);

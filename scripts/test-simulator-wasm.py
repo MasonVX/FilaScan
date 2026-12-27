@@ -19,6 +19,8 @@ def smoke(context, url, dev):
     page.goto(url + ("?mode=dev" if dev else ""))
     canvas = page.locator("canvas#screen")
     expect(canvas).to_be_visible()
+    expect(page.locator("h1")).to_have_text("Spool Scanner")
+    expect(page).to_have_title(re.compile(r"^Spool Scanner"))
     expect(page.locator("#reset")).to_be_enabled(timeout=15000)
     expect(page.locator("#fault")).to_be_visible(visible=dev)
     expect(page.locator("#update-failure")).to_be_visible(visible=dev)
@@ -266,6 +268,9 @@ if __name__ == "__main__":
         expect(demo.locator("#demo-name")).to_be_visible()
         rows = demo.locator("[data-tag]").evaluate_all("items => items.map(i => i.offsetTop)")
         assert len(rows) == 4 and len(set(rows)) == 1, "Mobile samples must share one row"
+        brand = demo.locator(".plate strong")
+        expect(brand).to_have_text("Spool Scanner")
+        assert brand.bounding_box()["x"] + brand.bounding_box()["width"] < demo.locator("#sensor").bounding_box()["x"]
         demo.click('[data-tag="bambu"]')
         smoke(context, url, True)
         expect(demo.locator('[data-tag="bambu"]')).to_have_attribute("aria-pressed", "true")

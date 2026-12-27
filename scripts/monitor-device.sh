@@ -17,7 +17,7 @@ if [[ -f "$elf" ]]; then
   elf_args=(--elf "$elf")
 fi
 
-echo "Monitoring $port without resetting FilaScan. Press Ctrl-C to stop." >&2
+echo "Monitoring $port without resetting Spool Scanner. Press Ctrl-C to stop." >&2
 exec espflash monitor \
   --chip esp32s3 \
   --port "$port" \

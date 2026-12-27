@@ -6,7 +6,7 @@
   <meta name="color-scheme" content="dark">
   <link rel="icon" href="data:,">
   <!--WASM_BUILD-->
-  <title>FilaScan · UI-Simulator</title>
+  <title>Spool Scanner · UI-Simulator</title>
   <style>
     :root {
       color-scheme: dark;
@@ -62,10 +62,10 @@
 </head>
 <body>
   <main>
-    <header><h1>FilaScan</h1><span>UI-Simulator · WT32-SC01 Plus</span></header>
+    <header><h1>Spool Scanner</h1><span>UI-Simulator · WT32-SC01 Plus</span></header>
     <div class="layout">
-      <section class="device-panel" aria-label="FilaScan-Gerätedisplay">
-        <div class="bezel"><img id="screen" alt="FilaScan-Touchdisplay, 480 mal 320 Pixel"></div>
+      <section class="device-panel" aria-label="Gerätedisplay von Spool Scanner">
+        <div class="bezel"><img id="screen" alt="Spool Scanner · Touchdisplay, 480 mal 320 Pixel"></div>
         <div class="screen-label"><span>Touchdisplay</span><span>480 × 320</span></div>
       </section>
       <aside class="controls" aria-label="Simulator-Steuerung">
@@ -239,7 +239,7 @@
       canvas.id = 'screen';
       canvas.width = 480;
       canvas.height = 320;
-      canvas.setAttribute('aria-label', 'FilaScan 480 × 320');
+      canvas.setAttribute('aria-label', 'Spool Scanner 480 × 320');
       screen.replaceWith(canvas);
       screen = canvas;
     }

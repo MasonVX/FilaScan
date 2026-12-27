@@ -1,6 +1,6 @@
 # FilaMan-Spulenidentität und eigene NFC-Tags
 
-FilaScan verwendet die Spulen-ID der verbundenen FilaMan-Instanz für Bestandsaktionen. Die vorhandenen `external_id`-Werte `bambulab:<Tray-UUID>` und `openprinttag:<Instanz-UUID>` bleiben mit den bestehenden Spulen verknüpft. Originaltags liest FilaScan weiterhin mit ihren jeweiligen Lesepfaden. Ein zusätzlicher Sticker verweist auf denselben Spuleneintrag.
+Spool Scanner verwendet die Spulen-ID der verbundenen FilaMan-Instanz für Bestandsaktionen. Die vorhandenen `external_id`-Werte `bambulab:<Tray-UUID>` und `openprinttag:<Instanz-UUID>` bleiben mit den bestehenden Spulen verknüpft. Originaltags liest Spool Scanner weiterhin mit ihren jeweiligen Lesepfaden. Ein zusätzlicher Sticker verweist auf denselben Spuleneintrag.
 
 ## Umsetzung
 
@@ -10,19 +10,19 @@ FilaScan verwendet die Spulen-ID der verbundenen FilaMan-Instanz für Bestandsak
 4. Dieselbe Lagerort-Aktion für Bambu, OpenPrintTag und eigene Spulentags anbieten. Ein gescannter Lagerort-Tag wählt den vorhandenen Lagerort für die aktuell erkannte Spule aus. Bekannte Spulen offline anhand ihrer FilaMan-ID verschieben und die Änderung später synchronisieren.
 
 Nach einem Schreibabbruch kann der bestätigte Sticker im offenen Schreibdialog
-erneut aufgelegt werden. FilaScan prüft dieselbe UID und den erwarteten
+erneut aufgelegt werden. Spool Scanner prüft dieselbe UID und den erwarteten
 Zwischenstand und fordert eine erneute Bestätigung. Nach einem Neustart steht
 dieser Zwischenstand aus dem Schreibdialog nicht mehr zur Verfügung.
 
 Offline-Aufträge gelten für die FilaMan-Registrierung, unter der sie erstellt
-wurden. FilaScan bewahrt ältere Aufträge ohne erkennbare Registrierung auf.
+wurden. Spool Scanner bewahrt ältere Aufträge ohne erkennbare Registrierung auf.
 Ein neuer Scan mit bestätigtem Lagerort löst den Vorgang für die aktuelle
 Registrierung aus. Die Warteschlange nutzt zwei abwechselnd beschriebene
 SD-Dateien und lädt beim Start die jüngste gültige Version.
 
 ## FilaMan-Basismodus
 
-Ohne autorisiertes FilaScan Import verwendet FilaScan das native Inventar und
+Ohne autorisiertes FilaScan Import verwendet Spool Scanner das native Inventar und
 die native Lagerort-API. Bereits vorhandene Spulen werden anhand ihrer
 bestehenden Kennungen gefunden. Für neue Lagerortänderungen braucht das
 Gerätetoken die Berechtigung `spool_events:create_move_location`. Import,

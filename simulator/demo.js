@@ -56,7 +56,7 @@ export function prepareDemo(send, screen, status, reset) {
     control.querySelectorAll('.developer').forEach(item => item.remove());
   }
   main.innerHTML = `
-    <header><h1>${icon('<path d="M3 9V4h5m8 0h5v5M3 15v5h5m8 0h5v-5M7 12h10"/>')}FilaScan</h1>
+    <header><h1>${icon('<path d="M3 9V4h5m8 0h5v5M3 15v5h5m8 0h5v-5M7 12h10"/>')}Spool Scanner</h1>
       <span id="demo-name"></span>
       <a href="https://github.com/MasonVX/FilaScan/tree/beta" target="_blank" rel="noopener">GitHub ↗</a>
     </header>
@@ -69,7 +69,7 @@ export function prepareDemo(send, screen, status, reset) {
         <button data-tag="ntag"><span>${sticker}</span><b id="sticker"></b><small id="binding"></small></button>
       </div>
       <div class="reader">
-        <div class="plate"><strong>FilaScan</strong>
+        <div class="plate"><strong>Spool Scanner</strong>
           <button id="sensor" disabled>${icon(waves)}</button>
           <span class="led">RFID</span>
         </div>
@@ -120,7 +120,7 @@ export function prepareDemo(send, screen, status, reset) {
   return state => {
     const de = state.language === 'de';
     document.documentElement.lang = state.language;
-    document.title = 'FilaScan · Demo';
+    document.title = 'Spool Scanner · Demo';
     const version = document.querySelector('meta[name="firmware-version"]').content;
     find('#demo-name').textContent = (de ? 'Interaktive Demo' : 'Interactive demo') + ' · ' + version;
     find('#pick').textContent = de ? 'Spule oder Sticker auswählen' : 'Choose a spool or sticker';

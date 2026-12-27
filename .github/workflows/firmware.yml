@@ -201,7 +201,7 @@ jobs:
             --repo "$GITHUB_REPOSITORY" \
             "${release_args[@]}" \
             --verify-tag \
-            --title "FilaScan $version" \
+            --title "Spool Scanner $version" \
             --notes-file ".github/releases/$GITHUB_REF_NAME.md"
 
   pages:

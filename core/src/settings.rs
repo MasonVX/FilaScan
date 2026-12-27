@@ -1,3 +1,8 @@
+// The framework erases the settings partition if its stored map name changes.
+// Keep existing installations readable across product and Cargo package renames.
+pub const FLASH_MAP_NAME: &str = "FilaScan";
+pub const DEVICE_NAME: &str = "Spool Scanner";
+
 pub const AP_ADDR: (u8, u8, u8, u8) = (192, 168, 2, 1);
 
 pub const WEB_SERVER_HTTPS: bool = false;

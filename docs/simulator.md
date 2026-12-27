@@ -1,4 +1,4 @@
-# FilaScan-Simulator
+# Spool Scanner · Simulator
 
 ## Etikettendrucker
 
@@ -219,7 +219,7 @@ Beide verwenden Beispieldaten. Der Simulator verbindet sich nicht mit FilaMan.
   Beispielbilder. Den Lagerort per Liste oder simuliertem Lagerort-Tag wählen
   und die Füllmenge mit den Tasten in 50-g-Schritten ändern. **Weiter**
   öffnet die Aufforderung zum Auflegen eines leeren NFC-Stickers. Erst nach
-  Bestätigung legt FilaMan die Spule an. FilaScan schreibt die Spulen-ID,
+  Bestätigung legt FilaMan die Spule an. Spool Scanner schreibt die Spulen-ID,
   prüft sie und ordnet den Sticker zu. **Fertig** zeigt die Spule an.
   Nach einer Unterbrechung denselben Sticker erneut auflegen.
 - **FilaMan-Webauftrag · Spule #42** in der lokalen Seitenleiste simuliert

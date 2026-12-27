@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
-  <title>FilaScan · Simulatorvergleich</title>
+  <title>Spool Scanner · Simulatorvergleich</title>
   <style>
     :root {
       color-scheme: light;
@@ -133,7 +133,7 @@
   <main>
     <header>
       <div class="heading">
-        <span class="brand">FilaScan</span>
+        <span class="brand">Spool Scanner</span>
         <h1>Simulatorvergleich</h1>
       </div>
       <button id="refresh" type="button" disabled>Aktualisieren</button>
@@ -243,7 +243,7 @@
       link.textContent = `${instance.port} ↗`;
       link.setAttribute('aria-label', `${instance.name} auf Port ${instance.port} öffnen`);
       const image = card.querySelector('img');
-      image.alt = `FilaScan-Display · ${instance.name}`;
+      image.alt = `Spool Scanner · Display · ${instance.name}`;
       bindDisplay(image, () => busy || instance.installing, command => {
         if (command.action === 'swipe' && !instance.supportsSwipe) {
           notice.textContent = `${instance.name} unterstützt diese Geste noch nicht. Verwende die aktuelle Version.`;

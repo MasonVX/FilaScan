@@ -85,7 +85,7 @@ fn confirm_running_ota_image() -> Result<bool, alloc::string::String> {
 #[esp_rtos::main]
 async fn main(spawner: Spawner) {
     esp_println::logger::init_logger_from_env();
-    info!("FilaScan starting");
+    info!("Spool Scanner starting");
 
     let peripherals = esp_hal::init(esp_hal::Config::default().with_cpu_clock(CpuClock::max()));
     let reset_reason = esp_hal::system::reset_reason();
@@ -109,7 +109,7 @@ async fn main(spawner: Spawner) {
     let tls = mk_static!(Tls<'static>, Tls::new(peripherals.SHA).unwrap().with_hardware_rsa(peripherals.RSA));
     tls.set_debug(0);
 
-    let flash_map = FlashMap::new_in_region(BlockingAsync::new(FlashStorage::new()), "map", 4096, env!("CARGO_PKG_NAME"))
+    let flash_map = FlashMap::new_in_region(BlockingAsync::new(FlashStorage::new()), "map", 4096, FLASH_MAP_NAME)
         .await
         .expect("Failed to initialize flash map");
     let flash_map = Rc::new(RefCell::new(flash_map));
@@ -153,7 +153,7 @@ async fn main(spawner: Spawner) {
         web_app_security_key_length: WEB_APP_SECURITY_KEY_LENGTH,
         web_app_salt: WEB_APP_SALT,
         web_app_key_derivation_iterations: WEB_APP_KEY_DERIVATION_ITERATIONS,
-        app_cargo_pkg_name: env!("CARGO_PKG_NAME"),
+        app_cargo_pkg_name: DEVICE_NAME,
         app_cargo_pkg_version: env!("CARGO_PKG_VERSION"),
         default_fixed_security_key: None,
         mdns: true,
@@ -163,7 +163,7 @@ async fn main(spawner: Spawner) {
     framework
         .borrow_mut()
         .load_config_flash_then_toml("")
-        .expect("Failed to load FilaScan settings");
+        .expect("Failed to load Spool Scanner settings");
 
     let display_peripherals = WT32SC01PlusDisplayPeripherals {
         GPIO47: peripherals.GPIO47,
@@ -211,7 +211,7 @@ async fn main(spawner: Spawner) {
 
     let ui = mk_static!(app::AppWindow, app::create_slint_app());
     let diagnostics = Rc::new(RefCell::new(diagnostics::LogBuffer::new()));
-    diagnostics.borrow_mut().info("FilaScan diagnostics started");
+    diagnostics.borrow_mut().info("Spool Scanner diagnostics started");
     diagnostics
         .borrow_mut()
         .info(&alloc::format!("Startup reset reason: {reset_reason:?}"));

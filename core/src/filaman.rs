@@ -748,8 +748,8 @@ impl FilaManService {
             ..current
         })?;
         *self.device_name.borrow_mut() = None;
-        *self.state.borrow_mut() = "Device registration removed from FilaScan".to_string();
-        self.log_info("FilaMan device token removed from FilaScan");
+        *self.state.borrow_mut() = "Device registration removed from Spool Scanner".to_string();
+        self.log_info("FilaMan device token removed from Spool Scanner");
         Ok(())
     }
 

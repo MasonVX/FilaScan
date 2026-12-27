@@ -4,7 +4,7 @@ set -euo pipefail
 requested_port="${1:-${FILASCAN_PORT:-}}"
 if [[ -n "$requested_port" ]]; then
   if [[ ! -e "$requested_port" ]]; then
-    echo "FilaScan serial port does not exist: $requested_port" >&2
+    echo "Spool Scanner serial port does not exist: $requested_port" >&2
     exit 1
   fi
   printf '%s\n' "$requested_port"
@@ -19,7 +19,7 @@ done < <(find "$device_dir" -maxdepth 1 \( -name 'cu.usbmodem*' -o -name 'cu.usb
 
 case "${#ports[@]}" in
   0)
-    echo "No USB serial device found. Connect FilaScan or pass a port explicitly." >&2
+    echo "No USB serial device found. Connect Spool Scanner or pass a port explicitly." >&2
     exit 1
     ;;
   1)

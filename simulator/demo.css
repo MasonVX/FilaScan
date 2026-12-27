@@ -79,7 +79,7 @@ body.demo {
   .demo header {height:48px;gap:8px}
   .demo header span {padding-left:8px;font-size:11px}
   .demo a {font-size:12px}
-  .demo h1 {font-size:18px;gap:4px}
+  .demo h1 {font-size:clamp(14px,4.4vw,18px);gap:4px;white-space:nowrap}
   .bench {width:92vw}
   .settings {gap:5px;grid-template-columns:1.45fr 1fr 1fr}
   .settings select,.settings button,.settings label {font-size:12px;padding:0 2px}

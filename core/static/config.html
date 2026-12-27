@@ -3,13 +3,13 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
-    <title>FilaScan Wi-Fi Setup</title>
+    <title>Spool Scanner Wi-Fi Setup</title>
     <link rel="icon" type="image/png" sizes="48x48" href="/filascan-icon.png">
     <link rel="stylesheet" href="/styles.css">
   </head>
   <body>
     <main>
-      <h1>FilaScan</h1>
+      <h1>Spool Scanner</h1>
       <p class="subtitle" data-i18n="subtitle">Wi-Fi, Bambu catalog, FilaMan, and live diagnostics</p>
 
       <section class="log-section">
@@ -22,7 +22,7 @@
 
       <form id="unlock-form">
         <label for="security-key" data-i18n="setupKey">Setup key</label>
-        <input id="security-key" type="password" autocomplete="current-password" placeholder="Shown on the FilaScan display">
+        <input id="security-key" type="password" autocomplete="current-password" placeholder="Shown on the Spool Scanner display">
         <button id="verify" type="submit" data-i18n="unlock">Unlock</button>
         <p id="key-status" class="status"></p>
       </form>
@@ -94,7 +94,7 @@
             <div id="filaman-device-identity" class="field-help"></div>
           </div>
           <button id="filaman-logout" class="secondary" type="button" data-i18n="logoutDevice">Log out</button>
-          <p class="field-help" data-i18n="logoutHelp">Logging out removes the stored token from FilaScan. Delete or revoke the device separately in FilaMan.</p>
+          <p class="field-help" data-i18n="logoutHelp">Logging out removes the stored token from Spool Scanner. Delete or revoke the device separately in FilaMan.</p>
         </div>
 
         <label class="checkbox-row" for="filaman-enabled">
@@ -116,7 +116,7 @@
 
       <section id="ota" hidden>
         <h2 data-i18n="firmwareUpdate">Firmware update</h2>
-        <p class="section-description" data-i18n="firmwareDescription">Check for and install FilaScan releases published through GitHub.</p>
+        <p class="section-description" data-i18n="firmwareDescription">Check for and install Spool Scanner releases published through GitHub.</p>
         <p id="ota-version" class="field-help"></p>
         <label for="ota-channel" data-i18n="updateChannel">Update channel</label>
         <select id="ota-channel">
@@ -149,10 +149,10 @@
           filamanUrl: 'FilaMan URL', httpHelp: 'HTTP is supported for trusted local networks but sends the device token and spool data without transport encryption.',
           caCertificate: 'TLS CA certificate (PEM, HTTPS only)', caHelp: 'Optional for HTTP. For HTTPS, use the CA certificate that issued the certificate for your FilaMan hostname.',
           deviceCode: 'Device registration code', deviceCodeHelp: 'Create a device in FilaMan and enter its 6-character one-time code. For plugin features, authorize the device on the FilaScan Import page.', registerDevice: 'Register device',
-          registered: 'Registered', logoutDevice: 'Log out', logoutHelp: 'Logging out removes the stored token from FilaScan. Delete or revoke the device separately in FilaMan.', deviceLabel: 'Device',
+          registered: 'Registered', logoutDevice: 'Log out', logoutHelp: 'Logging out removes the stored token from Spool Scanner. Delete or revoke the device separately in FilaMan.', deviceLabel: 'Device',
           enableFilaman: 'Enable FilaMan integration', saveFilaman: 'Save FilaMan settings', testConnection: 'Test connection',
           filaManSpoolPageSize: 'Spools per request', filaManSpoolPageSizeHelp: 'Smaller pages reduce response size during inventory sync and spool lookup. Default: 10.',
-          firmwareUpdate: 'Firmware update', firmwareDescription: 'Check for and install FilaScan releases published through GitHub.',
+          firmwareUpdate: 'Firmware update', firmwareDescription: 'Check for and install Spool Scanner releases published through GitHub.',
           updateChannel: 'Update channel', stable: 'Stable',
           checkUpdates: 'Check for updates', installUpdate: 'Install update', updateNotChecked: 'No update check has been run.', currentVersion: 'Current version',
         },
@@ -168,10 +168,10 @@
           filamanUrl: 'FilaMan-URL', httpHelp: 'HTTP wird für vertrauenswürdige lokale Netzwerke unterstützt, überträgt Geräte-Token und Spulendaten jedoch unverschlüsselt.',
           caCertificate: 'TLS-CA-Zertifikat (PEM, nur HTTPS)', caHelp: 'Für HTTP optional. Verwende für HTTPS das CA-Zertifikat, das das Zertifikat des FilaMan-Hostnamens ausgestellt hat.',
           deviceCode: 'Geräte-Registrierungscode', deviceCodeHelp: 'Lege in FilaMan ein Gerät an und trage dessen sechsstelligen Einmalcode ein. Für Plugin-Funktionen autorisierst du das Gerät auf der FilaScan-Import-Seite.', registerDevice: 'Gerät registrieren',
-          registered: 'Registriert', logoutDevice: 'Abmelden', logoutHelp: 'Beim Abmelden wird der gespeicherte Token aus FilaScan entfernt. Lösche oder widerrufe das Gerät separat in FilaMan.', deviceLabel: 'Gerät',
+          registered: 'Registriert', logoutDevice: 'Abmelden', logoutHelp: 'Beim Abmelden wird der gespeicherte Token vom Gerät entfernt. Lösche oder widerrufe das Gerät separat in FilaMan.', deviceLabel: 'Gerät',
           enableFilaman: 'FilaMan-Integration aktivieren', saveFilaman: 'FilaMan-Einstellungen speichern', testConnection: 'Verbindung testen',
           filaManSpoolPageSize: 'Spulen pro Abruf', filaManSpoolPageSizeHelp: 'Kleinere Seiten verkürzen die Antworten beim Bestandsabgleich und bei der Spulensuche. Standard: 10.',
-          firmwareUpdate: 'Firmware-Update', firmwareDescription: 'Prüfe und installiere FilaScan-Veröffentlichungen, die über GitHub bereitgestellt werden.',
+          firmwareUpdate: 'Firmware-Update', firmwareDescription: 'Prüfe auf GitHub, ob es neue Firmware für Spool Scanner gibt.',
           updateChannel: 'Update-Kanal', stable: 'Stabil',
           checkUpdates: 'Nach Updates suchen', installUpdate: 'Update installieren', updateNotChecked: 'Es wurde noch nicht nach Updates gesucht.', currentVersion: 'Aktuelle Version',
         },
@@ -330,7 +330,7 @@
         } else if (status.startsWith('Update failed:')) {
           otaStatus.textContent = `${tr('Firmware request failed', 'Firmware-Abfrage fehlgeschlagen')}: ${status.slice(15).trim()}`;
         } else if (status.startsWith('Update completed:')) {
-          otaStatus.textContent = tr('Firmware installed. FilaScan is restarting…', 'Firmware installiert. FilaScan wird neu gestartet…');
+          otaStatus.textContent = tr('Firmware installed. Spool Scanner is restarting…', 'Firmware installiert. Spool Scanner wird neu gestartet…');
         } else if (config.busy) {
           otaStatus.textContent = tr('Firmware request in progress…', 'Firmware-Abfrage läuft…');
         } else {
@@ -542,8 +542,8 @@
         if (!otaConfig?.available) return;
         const { target_version: version, channel } = otaConfig;
         const label = channel === 'beta' ? 'Beta' : translations[currentLanguage].stable;
-        if (!confirm(tr(`Install FilaScan ${version} (${label}) and restart?`,
-            `FilaScan ${version} (${label}) installieren und neu starten?`))) return;
+        if (!confirm(tr(`Install Spool Scanner ${version} (${label}) and restart?`,
+            `Spool Scanner ${version} (${label}) installieren und neu starten?`))) return;
         firmwareAction({ action: 'install', version });
       });
 
@@ -573,7 +573,7 @@
           setTimeout(refreshFilaManStatus, 500);
         } catch (error) {
           filamanRegistrationPending = false;
-          filamanStatus.textContent = `${tr('Could not register FilaScan', 'FilaScan konnte nicht registriert werden')}: ${error.message}`;
+          filamanStatus.textContent = `${tr('Could not register Spool Scanner', 'Spool Scanner konnte nicht registriert werden')}: ${error.message}`;
           filamanRegisterButton.disabled = false;
         }
       });
@@ -628,7 +628,7 @@
             password: passwordInput.value,
           });
           JSON.parse(decrypt(encryptionKey, await response.text()));
-          saveStatus.textContent = tr('Saved. FilaScan is restarting…', 'Gespeichert. FilaScan wird neu gestartet…');
+          saveStatus.textContent = tr('Saved. Spool Scanner is restarting…', 'Gespeichert. Spool Scanner wird neu gestartet…');
           await send('/api/reset-device', {});
         } catch (error) {
           saveStatus.textContent = `${tr('Could not save Wi-Fi settings', 'WLAN-Einstellungen konnten nicht gespeichert werden')}: ${error.message}`;

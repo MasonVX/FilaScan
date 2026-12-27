@@ -225,7 +225,7 @@ def main() -> int:
 
     server = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
     server.daemon_threads = True
-    print(f"FilaScan-Simulator: http://127.0.0.1:{args.port}/", flush=True)
+    print(f"Spool Scanner · Simulator: http://127.0.0.1:{args.port}/", flush=True)
     try:
         server.serve_forever()
     except KeyboardInterrupt:

@@ -2,7 +2,7 @@
 
 ## 1. Webintegration zuerst
 
-- FilaMan startet über die vorhandene Spulenaktion einen Auftrag für ein aktives Gerät. FilaScan meldet seine IP bereits per Heartbeat und empfängt POST /api/v1/rfid/write auf Port 80.
+- FilaMan startet über die vorhandene Spulenaktion einen Auftrag für ein aktives Gerät. Spool Scanner meldet seine IP bereits per Heartbeat und empfängt POST /api/v1/rfid/write auf Port 80.
 - Nur positive Spulen-IDs akzeptieren. Keine Lagerort-Tags, kein Ersetzen, keine parallelen Aufträge. Erweiterte Felder ändern das kompakte NDEF-Format nicht.
 - Der Aufruf enthält keine Signatur. Der HTTP-Handler kennt die Quell-IP nicht. Daher über FilaScan Import 0.4.0 den offenen Auftrag des registrierten Geräts mit Ziel und Zeitfenster prüfen. Spulendaten aus FilaMan laden und lokal bestätigen lassen. Die lokale Schreibfunktion bleibt ab Plugin 0.3.0 verfügbar.
 - UID und freie Slots prüfen, schreiben, dieselbe UID zurücklesen, konfliktgeschützt binden. Ergebnis über /devices/rfid-result melden. Nach erfolgreicher Bindung nur UID melden, da eine erneute native Zuweisung mit spool_id fremde Chips ersetzen kann. Abbruch, Timeout und Verbindungsfehler gesondert testen.
@@ -25,7 +25,7 @@
 Der Webstart setzt ein für FilaScan Import 0.4.0 freigegebenes Gerät voraus.
 Der FilaMan-Server muss die beim Heartbeat gemeldete Geräte-IP im lokalen
 Netz per HTTP auf Port 80 erreichen. In der Spulenverwaltung die RFID-Aktion
-für eine Spule mit freiem Platz starten und FilaScan auswählen. Erst nach
+für eine Spule mit freiem Platz starten und Spool Scanner auswählen. Erst nach
 Anzeige der Zielspule am Gerät den Sticker auflegen und bestätigen.
 Abbrechen im Browser beendet im geprüften FilaMan-Frontend nur die
 Statusabfrage. Am Gerät schließen oder die 60 Sekunden abwarten.

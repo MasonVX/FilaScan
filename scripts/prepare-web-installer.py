@@ -98,7 +98,7 @@ def prepare(assets, output, beta_assets=None):
         (firmware / name).write_bytes(data)
         manifest_parts.append({"path": "firmware/" + version + "/" + name, "offset": offset})
     manifest = {
-        "name": "FilaScan", "version": version,
+        "name": "Spool Scanner", "version": version,
         "new_install_prompt_erase": True,
         "new_install_improv_wait_time": 0,
         "builds": [{"chipFamily": "ESP32-S3", "parts": manifest_parts}],
@@ -109,9 +109,9 @@ def prepare(assets, output, beta_assets=None):
         write_ota(output, beta, "ota-beta.toml")
     else:
         (output / "ota-beta.toml").unlink(missing_ok=True)
-    print("Prepared web installer and stable OTA for FilaScan " + version)
+    print("Prepared web installer and stable OTA for Spool Scanner " + version)
     if beta:
-        print("Prepared beta OTA for FilaScan " + beta[0])
+        print("Prepared beta OTA for Spool Scanner " + beta[0])
 
 
 if __name__ == "__main__":

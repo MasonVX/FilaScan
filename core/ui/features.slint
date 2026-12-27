@@ -25,10 +25,10 @@ export global Features {
         : S.device.link == LinkState.denied ? ConnectionText.label : (de ? "Online erforderlich" : "Online only");
     private property <string> connect: S.device.link == LinkState.denied
         ? (de ? "Prüfe in FilaMan die Freigabe für dieses Gerät." : "Check this device’s access in FilaMan.")
-        : S.device.link == LinkState.no-wifi ? (de ? "Verbinde FilaScan mit dem WLAN und prüfe die Verbindung zu FilaMan." : "Connect FilaScan to Wi-Fi and check the connection to FilaMan.")
+        : S.device.link == LinkState.no-wifi ? (de ? "Verbinde Spool Scanner mit dem WLAN und prüfe die Verbindung zu FilaMan." : "Connect Spool Scanner to Wi-Fi and check the connection to FilaMan.")
         : S.device.link == LinkState.checking ? (de ? "Warte, bis die Verbindungsprüfung abgeschlossen ist." : "Wait for the connection check to finish.")
         : (de ? "Prüfe die FilaMan-Adresse und ob der Server erreichbar ist." : "Check the FilaMan address and make sure the server is reachable.");
-    private property <string> queued: (de ? "FilaScan speichert Änderungen auf SD und überträgt sie bei erneuter Verbindung. Ausstehend: " : "Changes are saved on SD and sent when you reconnect. Pending: ") + S.device.pending;
+    private property <string> queued: (de ? "Spool Scanner speichert Änderungen auf SD und überträgt sie bei erneuter Verbindung. Ausstehend: " : "Changes are saved on SD and sent when you reconnect. Pending: ") + S.device.pending;
     out property <string> counts: S.device.inventory-spool-count < 0 || S.device.inventory-location-count < 0
         ? (de ? "Unbekannt" : "Unknown")
         : S.device.inventory-spool-count + (de ? " Spulen · " : " spools · ") + S.device.inventory-location-count + (de ? " Lagerorte" : " locations");
@@ -49,15 +49,15 @@ export global Features {
             status: S.reader-available ? ready : (de ? "Leser nicht bereit" : "Reader not ready"),
             tone: S.reader-available ? Theme.accent : Theme.caution,
             purpose: de ? "Halte eine Spule oder einen Sticker an den Leser. Das Lesen funktioniert auch ohne FilaMan." : "Hold a spool or sticker against the reader. Reading works without FilaMan.",
-            hint: !S.reader-available ? (de ? "Prüfe den Anschluss des NFC-Lesers und starte FilaScan neu." : "Check the NFC reader connection and restart FilaScan.")
+            hint: !S.reader-available ? (de ? "Prüfe den Anschluss des NFC-Lesers und starte Spool Scanner neu." : "Check the NFC reader connection and restart Spool Scanner.")
                 : (de ? "Bambu Lab und NTAG213, 215 oder 216 funktionieren mit beiden Lesern. OpenPrintTag erfordert den PN5180." : "Both readers support Bambu Lab and NTAG213, 215 or 216. OpenPrintTag requires a PN5180."),
         }, {
             title: de ? "Spulenbestand" : "Inventory",
             status: online ? "Live" : cached ? (de ? "Lokale Kopie" : "Local copy") : unavailable,
             tone: online ? Theme.accent : cached ? Theme.caution : Theme.muted,
-            purpose: online ? (de ? "FilaScan kann Spulen direkt in FilaMan nachschlagen. Die lokale Kopie wird separat abgeglichen." : "FilaScan can look up spools in FilaMan. The local copy syncs separately.")
+            purpose: online ? (de ? "Spool Scanner kann Spulen direkt in FilaMan nachschlagen. Die lokale Kopie wird separat abgeglichen." : "Spool Scanner can look up spools in FilaMan. The local copy syncs separately.")
                 : cached ? (de ? "Du siehst die letzte lokale Kopie. Neuere Änderungen in FilaMan können fehlen." : "You can see the last local copy. Recent changes in FilaMan may be missing.")
-                : (de ? "Für die Zuordnung gescannter Sticker braucht FilaScan Zugriff auf den Spulenbestand." : "FilaScan needs inventory access to identify registered stickers."),
+                : (de ? "Für die Zuordnung gescannter Sticker braucht Spool Scanner Zugriff auf den Spulenbestand." : "Spool Scanner needs inventory access to identify registered stickers."),
             hint: S.device.has-inventory ? counts + "\n" + (de ? "Letzter Abgleich: " : "Last sync: ") + sync
                 : online ? (de ? "Noch keine lokale Kopie verfügbar." : "No local copy available yet.") : connect,
         }, {

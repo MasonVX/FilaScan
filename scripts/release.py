@@ -87,7 +87,7 @@ def metadata(channel, version, notes):
     files[path] = f"# Changelog\n\n## {version} - {date.today()}\n\n{notes}\n\n" + history.split("\n", 2)[2]
     path = Path(f".github/releases/{PREFIX}{version}.md")
     require(not path.exists(), f"Release notes already exist at {path}")
-    files[path] = (f"# FilaScan {version}\n\n{notes}\n\n"
+    files[path] = (f"# Spool Scanner {version}\n\n{notes}\n\n"
                    f"Swipe up, open **Updates**, select **{channel.title()}** and confirm **{version}**.\n"
                    "Keep the device powered until it restarts.\n")
     return files

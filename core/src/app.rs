@@ -82,7 +82,7 @@ fn device_status(service: &FilaManService) -> DeviceStatus {
 }
 
 pub fn create_slint_app() -> AppWindow {
-    AppWindow::new().expect("Failed to load FilaScan UI")
+    AppWindow::new().expect("Failed to load Spool Scanner UI")
 }
 
 pub struct ReaderController {

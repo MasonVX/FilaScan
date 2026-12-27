@@ -71,6 +71,7 @@ class PackagingTests(unittest.TestCase):
             self.assertEqual((output / "ota-beta.toml").read_text(), beta)
             self.assertEqual((output / "releases/0.2.10.toml").read_text(), stable)
             self.assertEqual((output / "releases/0.3.0-beta.1.toml").read_text(), beta)
+            self.assertIn('"name": "Spool Scanner"', (output / "manifest.json").read_text())
             self.assertIn('"version": "0.2.10"', (output / "manifest.json").read_text())
 
     def test_stable_only_deploy_and_wrong_channel_rejection(self):
