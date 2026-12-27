@@ -61,6 +61,13 @@ impl AppWithStateBuilder for WifiAppBuilder {
         })
         .route("/", get(|| ready(Redirect::to("/config"))))
         .route(
+            "/filascan-icon.png",
+            get_service(picoserve::response::File::with_content_type(
+                "image/png",
+                include_bytes!("../static/favicon-48x48.png"),
+            )),
+        )
+        .route(
             "/styles.css",
             get_service(picoserve::response::File::with_content_type_and_headers(
                 "text/css; charset=utf-8",
