@@ -1,0 +1,27 @@
+# release.py supplies the exact range. Intermediate beta tags must not split it.
+[changelog]
+header = ""
+body = '''
+{% for group, items in commits | group_by(attribute="group") %}
+### {{ group | striptags }}
+{% for commit in items %}
+- {{ commit.message | split(pat="\n") | first | upper_first }}{% endfor %}
+{% endfor %}
+'''
+trim = true
+footer = ""
+
+[git]
+tag_pattern = "^$"
+conventional_commits = true
+filter_unconventional = true
+filter_commits = true
+sort_commits = "oldest"
+commit_parsers = [
+    { message = '^[a-z]+(\([^)]*\))?!:', group = "<0>Breaking changes" },
+    { footer = '^BREAKING[ -]CHANGE:', group = "<0>Breaking changes" },
+    { message = "^feat", group = "<1>New features" },
+    { message = "^fix", group = "<2>Bug fixes" },
+    { message = "^perf", group = "<3>Performance" },
+    { message = "^revert", group = "<4>Reverts" },
+]

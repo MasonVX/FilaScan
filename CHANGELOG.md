@@ -1,5 +1,147 @@
 # Changelog
 
+## 0.3.0-beta.19 - 2026-12-27
+
+### New features
+
+- Move the swipe handle with device status and dismiss all submenus on swipe down
+
+## 0.3.0-beta.18 - 2026-12-27
+
+### Bug fixes
+
+- Check printer status on connection and when opening device status
+
+## 0.3.0-beta.17 - 2026-12-27
+
+### New features
+
+- Simplify device status with an animated control center and feature details
+- Explain feature availability and label printer setup in device status
+
+### Bug fixes
+
+- Refresh cached UI assets when rebuilding the same firmware version
+
+## 0.3.0-beta.16 - 2026-12-25
+
+### New features
+
+- Print spool labels manually or on live creation with Label Printer 0.4.0
+
+### Bug fixes
+
+- Version browser assets to prevent stale navigation after beta updates
+
+## 0.3.0-beta.15 - 2026-12-24
+
+### Bug fixes
+
+- Restore demo and OTA publication for the new touchscreen navigation and animated device status
+
+## 0.3.0-beta.14 - 2026-12-24
+
+### New features
+
+- Review uncertain filament matches before saving scanned spools
+- Move back and close actions into a shared touchscreen header
+- Animate device status and show the FilaScan Import 0.7.0 requirement for new imports
+
+### Bug fixes
+
+- Decode Bambu diameter, omit unreliable width and transmit OpenPrintTag measurements
+- Retain tag opacity in spool details and catalog previews
+- Keep the clear sticker action beside the location menu
+
+## 0.3.0-beta.13 - 2026-12-21
+
+### New features
+
+- Display location inventory and clear location stickers with FilaScan Import 0.6.0
+
+## 0.3.0-beta.12 - 2026-12-20
+
+### New features
+
+- Generate an interactive UI flowchart with Slint screenshots
+- Write location stickers and scan them to move or import a spool
+
+## 0.3.0-beta.11 - 2026-12-20
+
+### New features
+
+- Trigger printer auto-assignment on online scans with FilaScan Import 0.5.0+
+
+## 0.3.0-beta.10 - 2026-12-20
+
+- PN5180 and PN532 readers now make up to three attempts to write or clear an NFC sticker when communication is interrupted.
+- Each retry checks the sticker UID, write protection and target pages. FilaScan skips matching data pages and stops if it detects another sticker or unexpected contents.
+
+## 0.3.0-beta.9 - 2026-12-19
+
+- Speed up NTAG scans on both PN5180 and PN532 readers. FilaScan checks the first 64 bytes for a blank sticker and can reject recognizable foreign records early.
+- Recheck the target pages before writing or clearing and verify the written pages afterward. Data beyond the checked area can remain hidden on the sticker.
+
+## 0.3.0-beta.8 - 2026-12-19
+
+- PN5180 readers now retry failed NTAG scans while the sticker stays in place. The web console reports reception errors in plain language.
+- Display FilaScan spool stickers after reading the complete spool record. Writing and clearing still require a full scan and readback.
+
+## 0.3.0-beta.7 - 2026-12-19
+
+- Clear a FilaScan sticker from an active or archived spool with FilaScan Import 0.4.2+. The scanner asks for the same sticker again if removed.
+- Show archived spools clearly and return home with the back arrow. The browser demo now keeps the scanned spool visible after removal.
+- Retry intermittent PN5180 sticker reads and report why writing is unavailable.
+- Select the newly flashed firmware after a USB install even after an earlier OTA update.
+
+## 0.3.0-beta.6 - 2026-12-18
+
+- Create a spool from the FilaMan catalog and assign a blank NFC sticker on the scanner.
+- Start a sticker write from FilaMan and confirm it on the device. Both new workflows require FilaScan Import 0.4.0.
+- Cache manufacturer and material choices for two minutes, load matching filaments on demand and reset scrolling between selection steps.
+
+## 0.3.0-beta.5 - 2026-12-18
+
+- Fix PN5180 sticker writes that failed with “confirmed Type 2 tag is no longer
+  present” even when the sticker stayed on the reader.
+- Show filament details, remaining weight, temperatures and supported product
+  images for verified FilaMan stickers. Existing stickers need no rewrite.
+- Show filament and color in the spool picker when available. Cache details
+  for up to 128 tagged spools for offline use.
+
+## 0.3.0-beta.4 - 2026-12-13
+
+- Show full-screen progress for firmware updates started on the device or
+  from the web interface. Show 100% only after the write succeeds, followed
+  by the restart countdown.
+- Simulate successful and interrupted OTA updates in the desktop simulator.
+
+## 0.3.0-beta.3 - 2026-12-13
+
+- Fix quick swipes in spool details. Dragging from the last row now scrolls
+  the table. Swipe up from the bottom handle to open device status.
+
+## 0.3.0-beta.2 - 2026-12-12
+
+- Choose Stable or Beta directly in the firmware update menu, also available in 0.2.11.
+- Swipe up for device status, available FilaMan features and plugin guidance.
+- Review larger spool photos, full-screen colors, technical details and
+  revised location, archive and NFC dialogs.
+- Keep the NFC write action visible while web configuration is active.
+- Add a desktop simulator for comparing screens and testing scans and NFC writes.
+
+## 0.3.0-beta.1 - 2026-12-11
+
+- Find existing spools without a plugin and move them with FilaMan move
+  permission. Select a location on screen or scan its assigned location tag.
+- Read assigned FilaMan stickers. Factory tags and stickers now refer to the
+  same FilaMan spool ID. Existing Bambu and OpenPrintTag external IDs stay valid.
+- Write, verify and assign blank NTAG213/215/216 stickers to existing spools
+  with FilaScan Import 0.3.0 or later. Resume interrupted writes on the same
+  sticker and see whether a failed assignment was saved for retry.
+- Tie offline operations to the original FilaMan registration and retain the
+  previous queue file when saving changes to the SD card.
+
 ## 0.2.11 - 2026-12-12
 
 - Switch between Stable and Beta on the firmware update screen. Changing

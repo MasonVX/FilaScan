@@ -12,20 +12,74 @@ use framework::utils::SpawnerHeapExt;
 use hashbrown::HashMap;
 use log::{error, info, warn};
 use shared::reader::{ReaderEvent, ReaderKind, RfidReader, RfidReaderObserver, TagFormat, TagPayload, TagProtocol};
-use slint::{Color, ComponentHandle, Image, ModelRc, SharedString, VecModel};
+use slint::{ComponentHandle, Image, ModelRc, SharedString, VecModel};
 
 use crate::{
     bambu_spool::BambuSpool,
     catalog::Catalog,
     diagnostics::LogBuffer,
-    filaman::{ArchiveOutcome, FilaManLocation, FilaManService, SpoolRegistration, StorageOutcome},
+    filaman::{ArchiveOutcome, FilaManLocation, FilaManScope, FilaManService, SpoolRegistration, StorageOutcome},
     image_loader,
     localization::{self, Language, LocalizationService},
     openprinttag_catalog,
-    spool::{FilamentSpool, ProductReference, SpoolSource},
+    spool::{FilamentSpool, ProductReference},
 };
 
+mod nfc;
+mod labels;
+mod printer;
+mod wizard;
+mod review;
+mod match_choices;
+mod ota_progress;
+mod spool_view;
+
 slint::include_modules!();
+
+fn device_status(service: &FilaManService) -> DeviceStatus {
+    let link = if !service.integration_enabled() {
+        LinkState::Disabled
+    } else if !service.has_network() {
+        LinkState::NoWifi
+    } else if service.checking_connection() {
+        LinkState::Checking
+    } else if service.access_denied() {
+        LinkState::Denied
+    } else if service.is_offline() {
+        LinkState::Offline
+    } else {
+        match service.integration_mode() {
+            "plugin" => LinkState::Plugin,
+            "native" => LinkState::Basic,
+            _ => LinkState::Checking,
+        }
+    };
+    let version = service.plugin_version().unwrap_or_default();
+    // Only the advertised capabilities grant access. The version is a hint for older releases.
+    let outdated = version.strip_prefix("0.")
+        .and_then(|v| v.split_once('.'))
+        .and_then(|(minor, _)| minor.parse::<u32>().ok())
+        .is_some_and(|minor| minor < 3);
+    let address = service.local_ipv4_address();
+    let counts = service.inventory_counts();
+    DeviceStatus {
+        link,
+        wifi_connected: address.is_some(),
+        wifi_ip: address.unwrap_or_default().into(),
+        inventory_spool_count: counts.map(|v| v.0 as i32).unwrap_or(-1),
+        inventory_location_count: counts.map(|v| v.1 as i32).unwrap_or(-1),
+        inventory_sync_age: service.inventory_sync_minutes().map(|minutes| format!("{minutes} min")).unwrap_or_default().into(),
+        plugin_version: version.into(),
+        plugin_outdated: outdated,
+        has_inventory: service.has_inventory(),
+        can_queue: service.can_queue_location(),
+        import_enabled: service.can_import(),
+        archive_enabled: service.can_archive(),
+        move_enabled: service.plugin_moves(),
+        binding_enabled: service.can_write_tags(),
+        pending: service.pending_count() as i32,
+    }
+}
 
 pub fn create_slint_app() -> AppWindow {
     AppWindow::new().expect("Failed to load FilaScan UI")
@@ -45,8 +99,20 @@ pub struct ReaderController {
     pending_spool: Option<FilamentSpool>,
     pending_locations: Vec<FilaManLocation>,
     registered_spool_id: Option<u64>,
+    inventory_scope: Option<FilaManScope>,
+    armed_for_location: bool,
+    nfc_session: Option<nfc::WriteSession>,
+    wizard: Option<wizard::Wizard>,
+    review: Option<review::Review>,
+    displayed_sticker_uid: Option<[u8; 7]>,
+    present_sticker: Option<([u8; 7], Vec<u8>)>,
+    completed_creation: Option<(FilaManScope, u64, [u8; 7])>,
+    spool_choice_page: u16,
+    spool_choice_scope: Option<FilaManScope>,
     current_location_id: Option<u64>,
     offline_pending: bool,
+    import_retry: bool,
+    printer: printer::Printer,
     connectivity_timer: slint::Timer,
     _reader: Rc<RefCell<RfidReader>>,
 }
@@ -79,8 +145,20 @@ pub fn init_app(
         pending_spool: None,
         pending_locations: Vec::new(),
         registered_spool_id: None,
+        inventory_scope: None,
+        armed_for_location: false,
+        nfc_session: None,
+        wizard: None,
+        review: None,
+        displayed_sticker_uid: None,
+        present_sticker: None,
+        completed_creation: None,
+        spool_choice_page: 1,
+        spool_choice_scope: None,
         current_location_id: None,
         offline_pending: false,
+        import_retry: false,
+        printer: printer::Printer::default(),
         connectivity_timer: slint::Timer::default(),
         _reader: reader.clone(),
     }));
@@ -96,13 +174,32 @@ pub fn init_app(
     {
         let service = controller.borrow().filaman.clone();
         let weak_ui = ui.clone();
-        initial_state.set_filaman_offline(service.is_offline());
+        let weak_controller = Rc::downgrade(&controller);
+        initial_state.set_device(device_status(&service));
         controller.borrow().connectivity_timer.start(
             slint::TimerMode::Repeated,
             core::time::Duration::from_millis(500),
             move || {
                 if let Some(window) = weak_ui.upgrade() {
-                    window.global::<ReaderState>().set_filaman_offline(service.is_offline());
+                    let state = window.global::<ReaderState>();
+                    state.set_device(device_status(&service));
+                    state.set_can_create_spool(state.get_can_choose_tag_spool() && service.can_create_spool());
+                    if let Some(controller) = weak_controller.upgrade() {
+                        let mut controller = controller.borrow_mut();
+                        controller.poll_printer();
+                        controller.poll_web_write();
+                        let scope_is_current = controller.inventory_scope.is_some()
+                            && controller.inventory_scope == service.scope() && service.integration_enabled();
+                        if controller.inventory_scope.is_some() && !scope_is_current {
+                            controller.reset_filaman_context();
+                        }
+                        state.set_can_clear_sticker(scope_is_current && controller.displayed_sticker_uid.is_some()
+                            && ((controller.registered_spool_id.is_some() && service.can_clear_sticker())
+                                || (!state.get_sticker_location().is_empty() && service.can_clear_location()))
+                            && state.get_can_choose_tag_spool());
+                        state.set_can_write_spool(!state.get_archived() && scope_is_current && controller.registered_spool_id.is_some()
+                            && !controller.offline_pending && state.get_can_choose_tag_spool());
+                    }
                 }
             },
         );
@@ -129,6 +226,18 @@ pub fn init_app(
         ui.unwrap().global::<ReaderState>().on_manage_location(move || {
             if let Some(controller) = weak.upgrade() {
                 controller.borrow_mut().open_location_management();
+            }
+        });
+    }
+    {
+        let weak = Rc::downgrade(&controller);
+        ui.unwrap().global::<ReaderState>().on_go_home(move || {
+            if let Some(controller) = weak.upgrade() {
+                let mut controller = controller.borrow_mut();
+                controller.active_tray_uid.clear();
+                controller.active_spool = None;
+                controller.reset_filaman_context();
+                controller.show_status(controller.t("Place a spool or NFC tag on the reader", "Spule oder NFC-Tag auflegen"));
             }
         });
     }
@@ -164,6 +273,11 @@ pub fn init_app(
             }
         });
     }
+
+    nfc::connect_ui(&controller, &initial_window);
+    wizard::connect(&controller);
+    review::connect(&controller);
+    printer::connect(&controller);
 
     let reader_observer: Rc<RefCell<dyn RfidReaderObserver>> = controller.clone();
     reader.borrow_mut().subscribe(Rc::downgrade(&reader_observer));
@@ -230,6 +344,8 @@ impl ReaderController {
         state.set_update_confirming(false);
         state.set_available_version("".into());
         state.set_update_error_text("".into());
+        state.set_update_progress(-1);
+        state.set_update_countdown(0);
         self.log_info("Checking for a firmware update from the device display");
         if let Err(error) = self.ota.check() {
             self.on_ota_failed(&error);
@@ -246,6 +362,8 @@ impl ReaderController {
 
         state.set_update_confirming(false);
         state.set_update_installing(true);
+        state.set_update_progress(-1);
+        state.set_update_countdown(0);
         self.log_info("Firmware update confirmed from the device display");
         if let Err(error) = self.ota.install(state.get_available_version().as_str()) {
             self.on_ota_failed(&error);
@@ -263,16 +381,27 @@ impl ReaderController {
     }
 
     fn reset_filaman_context(&mut self) {
+        self.close_review();
         self.pending_spool = None;
         self.pending_locations.clear();
         self.registered_spool_id = None;
+        self.inventory_scope = None;
+        self.armed_for_location = false;
         self.current_location_id = None;
+        self.import_retry = false;
         self.offline_pending = false;
         let window = self.ui.unwrap();
         let state = window.global::<ReaderState>();
+        state.set_archived(false);
+        state.set_native_sticker(false);
+        self.displayed_sticker_uid = None;
+        state.set_sticker_location("".into());
+        state.set_can_clear_sticker(false);
         state.set_has_location_action(false);
+        state.set_can_write_spool(false);
         state.set_offline_pending(false);
         state.set_current_location_label("".into());
+        state.set_filaman_spool_id("".into());
         state.set_locations(ModelRc::new(VecModel::from(Vec::<LocationChoice>::new())));
         self.close_location_selection();
     }
@@ -284,11 +413,8 @@ impl ReaderController {
             .filter(|location| location.id <= i32::MAX as u64)
             .map(|location| LocationChoice {
                 id: location.id as i32,
-                name: SharedString::from(if Some(location.id) == self.current_location_id {
-                    format!("{} (current)", location.name)
-                } else {
-                    location.name.clone()
-                }),
+                current: Some(location.id) == self.current_location_id,
+                name: SharedString::from(location.name.clone()),
             })
             .collect();
         self.ui
@@ -299,10 +425,11 @@ impl ReaderController {
 
     fn start_filaman_preparation(&mut self, spool: FilamentSpool) {
         self.reset_filaman_context();
-        if !self.filaman.import_enabled() {
+        let Some(scope) = self.filaman.scope().filter(|_| self.filaman.integration_enabled()) else {
             return;
-        }
+        };
 
+        self.inventory_scope = Some(scope.clone());
         let window = self.ui.unwrap();
         let state = window.global::<ReaderState>();
         state.set_filaman_busy(true);
@@ -315,7 +442,7 @@ impl ReaderController {
             .spawn_heap(async move {
                 let result = service.prepare_spool(&spool).await;
                 if let Some(controller) = weak.upgrade() {
-                    controller.borrow_mut().finish_filaman_preparation(spool, result);
+                    controller.borrow_mut().finish_filaman_preparation(spool, scope, result);
                 }
             })
             .is_err()
@@ -329,8 +456,8 @@ impl ReaderController {
         }
     }
 
-    fn finish_filaman_preparation(&mut self, spool: FilamentSpool, result: Result<SpoolRegistration, String>) {
-        if spool.external_id != self.active_tray_uid {
+    fn finish_filaman_preparation(&mut self, spool: FilamentSpool, scope: FilaManScope, result: Result<SpoolRegistration, String>) {
+        if spool.external_id != self.active_tray_uid || self.filaman.scope().as_ref() != Some(&scope) {
             self.log_info(&format!("Ignoring stale FilaMan lookup for external ID {}", spool.external_id));
             return;
         }
@@ -339,6 +466,7 @@ impl ReaderController {
         let state = window.global::<ReaderState>();
         state.set_filaman_busy(false);
         match result {
+            Ok(SpoolRegistration::Archived(id)) => self.show_archived_spool(id),
             Ok(SpoolRegistration::Existing {
                 spool_id,
                 location_id,
@@ -346,44 +474,25 @@ impl ReaderController {
                 locations,
                 offline,
             }) => {
-                self.offline_pending = false;
-                state.set_offline_pending(false);
-                self.pending_spool = None;
-                self.pending_locations = locations;
-                self.registered_spool_id = Some(spool_id);
-                self.current_location_id = location_id;
-                self.update_location_choices();
-                state.set_current_location_label(
-                    format!(
-                        "{}: {}",
-                        self.t("Location", "Standort"),
-                        location_name.as_deref().unwrap_or(self.t("Not assigned", "Nicht zugewiesen"))
-                    )
-                    .into(),
-                );
-                state.set_has_location_action(true);
-                self.close_location_selection();
-                state.set_status_text(
-                    if offline && self.language() == Language::German {
-                        format!("Offline-Inventar: Spule #{spool_id}")
-                    } else if offline {
-                        format!("Offline inventory: spool #{spool_id}")
-                    } else if self.language() == Language::German {
-                        format!("Bereits als Spule #{spool_id} in FilaMan registriert")
-                    } else {
-                        format!("Already registered in FilaMan as spool #{spool_id}")
-                    }
-                    .into(),
-                );
+                self.show_registered_spool(spool_id, scope, location_id, location_name, locations, offline);
             }
             Ok(SpoolRegistration::New {
                 locations,
                 offline,
                 inventory_known,
             }) => {
+                if !self.filaman.can_import() {
+                    state.set_status_text(if offline && !inventory_known {
+                        self.t("Offline inventory is not available yet", "Offline-Inventar ist noch nicht verfügbar")
+                    } else {
+                        self.t("Update FilaScan Import for filament matching.", "Für den Filamentabgleich FilaScan Import aktualisieren.")
+                    }.into());
+                    return;
+                }
                 self.offline_pending = false;
                 state.set_offline_pending(false);
                 self.pending_spool = Some(spool);
+                self.armed_for_location = true;
                 self.pending_locations = locations;
                 self.update_location_choices();
                 state.set_location_prompt(
@@ -402,11 +511,11 @@ impl ReaderController {
                     } else {
                         if offline {
                             self.t(
-                                "Offline: choose a location to store for later synchronization",
-                                "Offline: Lagerort für die spätere Synchronisierung auswählen",
+                                "Offline: select or scan a location to sync later",
+                                "Offline: Lagerort wählen oder Sticker scannen",
                             )
                         } else {
-                            self.t("Choose where this spool will be stored", "Wähle den Lagerort für diese Spule")
+                            self.t("Choose a location or scan its sticker", "Lagerort wählen oder Sticker scannen")
                         }
                     }
                     .into(),
@@ -430,22 +539,35 @@ impl ReaderController {
                 self.offline_pending = true;
                 state.set_offline_pending(true);
                 self.pending_spool = Some(spool);
+                self.armed_for_location = true;
                 self.pending_locations = locations;
                 self.registered_spool_id = None;
-                self.current_location_id = Some(location_id);
+                self.current_location_id = self.pending_locations.iter()
+                    .find(|location| location.id == location_id && location.name == location_name)
+                    .map(|location| location.id);
                 self.update_location_choices();
+                if !self.filaman.is_offline() && self.filaman.can_import() {
+                    state.set_choosing_location(true);
+                    if self.current_location_id.is_some() {
+                        self.select_location(location_id as i32);
+                    } else {
+                        state.set_location_prompt(self.t(
+                            "Location changed. Choose a location again.",
+                            "Lagerort geändert. Bitte erneut auswählen.",
+                        ).into());
+                    }
+                    return;
+                }
                 state.set_current_location_label(
                     format!("{}: {}", self.t("Pending synchronization", "Synchronisierung ausstehend"), location_name).into(),
                 );
-                state.set_has_location_action(true);
+                state.set_has_location_action(self.filaman.can_import());
                 self.close_location_selection();
-                state.set_status_text(
-                    self.t(
-                        "Stored offline; location will be synchronized later",
-                        "Offline gespeichert; Standort wird später synchronisiert",
-                    )
-                    .into(),
-                );
+                state.set_status_text(if self.registered_spool_id.is_none() {
+                    self.t("Saved offline. If pending, scan again online.", "Offline gespeichert. Falls ausstehend, online neu scannen.")
+                } else {
+                    self.t("Stored offline; location will be synchronized later", "Offline gespeichert; Standort wird später synchronisiert")
+                }.into());
             }
             Err(error) => {
                 self.reset_filaman_context();
@@ -459,6 +581,62 @@ impl ReaderController {
                 self.log_warn(&format!("FilaMan location selection unavailable: {error}"));
             }
         }
+    }
+
+    fn show_registered_spool(
+        &mut self,
+        spool_id: u64,
+        scope: FilaManScope,
+        location_id: Option<u64>,
+        location_name: Option<String>,
+        locations: Vec<FilaManLocation>,
+        offline: bool,
+    ) {
+        let pending_location = self.filaman.pending_spool_location(&scope, spool_id);
+        self.offline_pending = pending_location.is_some();
+        let (location_id, location_name) = match pending_location {
+            Some((id, name)) => (Some(id), Some(name)),
+            None => (location_id, location_name),
+        };
+        self.pending_spool = None;
+        self.pending_locations = locations;
+        self.registered_spool_id = Some(spool_id);
+        if !offline && !self.offline_pending && self.filaman.can_auto_assign() {
+            let service = self.filaman.clone();
+            let scan_scope = scope.clone();
+            let spawner = self.framework.borrow().spawner;
+            if spawner.spawn_heap(async move {
+                service.auto_assign_scan(&scan_scope, spool_id).await;
+            }).is_err() {
+                self.log_warn("Could not start FilaMan auto-assignment");
+            }
+        }
+        self.inventory_scope = Some(scope);
+        self.armed_for_location = true;
+        self.current_location_id = location_id;
+        self.update_location_choices();
+        let window = self.ui.unwrap();
+        let state = window.global::<ReaderState>();
+        state.set_filaman_spool_id(format!("#{spool_id}").into());
+        state.set_offline_pending(self.offline_pending);
+        state.set_has_location_action(true);
+        state.set_can_write_spool(self.filaman.can_write_tags() && !offline && !self.offline_pending);
+        let location_label = if self.offline_pending {
+            self.t("Pending synchronization", "Synchronisierung ausstehend")
+        } else {
+            self.t("Location", "Standort")
+        };
+        state.set_current_location_label(format!("{location_label}: {}",
+            location_name.as_deref().unwrap_or(self.t("Not assigned", "Nicht zugewiesen"))).into());
+        self.close_location_selection();
+        let label = if offline {
+            self.t("Offline inventory", "Offline-Inventar")
+        } else if self.filaman.integration_mode() == "native" {
+            self.t("FilaMan basic", "FilaMan Basis")
+        } else {
+            "FilaMan"
+        };
+        state.set_status_text(format!("{label} · {} #{spool_id}", self.t("Spool", "Spule")).into());
     }
 
     fn open_location_management(&mut self) {
@@ -478,7 +656,7 @@ impl ReaderController {
                     "Keine geeigneten FilaMan-Standorte verfügbar",
                 )
             } else {
-                self.t("Choose the new storage location", "Wähle den neuen Lagerort")
+                ""
             }
             .into(),
         );
@@ -486,15 +664,27 @@ impl ReaderController {
     }
 
     fn select_location(&mut self, location_id: i32) {
+        self.save_location(location_id, None);
+    }
+
+    fn save_location(&mut self, location_id: i32, decision: Option<serde_json::Value>) {
         let window = self.ui.unwrap();
         let state = window.global::<ReaderState>();
-        if state.get_filaman_busy() || location_id <= 0 {
+        let Some(scope) = self.inventory_scope.clone() else { return };
+        if state.get_filaman_busy() || location_id <= 0 || !self.filaman.integration_enabled()
+            || self.filaman.scope().as_ref() != Some(&scope) {
             return;
         }
         let Some(location) = self.pending_locations.iter().find(|location| location.id == location_id as u64).cloned() else {
             self.log_warn(&format!("Ignoring unknown FilaMan location selection {location_id}"));
             return;
         };
+        if self.current_location_id == Some(location.id) && !(self.offline_pending && self.registered_spool_id.is_none()) {
+            self.armed_for_location = false;
+            self.close_location_selection();
+            state.set_status_text(self.t("Spool is already here", "Spule befindet sich bereits hier").into());
+            return;
+        }
         state.set_filaman_busy(true);
         state.set_location_prompt(
             if self.language() == Language::German {
@@ -507,18 +697,34 @@ impl ReaderController {
         let service = self.filaman.clone();
         let weak = self.self_ref.clone();
         let spawner = self.framework.borrow().spawner;
-        let Some(spool) = self.pending_spool.clone().or_else(|| self.active_spool.clone()) else {
+        let existing = self.registered_spool_id;
+        let spool = self.pending_spool.clone().or_else(|| self.active_spool.clone());
+        if existing.is_none() && spool.is_none() {
             state.set_filaman_busy(false);
             self.log_warn("Ignoring FilaMan location selection without an active spool");
             return;
-        };
-        let known_spool_id = self.registered_spool_id;
+        }
+        let active_id = self.active_tray_uid.clone();
+        let immediate = !self.offline_pending && !self.import_retry && !service.is_offline();
         let spawn_result = spawner.spawn_heap(async move {
             let result = service
-                .store_spool_at(&spool, known_spool_id, location.id, &location.name)
+                .store_spool_at(
+                    spool.as_ref(),
+                    existing,
+                    &scope,
+                    location.id,
+                    &location.name,
+                    decision,
+                )
                 .await;
             if let Some(controller) = weak.upgrade() {
-                controller.borrow_mut().finish_spool_storage(spool, location, result);
+                let mut controller = controller.borrow_mut();
+                if let Ok(StorageOutcome::Applied { spool_id, created, .. }) = &result {
+                    controller.auto_label(&scope, *spool_id, *created, immediate);
+                }
+                if controller.active_tray_uid == active_id && controller.filaman.scope().as_ref() == Some(&scope) {
+                    controller.finish_spool_storage(spool, Some(scope), location, result);
+                }
             }
         });
         if spawn_result.is_err() {
@@ -534,12 +740,17 @@ impl ReaderController {
         }
     }
 
-    fn finish_spool_storage(&mut self, spool: FilamentSpool, location: FilaManLocation, result: Result<StorageOutcome, String>) {
+    fn finish_spool_storage(&mut self, spool: Option<FilamentSpool>, scope: Option<FilaManScope>, location: FilaManLocation, result: Result<StorageOutcome, String>) {
         let window = self.ui.unwrap();
         let state = window.global::<ReaderState>();
         state.set_filaman_busy(false);
         match result {
+            Ok(StorageOutcome::Review(preview)) => {
+                self.pending_spool = spool;
+                self.open_review(location, preview);
+            }
             Ok(StorageOutcome::Applied {
+                created: _,
                 spool_id,
                 location_id,
                 location_name,
@@ -547,7 +758,12 @@ impl ReaderController {
                 self.offline_pending = false;
                 state.set_offline_pending(false);
                 self.pending_spool = None;
+                let moved = self.registered_spool_id.is_some();
+                self.armed_for_location = false;
                 self.registered_spool_id = Some(spool_id);
+                state.set_filaman_spool_id(format!("#{spool_id}").into());
+                self.inventory_scope = scope;
+                state.set_can_write_spool(self.filaman.can_write_tags() && !self.filaman.is_offline());
                 self.current_location_id = Some(location_id);
                 self.update_location_choices();
                 state.set_current_location_label(
@@ -556,10 +772,11 @@ impl ReaderController {
                 state.set_has_location_action(true);
                 self.close_location_selection();
                 state.set_status_text(
-                    if self.language() == Language::German {
-                        format!("Spule #{spool_id} bei {location_name} gespeichert")
-                    } else {
-                        format!("Stored spool #{spool_id} at {location_name}")
+                    match (moved, self.language() == Language::German) {
+                        (true, true) => format!("Spule nach {location_name} verschoben"),
+                        (true, false) => format!("Spool moved to {location_name}"),
+                        (false, true) => format!("Spule #{spool_id} bei {location_name} gespeichert"),
+                        (false, false) => format!("Stored spool #{spool_id} at {location_name}"),
                     }
                     .into(),
                 );
@@ -568,10 +785,11 @@ impl ReaderController {
                 location_id,
                 location_name,
             }) => {
+                self.armed_for_location = false;
                 self.offline_pending = true;
                 state.set_offline_pending(true);
-                self.pending_spool = Some(spool);
-                self.registered_spool_id = None;
+                self.pending_spool = spool;
+                state.set_can_write_spool(false);
                 self.current_location_id = Some(location_id);
                 self.update_location_choices();
                 state.set_current_location_label(
@@ -579,24 +797,22 @@ impl ReaderController {
                 );
                 state.set_has_location_action(true);
                 self.close_location_selection();
-                state.set_status_text(
-                    self.t(
-                        "Stored offline; location will be synchronized later",
-                        "Offline gespeichert; Standort wird später synchronisiert",
-                    )
-                    .into(),
-                );
+                state.set_status_text(if self.registered_spool_id.is_none() {
+                    self.t("Saved offline. If pending, scan again online.", "Offline gespeichert. Falls ausstehend, online neu scannen.")
+                } else {
+                    self.t("Stored offline; location will be synchronized later", "Offline gespeichert; Standort wird später synchronisiert")
+                }.into());
             }
             Err(error) => {
-                self.pending_spool = Some(spool);
+                self.import_retry = true;
+                self.pending_spool = spool;
                 state.set_choosing_location(true);
-                state.set_location_prompt(
-                    self.t(
-                        "Storage failed. Choose a location to retry or cancel",
-                        "Speichern fehlgeschlagen. Standort erneut wählen oder abbrechen",
-                    )
-                    .into(),
-                );
+                state.set_location_prompt(if error == "FilaMan returned HTTP 409" && self.registered_spool_id.is_none() {
+                    self.t("Data changed. Select location to review again.", "Daten geändert. Lagerort für erneute Prüfung wählen.")
+                } else {
+                    self.t("Storage failed. Choose a location to retry or cancel",
+                        "Speichern fehlgeschlagen. Standort erneut wählen oder abbrechen")
+                }.into());
                 state.set_status_text(self.t("FilaMan storage failed", "FilaMan-Speichern fehlgeschlagen").into());
                 self.log_warn(&format!("FilaMan storage at {} can be retried: {error}", location.name));
             }
@@ -606,10 +822,10 @@ impl ReaderController {
     fn archive_spool(&mut self) {
         let window = self.ui.unwrap();
         let state = window.global::<ReaderState>();
-        if state.get_filaman_busy() {
+        if state.get_filaman_busy() || !self.filaman.can_archive() {
             return;
         }
-        let Some(spool_id) = self.registered_spool_id else {
+        let Some((spool_id, scope)) = self.registered_spool_id.zip(self.inventory_scope.clone()) else {
             self.log_warn("Ignoring archive request without a registered FilaMan spool");
             return;
         };
@@ -633,9 +849,12 @@ impl ReaderController {
         let spawner = self.framework.borrow().spawner;
         if spawner
             .spawn_heap(async move {
-                let result = service.archive_spool(spool_id).await;
+                let result = service.archive_spool(spool_id, &scope).await;
                 if let Some(controller) = weak.upgrade() {
-                    controller.borrow_mut().finish_spool_archive(spool_id, result);
+                    let mut controller = controller.borrow_mut();
+                    if controller.inventory_scope.as_ref() == Some(&scope) {
+                        controller.finish_spool_archive(spool_id, result);
+                    }
                 }
             })
             .is_err()
@@ -652,6 +871,27 @@ impl ReaderController {
         }
     }
 
+    fn show_archived_spool(&mut self, spool_id: u64) {
+        self.armed_for_location = false;
+        self.pending_locations.clear();
+        self.current_location_id = None;
+        self.offline_pending = false;
+        self.registered_spool_id = Some(spool_id);
+        self.close_location_selection();
+        let window = self.ui.unwrap();
+        let state = window.global::<ReaderState>();
+        state.set_has_location_action(false);
+        state.set_can_write_spool(false);
+        state.set_offline_pending(false);
+        state.set_archived(true);
+        state.set_filaman_spool_id(format!("#{spool_id}").into());
+        state.set_status_text(if state.get_native_sticker() {
+            self.t("Sticker still assigned. See more actions.", "Sticker bleibt zugeordnet. Optionen unter • • •")
+        } else {
+            self.t("Removed from active inventory", "Aus dem aktiven Bestand entfernt")
+        }.into());
+    }
+
     fn finish_spool_archive(&mut self, spool_id: u64, result: Result<ArchiveOutcome, String>) {
         let window = self.ui.unwrap();
         let state = window.global::<ReaderState>();
@@ -662,15 +902,7 @@ impl ReaderController {
         }
         match result {
             Ok(outcome) => {
-                self.reset_filaman_context();
-                state.set_status_text(
-                    if self.language() == Language::German {
-                        format!("Spule #{} in FilaMan archiviert", outcome.spool_id)
-                    } else {
-                        format!("Archived spool #{} in FilaMan", outcome.spool_id)
-                    }
-                    .into(),
-                );
+                self.show_archived_spool(outcome.spool_id);
             }
             Err(error) => {
                 state.set_moving_existing_spool(true);
@@ -693,18 +925,7 @@ impl ReaderController {
             return;
         }
         if state.get_confirming_archive() {
-            state.set_confirming_archive(false);
-            state.set_location_prompt(
-                if self.pending_locations.is_empty() {
-                    self.t(
-                        "No eligible FilaMan locations are available",
-                        "Keine geeigneten FilaMan-Standorte verfügbar",
-                    )
-                } else {
-                    self.t("Choose the new storage location", "Wähle den neuen Lagerort")
-                }
-                .into(),
-            );
+            self.open_location_management();
             return;
         }
         if self.offline_pending {
@@ -758,90 +979,23 @@ impl ReaderController {
 
     fn render_spool_details(&self, spool: &FilamentSpool) {
         let window = self.ui.unwrap();
-        let state = window.global::<ReaderState>();
-        state.set_material_name(spool.display_name().into());
-        state.set_material_detail(format!("{} · {}", spool.material_type, spool.source_detail).into());
-        state.set_color_code(format!("#{}", hex::encode_upper(spool.primary_color())).into());
-        let bambu_color_code = match &spool.product_reference {
-            ProductReference::Bambu { color_code, .. } => color_code.as_str(),
-            ProductReference::OpenPrintTag { .. } => "",
-        };
-        state.set_bambu_color_code(bambu_color_code.into());
-        state.set_show_bambu_color_code(spool.source == SpoolSource::BambuLab && !bambu_color_code.is_empty());
-        let color_name = if spool.color_name.is_empty() {
-            approximate_color_name(spool.primary_color(), self.language())
-        } else {
-            spool.color_name.clone()
-        };
-        state.set_color_name(color_name.into());
-        state.set_primary_color(to_slint_color(spool.primary_color()));
-        state.set_has_secondary_color(spool.colors.len() > 1);
-        if let Some(color) = spool.colors.get(1) {
-            state.set_secondary_color(to_slint_color(*color));
-        }
-        state.set_physical_parameters(self.physical_parameters(spool).into());
-        state.set_temperature_parameters(self.temperature_parameters(spool).into());
-        state.set_drying_parameters(self.drying_parameters(spool).into());
-        state.set_production_parameters(spool.additional_details.join(" · ").into());
-        state.set_identifier_parameters(
-            format!(
-                "{} {} · Tag UID {}",
-                self.t("External ID", "Externe ID"),
-                spool.external_id,
-                spool.tag_uid
-            )
-            .into(),
-        );
-    }
-
-    fn physical_parameters(&self, spool: &FilamentSpool) -> String {
-        let mut values = Vec::new();
-        if let Some(weight) = spool.remaining_weight_g.or(spool.nominal_weight_g) {
-            values.push(format!("{weight:.0} g"));
-        }
-        if let Some(diameter) = spool.diameter_mm {
-            values.push(format!("Ø {diameter:.2} mm"));
-        }
-        if let Some(length) = spool.length_m {
-            values.push(format!("{length:.0} m"));
-        }
-        if let Some(empty_weight) = spool.empty_container_weight_g {
-            values.push(format!("{} {empty_weight:.0} g", self.t("empty", "leer")));
-        }
-        values.join(" · ")
-    }
-
-    fn temperature_parameters(&self, spool: &FilamentSpool) -> String {
-        let mut values = Vec::new();
-        match (spool.nozzle_min_c, spool.nozzle_max_c) {
-            (Some(minimum), Some(maximum)) => values.push(format!("{} {minimum:.0}–{maximum:.0} °C", self.t("Nozzle", "Düse"))),
-            (Some(value), None) | (None, Some(value)) => values.push(format!("{} {value:.0} °C", self.t("Nozzle", "Düse"))),
-            (None, None) => {}
-        }
-        match (spool.bed_min_c, spool.bed_max_c) {
-            (Some(minimum), Some(maximum)) if minimum != maximum => values.push(format!("{} {minimum:.0}–{maximum:.0} °C", self.t("Bed", "Bett"))),
-            (Some(value), _) | (_, Some(value)) => values.push(format!("{} {value:.0} °C", self.t("Bed", "Bett"))),
-            (None, None) => {}
-        }
-        values.join(" · ")
-    }
-
-    fn drying_parameters(&self, spool: &FilamentSpool) -> String {
-        match (spool.drying_temperature_c, spool.drying_time_h) {
-            (Some(temperature), Some(hours)) => {
-                format!("{} {temperature:.0} °C / {hours:.1} h", self.t("Dry", "Trocknen"))
-            }
-            (Some(temperature), None) => format!("{} {temperature:.0} °C", self.t("Dry", "Trocknen")),
-            (None, Some(hours)) => format!("{} {hours:.1} h", self.t("Dry", "Trocknen")),
-            (None, None) => String::new(),
-        }
+        spool_view::render(&window.global::<ReaderState>(), spool, self.language() == Language::German);
     }
 
     fn start_product_image_load(&self, spool: &FilamentSpool) {
         match &spool.product_reference {
-            ProductReference::Bambu { color_code, .. } if !color_code.is_empty() => self.start_bambu_product_image_load(color_code.clone()),
+            ProductReference::Bambu { color_code, .. } if !color_code.is_empty() => self.start_catalog_image(Some(color_code.clone()), None),
             ProductReference::Bambu { .. } => {
                 self.log_info("No Bambu product image mapping for this spool");
+            }
+            ProductReference::FilaMan { article_number, image_url } => {
+                let code = article_number.as_ref().filter(|code| {
+                    spool.brand.as_deref().is_some_and(|name| name.eq_ignore_ascii_case("Bambu Lab"))
+                        && code.len() == 5 && code.bytes().all(|b| b.is_ascii_digit())
+                });
+                if image_url.is_some() || code.is_some() {
+                    self.start_catalog_image(code.cloned(), image_url.clone());
+                }
             }
             ProductReference::OpenPrintTag {
                 brand_uuid,
@@ -849,6 +1003,7 @@ impl ReaderController {
                 gtin,
                 brand_name,
                 ndef_uri,
+                ..
             } => {
                 self.log_info(&format!(
                     "OpenPrintTag catalog lookup: brand {}, brand UUID {}, material UUID {}, GTIN {}, NDEF URI {}",
@@ -863,7 +1018,9 @@ impl ReaderController {
         }
     }
 
-    fn start_bambu_product_image_load(&self, product_code: String) {
+    fn start_catalog_image(&self, product_code: Option<String>, image_url: Option<String>) {
+        let active_id = self.active_tray_uid.clone();
+        let weak = self.self_ref.clone();
         let ui = self.ui.clone();
         let diagnostics = self.diagnostics.clone();
         let (framework, spawner) = {
@@ -873,10 +1030,11 @@ impl ReaderController {
         ui.unwrap().global::<ReaderState>().set_spool_image_loading(true);
 
         let future = async move {
-            let result = image_loader::load_product_image(framework, &product_code).await;
+            let result = image_loader::load_product_image(framework, product_code.as_deref(), image_url.as_deref()).await;
+            let Some(controller) = weak.upgrade() else { return };
             let window = ui.unwrap();
             let state = window.global::<ReaderState>();
-            if !state.get_has_spool() || state.get_bambu_color_code().as_str() != product_code.as_str() {
+            if !state.get_has_spool() || controller.borrow().active_tray_uid != active_id {
                 return;
             }
 
@@ -890,12 +1048,12 @@ impl ReaderController {
                         image_loader::ProductImageSource::BambuCdn => "Bambu CDN",
                         image_loader::ProductImageSource::OpenPrintTagCdn => "OpenPrintTag CDN",
                     };
-                    let message = format!("Bambu product image loaded for color code {product_code} from {source}");
+                    let message = format!("Product image loaded from {source}");
                     info!("{}", message);
                     diagnostics.borrow_mut().info(&message);
                 }
                 Err(detail) => {
-                    let message = format!("Bambu product image {product_code} unavailable: {detail}");
+                    let message = format!("Product image unavailable: {detail}");
                     warn!("{}", message);
                     diagnostics.borrow_mut().warn(&message);
                 }
@@ -904,7 +1062,7 @@ impl ReaderController {
 
         if spawner.spawn_heap(future).is_err() {
             self.ui.unwrap().global::<ReaderState>().set_spool_image_loading(false);
-            self.log_warn("Could not start Bambu product image download task");
+            self.log_warn("Could not start product image download task");
         }
     }
 
@@ -999,8 +1157,8 @@ impl ReaderController {
             spool.color_name, spool.color_hex, spool.bambu_color_code
         ));
         self.log_info(&format!(
-            "  Physical: {} g / diameter {:.3} mm / length {} m / spool width {:.2} mm",
-            spool.weight_g, spool.diameter_mm, spool.filament_length_m, spool.spool_width_mm
+            "  Physical: {} g / diameter {:?} mm / length {:?} m",
+            spool.weight_g, spool.diameter_mm, spool.filament_length_m
         ));
         self.log_info(&format!(
             "  Temperatures: nozzle {}-{} C / bed {} C / drying {} C for {} h",
@@ -1041,12 +1199,16 @@ impl ReaderController {
 }
 
 impl RfidReaderObserver for ReaderController {
+    fn needs_sticker_window(&self) -> bool {
+        self.nfc_session.is_some()
+    }
+
     fn on_reader_available(&mut self, reader: Option<ReaderKind>) {
         let ui = self.ui.unwrap();
         let state = ui.global::<ReaderState>();
         state.set_reader_available(reader.is_some());
         if let Some(reader) = reader {
-            self.log_info(&format!("{} reader initialized and ready", reader.name()));
+            self.log_info(&format!("{} reader initialized and ready for FilaMan NFC stickers", reader.name()));
             state.set_status_text(
                 self.t("Hold a filament spool near the reader", "Halte eine Filamentspule an den Leser")
                     .into(),
@@ -1058,8 +1220,12 @@ impl RfidReaderObserver for ReaderController {
     }
 
     fn on_reader_event(&mut self, event: &ReaderEvent) {
+        if self.handle_nfc_event(event) {
+            return;
+        }
         match event {
             ReaderEvent::Reading { tag, format } => {
+                self.armed_for_location = false;
                 let protocol = match tag.protocol {
                     TagProtocol::Iso14443A { atqa, sak } => {
                         format!("ISO-A, ATQA {:02X}{:02X}, SAK {:02X}", atqa[0], atqa[1], sak)
@@ -1142,6 +1308,7 @@ impl RfidReaderObserver for ReaderController {
                 },
             },
             ReaderEvent::UnsupportedTag { tag, detail } => {
+                self.armed_for_location = false;
                 self.log_warn(&format!("Unsupported tag: UID {}; {detail}", hex::encode_upper(&tag.uid)));
                 self.show_status(self.t(
                     "Tag is not a supported filament spool",
@@ -1149,6 +1316,7 @@ impl RfidReaderObserver for ReaderController {
                 ));
             }
             ReaderEvent::ReadFailed { tag_uid, detail } => {
+                self.armed_for_location = false;
                 let uid = tag_uid.as_ref().map(hex::encode_upper).unwrap_or_else(|| "unknown".into());
                 self.log_error(&format!("Tag {uid}: {detail}"));
                 self.show_status(self.t(
@@ -1157,6 +1325,7 @@ impl RfidReaderObserver for ReaderController {
                 ));
             }
             ReaderEvent::TagRemoved => self.log_info("Tag removed from reader field"),
+            ReaderEvent::Type2TagRead { .. } | ReaderEvent::Type2WriteComplete { .. } => {}
         }
     }
 }
@@ -1177,6 +1346,8 @@ impl FrameworkObserver for ReaderController {
         state.set_update_available(newer);
         state.set_update_error(false);
         state.set_update_confirming(false);
+        state.set_update_progress(-1);
+        state.set_update_countdown(0);
         state.set_available_version(version.into());
         if newer {
             self.log_info(&format!("Firmware update available: {version}"));
@@ -1192,27 +1363,41 @@ impl FrameworkObserver for ReaderController {
         state.set_update_error(false);
         state.set_update_installing(true);
         state.set_update_confirming(false);
+        state.set_update_page_visible(true);
+        state.set_update_progress(-1);
+        state.set_update_countdown(0);
         self.log_info("Firmware update started");
-        // Framework OTA notifications are delivered while Framework is mutably borrowed.
-        // Updating Slint is safe here, but borrowing Framework again to wake the display
-        // would panic at runtime.
-        self.render_status(self.t("Installing firmware update…", "Firmware-Update wird installiert…"));
     }
 
     fn on_ota_status(&mut self, text: &str) {
+        let window = self.ui.unwrap();
+        let state = window.global::<ReaderState>();
+        if let Some(progress) = ota_progress::percent(text) {
+            state.set_update_progress(progress);
+        }
         self.log_info(&format!("Firmware update: {}", text.replace('\n', " ")));
     }
 
     fn on_ota_failed(&mut self, text: &str) {
         let window = self.ui.unwrap();
         let state = window.global::<ReaderState>();
+        let was_installing = state.get_update_installing();
         state.set_update_checking(false);
         state.set_update_error(true);
         state.set_update_installing(false);
+        state.set_update_available(false);
+        state.set_available_version("".into());
+        state.set_update_progress(-1);
+        state.set_update_countdown(0);
         state.set_update_confirming(false);
-        state.set_update_error_text(text.into());
+        let display_error = if was_installing {
+            self.t("Installation failed. Check for updates again.", "Installation fehlgeschlagen. Bitte erneut prüfen.")
+        } else {
+            text
+        };
+        state.set_update_error_text(display_error.into());
         self.log_error(&format!("Firmware update failed: {}", text.replace('\n', " ")));
-        self.render_status(self.t("Firmware update failed", "Firmware-Update fehlgeschlagen"));
+        // UpdateView owns the error. A late check must not replace the scan underneath.
     }
 
     fn on_ota_completed(&mut self, text: &str) {
@@ -1220,6 +1405,9 @@ impl FrameworkObserver for ReaderController {
         let state = window.global::<ReaderState>();
         state.set_update_checking(false);
         state.set_update_error(false);
+        state.set_update_installing(true);
+        state.set_update_progress(100);
+        state.set_update_countdown(ota_progress::restart_seconds(text).unwrap_or_default());
         self.log_info(&format!("Firmware update completed: {}", text.replace('\n', " ")));
         self.render_status(self.t("Firmware updated. Restarting…", "Firmware aktualisiert. Neustart…"));
     }
@@ -1238,65 +1426,4 @@ impl FrameworkObserver for ReaderController {
 
     fn on_wifi_sta_connected(&self) {}
     fn on_wifi_sta_disconnected(&self) {}
-}
-
-fn to_slint_color([red, green, blue, alpha]: [u8; 4]) -> Color {
-    Color::from_argb_u8(alpha, red, green, blue)
-}
-
-fn approximate_color_name([red, green, blue, alpha]: [u8; 4], language: Language) -> String {
-    const PALETTE: [([u8; 3], &str, &str); 26] = [
-        ([0, 0, 0], "Black", "Schwarz"),
-        ([54, 69, 79], "Charcoal", "Anthrazit"),
-        ([75, 75, 75], "Dark gray", "Dunkelgrau"),
-        ([128, 128, 128], "Gray", "Grau"),
-        ([195, 195, 195], "Light gray", "Hellgrau"),
-        ([255, 255, 255], "White", "Weiß"),
-        ([220, 35, 45], "Red", "Rot"),
-        ([125, 20, 25], "Dark red", "Dunkelrot"),
-        ([255, 125, 20], "Orange", "Orange"),
-        ([120, 70, 35], "Brown", "Braun"),
-        ([225, 198, 153], "Beige", "Beige"),
-        ([245, 215, 40], "Yellow", "Gelb"),
-        ([212, 175, 55], "Gold", "Gold"),
-        ([130, 230, 35], "Lime", "Limettengrün"),
-        ([30, 160, 70], "Green", "Grün"),
-        ([0, 90, 45], "Dark green", "Dunkelgrün"),
-        ([128, 128, 25], "Olive", "Olivgrün"),
-        ([55, 185, 170], "Turquoise", "Türkis"),
-        ([0, 190, 220], "Cyan", "Cyan"),
-        ([100, 180, 240], "Light blue", "Hellblau"),
-        ([40, 90, 210], "Blue", "Blau"),
-        ([20, 40, 100], "Navy", "Marineblau"),
-        ([105, 55, 150], "Purple", "Purpur"),
-        ([150, 70, 205], "Violet", "Violett"),
-        ([220, 40, 180], "Magenta", "Magenta"),
-        ([240, 140, 180], "Pink", "Rosa"),
-    ];
-
-    let mut closest = PALETTE[0];
-    let mut closest_distance = u64::MAX;
-    for entry in PALETTE {
-        let red_delta = red as i32 - entry.0[0] as i32;
-        let green_delta = green as i32 - entry.0[1] as i32;
-        let blue_delta = blue as i32 - entry.0[2] as i32;
-        let distance = (3 * red_delta * red_delta + 4 * green_delta * green_delta + 2 * blue_delta * blue_delta) as u64;
-        if distance < closest_distance {
-            closest = entry;
-            closest_distance = distance;
-        }
-    }
-
-    let name = if language == Language::German { closest.2 } else { closest.1 };
-    if alpha < 64 {
-        String::from(if language == Language::German { "Transparent" } else { "Transparent" })
-    } else if alpha < 230 {
-        if language == Language::German {
-            format!("Transparentes {name}")
-        } else {
-            format!("Translucent {name}")
-        }
-    } else {
-        String::from(name)
-    }
 }

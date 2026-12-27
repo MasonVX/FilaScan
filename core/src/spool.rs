@@ -1,25 +1,27 @@
-use alloc::{format, string::String, vec, vec::Vec};
+use alloc::{format, string::String, vec::Vec};
 
 use formats::openprinttag::{self, OpenPrintTag};
 use serde::{Deserialize, Serialize};
-
-use crate::bambu_spool::BambuSpool;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum SpoolSource {
     BambuLab,
     OpenPrintTag,
+    FilaMan,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
 pub enum ProductReference {
+    FilaMan {
+        article_number: Option<String>,
+        image_url: Option<String>,
+    },
     Bambu {
         color_code: String,
         color_name: String,
         material_id: String,
         variant_id: String,
         detailed_filament_type: String,
-        spool_width_mm: f32,
         production_date: String,
     },
     OpenPrintTag {
@@ -28,6 +30,10 @@ pub enum ProductReference {
         gtin: Option<u64>,
         brand_name: Option<String>,
         ndef_uri: Option<String>,
+        #[serde(default)]
+        nominal_weight_g: Option<f64>,
+        #[serde(default)]
+        minimum_nozzle_mm: Option<f64>,
     },
 }
 
@@ -59,49 +65,6 @@ pub struct FilamentSpool {
 }
 
 impl FilamentSpool {
-    pub fn from_bambu(spool: &BambuSpool) -> Self {
-        let mut colors = vec![spool.primary_rgba];
-        if let Some(secondary) = spool.secondary_rgba {
-            colors.push(secondary);
-        }
-        Self {
-            source: SpoolSource::BambuLab,
-            external_id: spool.tray_uid.clone(),
-            tag_uid: spool.tag_uid.clone(),
-            brand: Some(String::from("Bambu Lab")),
-            material_name: spool.official_material_name.clone(),
-            material_type: spool.filament_type.clone(),
-            source_detail: format!("{} · {}", spool.material_id, spool.variant_id),
-            color_name: spool.display_color_name.clone(),
-            colors,
-            nominal_weight_g: Some(spool.weight_g as f64),
-            remaining_weight_g: None,
-            empty_container_weight_g: None,
-            diameter_mm: Some(spool.diameter_mm as f64),
-            length_m: Some(spool.filament_length_m as f64),
-            nozzle_min_c: Some(spool.nozzle_temperature_min_c as f64),
-            nozzle_max_c: Some(spool.nozzle_temperature_max_c as f64),
-            bed_min_c: Some(spool.bed_temperature_c as f64),
-            bed_max_c: Some(spool.bed_temperature_c as f64),
-            drying_temperature_c: Some(spool.drying_temperature_c as f64),
-            drying_time_h: Some(spool.drying_time_h as f64),
-            additional_details: vec![
-                format!("Produced {}", spool.production_date),
-                format!("Tag type {}", spool.detailed_filament_type),
-                format!("Spool width {:.2} mm", spool.spool_width_mm),
-            ],
-            product_reference: ProductReference::Bambu {
-                color_code: spool.bambu_color_code.clone(),
-                color_name: spool.color_name.clone(),
-                material_id: spool.material_id.clone(),
-                variant_id: spool.variant_id.clone(),
-                detailed_filament_type: spool.detailed_filament_type.clone(),
-                spool_width_mm: spool.spool_width_mm,
-                production_date: spool.production_date.clone(),
-            },
-        }
-    }
-
     pub fn from_openprinttag(tag_uid: &[u8], tag: &OpenPrintTag) -> Self {
         let material_type = tag
             .material_abbreviation
@@ -155,6 +118,8 @@ impl FilamentSpool {
                 gtin: tag.gtin,
                 brand_name: tag.brand_name.clone(),
                 ndef_uri: tag.ndef_uri.clone(),
+                nominal_weight_g: tag.nominal_weight_g,
+                minimum_nozzle_mm: tag.minimum_nozzle_diameter_um.map(|um| um / 1000.0),
             },
         }
     }
@@ -174,7 +139,7 @@ impl FilamentSpool {
     }
 }
 
-fn format_uuid(uuid: [u8; 16]) -> String {
+pub(crate) fn format_uuid(uuid: [u8; 16]) -> String {
     let encoded = hex::encode(uuid);
     format!(
         "{}-{}-{}-{}-{}",

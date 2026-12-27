@@ -1,0 +1,95 @@
+import { ReaderState as S, LinkState } from "app.slint";
+import { Theme, DeviceBar } from "components.slint";
+
+component MenuRow inherits Rectangle {
+    in property <image> icon;
+    in property <string> label;
+    in property <string> detail;
+    in property <bool> enabled: true;
+    callback clicked();
+    height: 56px;
+    background: touch.pressed ? #254451 : Theme.panel;
+    border-radius: 9px;
+    HorizontalLayout {
+        padding-left: 16px; padding-right: 16px; spacing: 14px;
+        Rectangle {
+            width: 24px;
+            Image { width: 24px; height: 24px; source: root.icon; colorize: root.enabled ? Theme.accent : Theme.muted; }
+        }
+        Text {
+            text: root.label; font-size: 18px; font-weight: 600;
+            color: root.enabled ? Theme.ink : Theme.muted; vertical-alignment: center;
+        }
+        Text {
+            text: root.detail; horizontal-stretch: 1; overflow: elide;
+            font-size: Theme.caption; color: Theme.muted;
+            horizontal-alignment: right; vertical-alignment: center;
+        }
+        if root.enabled: Text { text: "›"; color: Theme.accent; font-size: 24px; vertical-alignment: center; }
+    }
+    touch := TouchArea { enabled: root.enabled; clicked => { root.clicked(); } }
+}
+
+export component ControlCenter inherits Rectangle {
+    background: Theme.canvas;
+    private property <bool> de: S.german;
+    private property <LinkState> link: S.device.link;
+    private property <bool> online: S.plugin-online || link == LinkState.basic;
+    private property <string> summary: S.device.pending > 0
+        ? (de ? "Synchronisierung ausstehend · " : "Pending sync · ") + S.device.pending
+        : link == LinkState.basic ? (de ? "Basisbetrieb · FilaScan Import prüfen" : "Basic mode · Check FilaScan Import")
+        : link == LinkState.denied ? (de ? "Gerätefreigabe in FilaMan prüfen" : "Check device access in FilaMan")
+        : link == LinkState.checking ? (de ? "Funktionen werden geprüft…" : "Checking features…")
+        : !online ? (S.device.has-inventory && S.filaman-offline
+            ? (de ? "Spulenbestand von SD-Karte" : "Inventory from SD card")
+            : (de ? "Nur lokale Funktionen" : "Local features only"))
+        : !S.device.import-enabled ? (de ? "Für Spulenimport FilaScan Import ab 0.7.0 nötig" : "Spool import requires FilaScan Import 0.7.0+")
+        : S.can-choose-tag-spool && S.can-archive-spool && S.device.move-enabled
+            ? (de ? "Alle Spulenfunktionen verfügbar" : "All spool features available")
+            : (de ? "Spulenfunktionen eingeschränkt" : "Limited spool features");
+    DeviceBar { detail: true; y: 0px; }
+    Rectangle {
+        x: Theme.margin; y: 61px; height: 10px; width: 10px; border-radius: 5px;
+        background: S.reader-available ? Theme.accent : Theme.caution;
+    }
+    Text {
+        x: 34px; y: 53px; height: 26px; font-size: Theme.body; color: Theme.ink;
+        text: S.reader-available ? (root.de ? "NFC-Leser bereit" : "NFC reader ready")
+            : (root.de ? "NFC-Leser nicht bereit" : "NFC reader not ready");
+        vertical-alignment: center;
+    }
+    Text {
+        x: Theme.margin; y: 79px; height: 24px; font-size: Theme.body;
+        color: S.device.pending > 0 ? Theme.caution : Theme.muted;
+        text: root.summary; vertical-alignment: center;
+    }
+    VerticalLayout {
+        x: Theme.margin; width: parent.width - 2 * Theme.margin; y: 114px; spacing: 8px;
+        MenuRow {
+            icon: @image-url("functions.svg");
+            label: root.de ? "Funktionen & Verbindung" : "Features & connection";
+            clicked => { S.connection-tab = false; S.features-page = true; }
+        }
+        MenuRow {
+            icon: @image-url("printer.svg");
+            label: root.de ? "Etikettendrucker" : "Label printer";
+            enabled: root.online;
+            detail: !root.online ? "Offline"
+                : S.printer-status != "" ? S.printer-status : (root.de ? "Prüfen" : "Check");
+            clicked => {
+                S.label-target = "";
+                S.printer-page = true;
+                S.label-refresh();
+            }
+        }
+        MenuRow {
+            icon: @image-url("firmware.svg");
+            label: "Firmware"; detail: S.current-version;
+            enabled: !S.update-installing && !S.tag-busy;
+            clicked => {
+                S.update-page-visible = true;
+                if !S.update-checking { S.update-page-opened(); }
+            }
+        }
+    }
+}

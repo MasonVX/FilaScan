@@ -1,0 +1,357 @@
+import { ReaderState } from "app.slint";
+import { ActionButton, ViewHeader, OfflineBadge, Theme } from "components.slint";
+
+enum SpoolPage { overview, actions, details, photo, color-preview }
+
+component Swatch inherits Rectangle {
+    background: Theme.canvas;
+    clip: true;
+    HorizontalLayout {
+        Rectangle { background: ReaderState.primary-color; }
+        if ReaderState.has-secondary-color: Rectangle { background: ReaderState.secondary-color; }
+    }
+}
+
+component DetailRow inherits Rectangle {
+    in property <string> label;
+    in property <string> value;
+    height: root.value == "" ? 0px : max(35px, content.preferred-height + 14px);
+    clip: true;
+    Text {
+        x: 0px;
+        width: 120px;
+        text: root.label;
+        color: Theme.muted;
+        font-size: Theme.caption;
+        vertical-alignment: center;
+    }
+    content := Text {
+        x: 124px;
+        width: parent.width - self.x;
+        text: root.value;
+        color: Theme.ink;
+        font-size: 15px;
+        vertical-alignment: center;
+        wrap: word-wrap;
+    }
+    Rectangle { y: parent.height - 1px; height: 1px; background: Theme.line; }
+}
+
+component SpoolDetails inherits Rectangle {
+    callback close();
+    private property <bool> de: ReaderState.german;
+    background: Theme.canvas;
+    VerticalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        padding-top: 6px;
+        padding-bottom: 14px;
+        spacing: 6px;
+        ViewHeader {
+            title: root.de ? "Spulendetails" : "Spool details";
+            close => { root.close(); }
+        }
+        Rectangle {
+            vertical-stretch: 1;
+            list := Flickable {
+                viewport-height: rows.preferred-height;
+                rows := VerticalLayout {
+                    width: parent.width;
+                    DetailRow { label: root.de ? "Bezeichnung" : "Name"; value: ReaderState.material-name; }
+                    DetailRow { label: "FilaMan"; value: ReaderState.filaman-spool-id
+                        + (ReaderState.has-location-action ? "  " + ReaderState.current-location-label : ""); }
+                    DetailRow { label: root.de ? "Externe ID" : "External ID"; value: ReaderState.external-id; }
+                    DetailRow { label: "Tag UID"; value: ReaderState.tag-uid; }
+                    DetailRow { label: "Material"; value: ReaderState.material-detail; }
+                    DetailRow { label: root.de ? "Farbe" : "Color"; value: ReaderState.color-name; }
+                    DetailRow {
+                        label: root.de ? "Einstellungen" : "Settings";
+                        value: ReaderState.temperature-parameters
+                            + (ReaderState.temperature-parameters != "" && ReaderState.drying-parameters != "" ? "\n" : "")
+                            + ReaderState.drying-parameters;
+                    }
+                    for row in ReaderState.spool-details: DetailRow { label: row.label; value: row.value; }
+                }
+            }
+            if list.viewport-height > list.height: Rectangle {
+                x: parent.width + 4px;
+                y: -list.viewport-y * (list.height / list.viewport-height);
+                width: 3px;
+                height: list.height * (list.height / list.viewport-height);
+                background: Theme.muted;
+                border-radius: 2px;
+            }
+        }
+    }
+}
+
+export component SpoolView inherits Rectangle {
+    background: Theme.canvas;
+    private property <bool> de: ReaderState.german;
+    private property <bool> show-write: ReaderState.can-write-spool && ReaderState.can-choose-tag-spool
+        && !ReaderState.filaman-offline && !ReaderState.offline-pending;
+    private property <SpoolPage> page: SpoolPage.overview;
+    private property <string> identifiers: ReaderState.external-id + "/" + ReaderState.tag-uid;
+    changed identifiers => { root.page = SpoolPage.overview; }
+
+    // Include symbols used by Rust in the embedded bitmap font.
+    Text { visible: false; text: "Ø°–ρ³"; }
+
+    VerticalLayout {
+        visible: root.page == SpoolPage.overview || root.page == SpoolPage.actions;
+        padding-left: 12px;
+        padding-right: 12px;
+        padding-top: 4px;
+        padding-bottom: 8px;
+        spacing: 6px;
+        HorizontalLayout {
+            vertical-stretch: 1;
+            spacing: 14px;
+            Rectangle {
+                width: 208px;
+                background: Theme.panel;
+                border-radius: 9px;
+                clip: true;
+                if ReaderState.has-spool-image: Image {
+                    width: parent.width;
+                    height: parent.height;
+                    source: ReaderState.spool-image;
+                    image-fit: contain;
+                }
+                if !ReaderState.has-spool-image: Text {
+                    x: 10px;
+                    width: parent.width - 20px;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                    wrap: word-wrap;
+                    color: Theme.muted;
+                    font-size: Theme.caption;
+                    text: ReaderState.spool-image-loading
+                        ? (root.de ? "Produktbild wird geladen…" : "Loading product image…")
+                        : (root.de ? "Produktbild nicht verfügbar" : "Product image unavailable");
+                }
+                TouchArea {
+                    enabled: ReaderState.has-spool-image;
+                    accessible-role: button;
+                    accessible-label: root.de ? "Bild vergrößern" : "Enlarge image";
+                    clicked => { root.page = SpoolPage.photo; }
+                }
+            }
+
+            VerticalLayout {
+                horizontal-stretch: 1;
+                spacing: 3px;
+                ViewHeader {
+                    compact: true;
+                    title: ReaderState.material-name;
+                    show-close: !ReaderState.filaman-busy;
+                    close => { ReaderState.go-home(); }
+                }
+                Text {
+                    height: 18px;
+                    font-size: Theme.caption;
+                    color: Theme.accent;
+                    overflow: elide;
+                    text: ReaderState.material-detail;
+                }
+                if ReaderState.color-code != "" || ReaderState.color-name != "": Rectangle {
+                    height: 60px;
+                    HorizontalLayout {
+                        spacing: 10px;
+                        if ReaderState.color-code != "": Swatch {
+                            width: 66px;
+                            y: 4px;
+                            height: 52px;
+                            Rectangle {
+                                border-width: 1px;
+                                border-color: Theme.muted;
+                            }
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            spacing: 3px;
+                            Text {
+                                height: 22px;
+                                text: ReaderState.color-name;
+                                font-size: 18px;
+                                font-weight: 600;
+                                color: Theme.ink;
+                                overflow: elide;
+                            }
+                            if ReaderState.color-code != "": Text {
+                                height: 18px;
+                                text: ReaderState.color-code + "  ↗";
+                                color: Theme.muted;
+                                font-size: Theme.caption;
+                            }
+                        }
+                    }
+                    TouchArea {
+                        enabled: ReaderState.color-code != "";
+                        accessible-role: button;
+                        accessible-label: root.de ? "Farbe anzeigen" : "Show color";
+                        clicked => { root.page = SpoolPage.color-preview; }
+                    }
+                }
+                Rectangle { height: 1px; background: Theme.line; }
+                if ReaderState.physical-parameters != "": Text {
+                    height: 18px;
+                    font-size: 15px;
+                    color: Theme.ink;
+                    overflow: elide;
+                    text: ReaderState.physical-parameters;
+                }
+                if ReaderState.temperature-parameters != "": Text {
+                    height: 18px;
+                    font-size: 15px;
+                    color: Theme.ink;
+                    overflow: elide;
+                    text: ReaderState.temperature-parameters;
+                }
+                if ReaderState.drying-parameters != "": Text {
+                    height: 18px;
+                    font-size: 15px;
+                    color: Theme.ink;
+                    overflow: elide;
+                    text: ReaderState.drying-parameters;
+                }
+                if ReaderState.show-bambu-color-code: Text {
+                    height: 17px;
+                    font-size: Theme.caption;
+                    color: Theme.muted;
+                    text: (root.de ? "Bambu-Farbe " : "Bambu color ") + ReaderState.bambu-color-code;
+                }
+                Rectangle { vertical-stretch: 1; }
+            }
+        }
+        HorizontalLayout {
+            height: 42px;
+            spacing: 8px;
+            if ReaderState.archived: Text {
+                horizontal-stretch: 1;
+                vertical-alignment: center;
+                horizontal-alignment: center;
+                color: Theme.caution;
+                font-size: Theme.body;
+                text: (root.de ? "Archiviert · Spule " : "Archived · Spool ") + ReaderState.filaman-spool-id;
+            }
+            if ReaderState.has-location-action: ActionButton {
+                horizontal-stretch: 1;
+                border-width: 1px;
+                border-color: ReaderState.offline-pending ? Theme.caution : Theme.line;
+                label: ReaderState.current-location-label;
+                enabled: !ReaderState.filaman-busy;
+                clicked => { ReaderState.manage-location(); }
+            }
+            if !ReaderState.has-location-action && !ReaderState.archived: Rectangle { horizontal-stretch: 1; }
+            ActionButton {
+                width: 56px;
+                label: "• • •";
+                accessible-role: button;
+                accessible-label: root.de ? "Weitere Aktionen" : "More actions";
+                clicked => { root.page = SpoolPage.actions; }
+            }
+        }
+
+        HorizontalLayout {
+            height: 22px;
+            spacing: 8px;
+            if ReaderState.filaman-offline: OfflineBadge { }
+            Text {
+                horizontal-stretch: 1;
+                vertical-alignment: center;
+                color: ReaderState.reading ? Theme.caution : Theme.accent;
+                font-size: Theme.caption;
+                overflow: elide;
+                text: ReaderState.reading ? (root.de ? "Tag wird gelesen…" : "Reading tag…") : ReaderState.status-text;
+            }
+        }
+    }
+
+    if root.page == SpoolPage.actions: Rectangle {
+        background: #0006;
+        TouchArea { clicked => { root.page = SpoolPage.overview; } }
+        Rectangle {
+            x: parent.width - self.width - 12px;
+            y: max(2px, parent.height - self.height - 84px);
+            width: 210px;
+            height: actions.preferred-height;
+            background: Theme.canvas;
+            border-width: 1px;
+            border-color: Theme.line;
+            border-radius: 12px;
+            actions := VerticalLayout {
+                padding: 6px;
+                spacing: 4px;
+                if ReaderState.printer-configured && ReaderState.filaman-spool-id != "" && !ReaderState.filaman-offline: ActionButton {
+                    label: root.de ? "Etikett drucken" : "Print label";
+                    enabled: !ReaderState.label-busy && !ReaderState.filaman-busy;
+                    clicked => {
+                        root.page = SpoolPage.overview;
+                        ReaderState.label-once = ReaderState.label-index;
+                        ReaderState.label-target = ReaderState.filaman-spool-id;
+                        ReaderState.label-material = ReaderState.material-name;
+                        ReaderState.printer-page = true;
+                    }
+                }
+                ActionButton {
+                    label: root.de ? "Spulendetails" : "Spool details";
+                    clicked => { root.page = SpoolPage.details; }
+                }
+                if ReaderState.color-code != "": ActionButton {
+                    label: root.de ? "Farbe anzeigen" : "Show color";
+                    clicked => { root.page = SpoolPage.color-preview; }
+                }
+                if ReaderState.native-sticker && ReaderState.can-clear-sticker: ActionButton {
+                    label: root.de ? "Sticker leeren" : "Clear sticker";
+                    normal-color: #49252d;
+                    enabled: !ReaderState.filaman-busy;
+                    clicked => {
+                        root.page = SpoolPage.overview;
+                        ReaderState.clear-sticker();
+                    }
+                }
+                if root.show-write: ActionButton {
+                    label: root.de ? "Sticker hinzufügen" : "Add sticker";
+                    enabled: !ReaderState.filaman-busy;
+                    clicked => {
+                        root.page = SpoolPage.overview;
+                        ReaderState.begin-tag-write();
+                    }
+                }
+            }
+        }
+    }
+
+    if root.page == SpoolPage.details: SpoolDetails {
+        close => { root.page = SpoolPage.overview; }
+    }
+    if root.page == SpoolPage.photo || root.page == SpoolPage.color-preview: Rectangle {
+        if root.page == SpoolPage.photo: Image {
+            width: parent.width;
+            height: parent.height;
+            source: ReaderState.spool-image;
+            image-fit: contain;
+        }
+        if root.page == SpoolPage.color-preview: Swatch { }
+        Rectangle {
+            height: 54px;
+            y: parent.height - self.height;
+            background: @linear-gradient(180deg, #0000, #000b 65%);
+            hint := Text {
+                y: 17px;
+                height: 24px;
+                text: root.de ? "Tippen zum Schließen" : "Tap to close";
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                font-size: Theme.caption;
+                color: Theme.ink;
+            }
+        }
+        TouchArea {
+            accessible-role: button;
+            accessible-label: hint.text;
+            clicked => { root.page = SpoolPage.overview; }
+        }
+    }
+}

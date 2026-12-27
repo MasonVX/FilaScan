@@ -1,0 +1,176 @@
+import { ReaderState } from "app.slint";
+import { ActionButton, ViewHeader, Theme } from "components.slint";
+
+export component LocationSelectionView inherits Rectangle {
+    background: Theme.canvas;
+    private property <bool> de: ReaderState.german;
+
+    VerticalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        padding-top: 4px;
+        padding-bottom: 16px;
+        spacing: 6px;
+
+        ViewHeader {
+            show-close: !ReaderState.confirming-archive && !ReaderState.filaman-busy;
+            close => { ReaderState.cancel-import(); }
+            title: ReaderState.confirming-archive
+                ? (root.de ? "Spule archivieren?" : "Archive spool?")
+                : ReaderState.moving-existing-spool
+                    ? (root.de ? "Lagerort auswählen" : "Select location")
+                    : (root.de ? "Zu FilaMan hinzufügen" : "Add to FilaMan");
+        }
+
+        if !ReaderState.confirming-archive && ReaderState.location-prompt == "": Text {
+            color: Theme.muted;
+            font-size: Theme.caption;
+            text: root.de ? "Lagerort antippen oder Sticker scannen" : "Tap a location or scan its sticker";
+        }
+        if ReaderState.offline-pending: Text {
+            color: Theme.caution;
+            font-size: Theme.caption;
+            text: root.de ? "Auf SD vorgemerkt" : "Queued on SD";
+        }
+        if ReaderState.location-prompt != "": Text {
+            color: ReaderState.filaman-busy ? Theme.caution : Theme.muted;
+            font-size: Theme.caption;
+            wrap: word-wrap;
+            text: ReaderState.location-prompt;
+        }
+
+        if ReaderState.confirming-archive: Rectangle {
+            vertical-stretch: 1;
+            background: #2c2024;
+            border-width: 1px;
+            border-color: Theme.danger;
+            border-radius: 8px;
+            Text {
+                x: 12px;
+                width: parent.width - 24px;
+                height: parent.height;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                wrap: word-wrap;
+                color: Theme.ink;
+                font-size: Theme.caption;
+                text: root.de
+                    ? "Die Spule wird in FilaMan archiviert. Verbundene Integrationen können sie danach aus ihrem aktiven Bestand entfernen."
+                    : "This archives the spool in FilaMan. Connected integrations can then remove it from their active inventory.";
+            }
+        }
+
+        if !ReaderState.confirming-archive: Rectangle {
+            vertical-stretch: 1;
+            list := Flickable {
+                viewport-height: location-layout.preferred-height;
+                location-layout := VerticalLayout {
+                    width: parent.width;
+                    spacing: 6px;
+                    for location in ReaderState.locations: ActionButton {
+                        height: ReaderState.offline-pending || ReaderState.location-prompt != "" ? 42px : 48px;
+                        label: location.name + (location.current ? (root.de ? " (aktuell)" : " (current)") : "");
+                        enabled: !ReaderState.filaman-busy;
+                        clicked => { ReaderState.location-selected(location.id); }
+                    }
+                    if ReaderState.locations.length == 0: Text {
+                        height: 64px;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                        wrap: word-wrap;
+                        color: Theme.muted;
+                        font-size: Theme.caption;
+                        text: root.de
+                            ? "Lege zuerst einen regulären Lagerort in FilaMan an."
+                            : "Create a regular storage location in FilaMan first.";
+                    }
+                }
+            }
+            if list.viewport-height > list.height: Rectangle {
+                x: parent.width + 4px;
+                y: -list.viewport-y * (list.height / list.viewport-height);
+                width: 3px;
+                height: list.height * (list.height / list.viewport-height);
+                background: Theme.muted;
+                border-radius: 2px;
+            }
+        }
+
+        if ReaderState.moving-existing-spool && ReaderState.can-archive-spool && !ReaderState.offline-pending: HorizontalLayout {
+            height: 42px;
+            spacing: 6px;
+            if ReaderState.confirming-archive: ActionButton {
+                label: root.de ? "Abbrechen" : "Cancel";
+                enabled: !ReaderState.filaman-busy;
+                clicked => { ReaderState.cancel-import(); }
+            }
+            ActionButton {
+                horizontal-stretch: 1;
+                label: ReaderState.filaman-busy
+                    ? (root.de ? "Bitte warten…" : "Please wait…")
+                    : ReaderState.confirming-archive
+                        ? (root.de ? "Archivieren bestätigen" : "Confirm archive")
+                        : (root.de ? "Spule archivieren" : "Archive spool");
+                enabled: !ReaderState.filaman-busy;
+                normal-color: #7a2934;
+                clicked => { ReaderState.archive-spool(); }
+            }
+        }
+    }
+}
+
+export component LocationStickerView inherits Rectangle {
+    background: Theme.canvas;
+    private property <bool> de: ReaderState.german;
+    private property <bool> actions: false;
+    ViewHeader {
+        x: 12px; y: 4px; width: parent.width - 24px;
+        title: root.de ? "Lagerort" : "Storage location";
+        close => { ReaderState.go-home(); }
+    }
+    Rectangle {
+        x: 14px; y: 52px; width: parent.width - 28px; height: 159px;
+        background: Theme.panel; border-radius: 12px;
+        Text {
+            x: 16px; y: 14px; width: parent.width - 32px; height: 84px;
+            font-size: 28px; color: Theme.ink; wrap: word-wrap; overflow: elide;
+            vertical-alignment: center; horizontal-alignment: center;
+            text: ReaderState.sticker-location;
+        }
+        Text {
+            y: 108px; width: parent.width; horizontal-alignment: center;
+            font-size: Theme.body; color: Theme.muted;
+            text: ReaderState.location-count < 0 ? (root.de ? "Bestand unbekannt" : "Count unavailable")
+                : ReaderState.location-count == 1 ? (root.de ? "1 Spule eingelagert" : "1 spool stored")
+                : ReaderState.location-count + (root.de ? " Spulen eingelagert" : " spools stored");
+        }
+    }
+    if root.actions && ReaderState.can-clear-sticker: TouchArea {
+        y: 52px;
+        height: parent.height - self.y;
+        clicked => { root.actions = false; }
+    }
+    HorizontalLayout {
+        x: 12px; y: 242px; width: parent.width - 24px; height: 42px;
+        spacing: 8px;
+        if !root.actions || !ReaderState.can-clear-sticker: Text {
+            horizontal-stretch: 1;
+            color: Theme.muted; font-size: Theme.caption; wrap: word-wrap;
+            horizontal-alignment: center; vertical-alignment: center;
+            text: ReaderState.filaman-offline ? (root.de ? "Offline · letzter Abgleich" : "Offline · last sync")
+                : !ReaderState.can-clear-sticker ? (root.de ? "Leeren mit FilaScan Import ab 0.6.0" : "Clear with FilaScan Import 0.6.0+")
+                : (root.de ? "Zum Umlagern zuerst Spule scannen" : "To move, scan a spool first");
+        }
+        if root.actions && ReaderState.can-clear-sticker: ActionButton {
+            horizontal-stretch: 1;
+            normal-color: #49252d;
+            label: root.de ? "Sticker leeren" : "Clear sticker";
+            clicked => { root.actions = false; ReaderState.clear-sticker(); }
+        }
+        if ReaderState.can-clear-sticker: ActionButton {
+            width: 56px; label: "• • •";
+            accessible-label: root.de ? "Weitere Aktionen" : "More actions";
+            clicked => { root.actions = !root.actions; }
+        }
+    }
+}

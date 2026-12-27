@@ -10,6 +10,7 @@ mod bambu_spool;
 mod catalog;
 mod diagnostics;
 mod filaman;
+mod filaman_details;
 mod image_loader;
 mod localization;
 mod openprinttag_catalog;

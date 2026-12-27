@@ -1,21 +1,37 @@
-# FilaScan release publication
+# Release checks and recovery
 
-The workflow triggers on tags matching `filascan-v*`. Its tag validation requires the numeric tag suffix to equal the version in `core/Cargo.toml` and requires matching release notes at `.github/releases/<tag>.md`.
+- `scripts/release.py` selects numeric firmware tags. `cliff.toml` renders a
+  single comparison range even when it contains beta tags. The one-time
+  `scripts/legacy-beta-notes.txt` summary covers the pre-convention releases
+  through Beta 10 when that tag is in the range. Leave published history intact.
+- A preview with no visible changes is normal for internal commits. Publication
+  stops in that case. Inspect `git log --no-merges --oneline <base>..HEAD`
+  and commit genuine user-visible work following AGENTS.md.
+- Use a clean checkout. Stable source must already be on origin/main. The
+  script does not merge branches. A stable preview from beta is informational.
+- If preflight fails, no push has occurred. The local `chore(release)` commit
+  remains available for diagnosis. The script prints the full log path. Fix the environment and rerun the same
+  command with the same version arguments. It reuses the release commit at
+  HEAD. For source changes inspect and reconcile the unpublished release
+  metadata first. Preserve unrelated edits.
+- If the push or workflow lookup fails, inspect `git ls-remote origin
+  refs/heads/<branch> refs/tags/<tag> 'refs/tags/<tag>^{}'` and
+  `git rev-parse '<tag>^{}'`. Never replace, move or delete a tag. If the
+  remote tag exists, investigate the existing Actions run. For a local-only
+  tag, resolve the rejection and verify the exact commit and remote branch
+  before any authorized retry of the original atomic push.
+- The standalone `./scripts/release-preflight.sh <version>` requires a
+  committed, untagged HEAD matching its remote branch. The release script uses
+  `--before-push` to validate fast-forward ancestry before publishing both refs.
+- Test automation changes with
+  `python3 -B -m unittest discover -s scripts -p test_release.py`. These tests
+  use temporary repositories, real git-cliff, fake hardware builds and a
+  local GitHub CLI stand-in.
 
-The shared packaging script produces:
+## Verification on request
 
-- `FilaScan-esp32s3.bin`: merged USB recovery image
-- `FilaScan-<version>-ota.bin`: application-only OTA image
-- `ota.toml`: OTA filename, version, size, and CRC32
-- `SHA256SUMS`: checksums for both binaries
-- `build-info.txt`: project, version, commit, target, and flash size
-
-After pushing the annotated tag, check once for the tag-triggered `firmware.yml` run. Once it is queued or running, report the workflow link and end the task. Do not use `gh run watch`, repeated polling, or background monitoring.
-
-If the user explicitly requests completion verification, inspect all three jobs:
-
-1. ESP32-S3 build/package
-2. GitHub Release publication
-3. GitHub Pages OTA deployment
-
-For that explicit verification, confirm the release contains every expected artifact and inspect Pages `ota.toml` after deployment completes; CDN propagation can briefly expose the previous version. If the workflow is still running, report that status without repeatedly polling. Keep the merged binary available for USB recovery if OTA installation fails.
+Inspect the tag's `firmware.yml` run, release assets and Pages deployment.
+Check `ota.toml` for stable or `ota-beta.toml` for beta under
+`https://masonvx.github.io/FilaScan/`. For beta also compare
+`demo/beta/version.txt`. A successful build alone does not confirm deployment.
+Keep the merged USB recovery image available in `build/`.

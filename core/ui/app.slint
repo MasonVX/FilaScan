@@ -1,13 +1,97 @@
 export struct LocationChoice {
     id: int,
+    current: bool,
     name: string,
 }
 
+export struct SpoolDetail {
+    label: string,
+    value: string,
+}
+
+export struct SpoolChoice {
+    id: int,
+    name: string,
+}
+
+export struct WizardChoice {
+    id: int,
+    name: string,
+    tint: color,
+}
+
+export enum LinkState { checking, disabled, no-wifi, offline, denied, basic, plugin }
+
+export struct DeviceStatus {
+    link: LinkState,
+    wifi-connected: bool,
+    wifi-ip: string,
+    inventory-spool-count: int,
+    inventory-location-count: int,
+    inventory-sync-age: string,
+    plugin-version: string,
+    plugin-outdated: bool,
+    has-inventory: bool,
+    can-queue: bool,
+    import-enabled: bool,
+    archive-enabled: bool,
+    move-enabled: bool,
+    binding-enabled: bool,
+    pending: int,
+}
+
+export struct MatchChoice { id: int, name: string, reason: string }
+
 export global ReaderState {
+    in-out property <string> simulated-printer;
+    in-out property <bool> printer-page;
+    in-out property <bool> printer-configured;
+    in-out property <bool> printer-ready;
+    in-out property <bool> printer-missing;
+    in-out property <bool> printer-denied;
+    in-out property <bool> printer-no-template;
+    in-out property <string> printer-name: "Label Printer";
+    in-out property <string> printer-status;
+    in-out property <[string]> label-templates;
+    in-out property <int> label-index: -1;
+    in-out property <int> label-once: -1;
+    in-out property <bool> label-auto;
+    in-out property <bool> label-busy;
+    in-out property <bool> label-loading;
+    in-out property <bool> label-saving;
+    in-out property <string> label-target;
+    in-out property <string> label-material;
+    in-out property <string> label-result;
+    in-out property <bool> label-notice;
+    callback label-save(int, bool);
+    callback label-refresh();
+    callback label-print();
+    in-out property <bool> reviewing;
+    in-out property <string> review-scan;
+    in-out property <[MatchChoice]> candidates;
+    in-out property <bool> review-search;
+    in-out property <bool> review-create;
+    in-out property <int> review-id: -1;
+    in-out property <string> review-name;
+    callback decide-import(int);
+    in-out property <DeviceStatus> device;
+    in-out property <bool> status-visible: false;
+    in-out property <bool> features-page;
+    in-out property <bool> connection-tab;
+    in-out property <bool> feature-detail;
+    in-out property <int> feature-index;
+    out property <bool> filaman-offline: root.device.link == LinkState.offline
+        || root.device.link == LinkState.no-wifi || root.device.link == LinkState.denied;
+    out property <bool> plugin-online: root.device.link == LinkState.plugin;
+    out property <bool> can-archive-spool: root.plugin-online && root.device.archive-enabled;
+    out property <bool> can-choose-tag-spool: root.reader-available && root.plugin-online && root.device.binding-enabled;
+
     in-out property <bool> german: false;
     in-out property <bool> reader-available: false;
     in-out property <bool> reading: false;
     in-out property <bool> has-spool: false;
+    in-out property <string> sticker-location;
+    in-out property <int> location-count: -1;
     in-out property <string> status-text: "Starting RFID reader…";
 
     in-out property <string> material-name: "";
@@ -26,15 +110,16 @@ export global ReaderState {
     in-out property <string> physical-parameters: "";
     in-out property <string> temperature-parameters: "";
     in-out property <string> drying-parameters: "";
-    in-out property <string> production-parameters: "";
-    in-out property <string> identifier-parameters: "";
+    in-out property <string> external-id: "";
+    in-out property <string> tag-uid: "";
+    in-out property <string> filaman-spool-id: "";
+    in-out property <[SpoolDetail]> spool-details: [];
 
     in-out property <bool> choosing-location: false;
     in-out property <bool> moving-existing-spool: false;
     in-out property <bool> confirming-archive: false;
     in-out property <bool> filaman-busy: false;
     in-out property <bool> offline-pending: false;
-    in-out property <bool> filaman-offline: false;
     in-out property <string> location-prompt: "";
     in-out property <[LocationChoice]> locations: [];
     in-out property <bool> has-location-action: false;
@@ -43,6 +128,55 @@ export global ReaderState {
     callback cancel-import();
     callback manage-location();
     callback archive-spool();
+    callback go-home();
+    in-out property <bool> archived: false;
+    in-out property <bool> native-sticker: false;
+
+    in-out property <bool> can-create-spool: false;
+    in-out property <string> wizard-notice: "";
+    in-out property <int> wizard-step: 0;
+    in-out property <[WizardChoice]> wizard-choices: [];
+    in-out property <string> wizard-manufacturer: "";
+    in-out property <string> wizard-material: "";
+    in-out property <string> wizard-filament: "";
+    in-out property <image> wizard-image;
+    in-out property <bool> wizard-has-image: false;
+    in-out property <color> wizard-tint: #333b45;
+    in-out property <string> wizard-location: "";
+    in-out property <int> wizard-weight: 1000;
+    callback start-spool-wizard();
+    callback wizard-select(int);
+    callback wizard-back();
+    callback wizard-weight-change(int);
+    callback wizard-create();
+
+    callback clear-sticker();
+    in-out property <bool> can-clear-sticker: false;
+    in-out property <bool> clearing-sticker: false;
+    in-out property <bool> release-retry: false;
+    in-out property <bool> can-write-spool: false;
+    in-out property <bool> creation-submitted: false;
+    in-out property <bool> creating-spool: false;
+    in-out property <bool> tag-dialog: false;
+    in-out property <bool> tag-kind-picker: false;
+    in-out property <bool> writing-location: false;
+    callback choose-location-tag();
+    in-out property <bool> spool-picker: false;
+    in-out property <bool> tag-busy: false;
+    in-out property <bool> tag-assigned: false;
+    in-out property <bool> tag-can-confirm: false;
+    in-out property <string> tag-target: "";
+    in-out property <string> tag-prompt: "";
+    in-out property <[SpoolChoice]> spool-choices: [];
+    in-out property <bool> spool-choice-previous: false;
+    in-out property <bool> spool-choice-next: false;
+    callback begin-tag-write();
+    callback confirm-tag-write(bool);
+    callback cancel-tag-write();
+    callback choose-tag-spool();
+    callback spool-choice-step(int);
+    callback tag-spool-selected(int, string);
+
 
     in-out property <bool> wifi-setup-active: false;
     in-out property <string> wifi-url: "";
@@ -55,6 +189,9 @@ export global ReaderState {
     in-out property <bool> update-available: false;
     in-out property <bool> update-error: false;
     in-out property <bool> update-installing: false;
+    // -1 during preparation. Only a confirmed flash reaches 100.
+    in-out property <int> update-progress: -1;
+    in-out property <int> update-countdown: 0;
     in-out property <bool> update-confirming: false;
     in-out property <string> available-version: "";
     in-out property <string> update-error-text: "";

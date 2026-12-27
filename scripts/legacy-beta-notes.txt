@@ -1,0 +1,11 @@
+feat(nfc): identify spools by FilaMan ID while keeping existing Bambu and OpenPrintTag external IDs
+feat(filaman): find and move existing spools without a plugin when the device has the required permissions
+feat(nfc): assign NTAG213/215/216 stickers with FilaScan Import 0.3.0+ and clear them on active or archived spools with 0.4.2+
+feat(filaman): create spools from the catalog or start sticker writes from FilaMan with FilaScan Import 0.4.0+
+feat(ui): swipe up for device status, plugin guidance and update progress, and inspect spool photos, colors and details
+feat(demo): try the touchscreen and virtual NFC stickers in the interactive browser demo
+fix(offline): preserve queued changes across interruptions and bind them to the original registration
+fix(nfc): retry interrupted sticker writes and clears on the same sticker and verify the affected pages
+fix(usb): boot the freshly installed firmware after a previous OTA update
+perf(nfc): check the first 64 bytes for blank stickers and read compact spool references faster
+perf(catalog): cache catalog choices and load filaments for the selected material

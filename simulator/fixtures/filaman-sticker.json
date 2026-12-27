@@ -1,0 +1,21 @@
+{
+  "id": 66, "location_id": 13, "rfid_uid": "04010203040506",
+  "external_id": "bambulab:00000000000000000000000000000001",
+  "remaining_weight_g": 1000, "empty_spool_weight_g": null,
+  "custom_fields": {"bambu_filament_length_m": 345},
+  "filament": {
+    "manufacturer": {"name": "Bambu Lab"},
+    "designation": "Translucent - Orange (13301)", "material_type": "PLA",
+    "manufacturer_color_name": "Orange (13301)",
+    "colors": [{"position": 1, "color": {"hex_code": "#f74e02"}}],
+    "diameter_mm": 1.75, "raw_material_weight_g": 1000, "default_spool_weight_g": 250,
+    "extruder_temp_range_c": {"min": 200, "max": 240},
+    "bed_temp_range_c": {"min": 35, "max": 35},
+    "drying_temp_c": 55, "drying_time_hours": 8,
+    "image_url": null,
+    "custom_fields": {
+      "article_number": "13301", "bambu_detailed_filament_type": "PLA Translucent",
+      "filament_image_url": "https://store.bblcdn.eu/s8/example.jpg__op__resize,m_lfit,w_640"
+    }
+  }
+}

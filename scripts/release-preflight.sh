@@ -52,13 +52,28 @@ if [[ "$version" == *-beta.* ]]; then
 fi
 head_commit="$(git -C "$repo_dir" rev-parse HEAD)"
 remote_commit="$(git -C "$repo_dir" rev-parse -q --verify "refs/remotes/$release_ref")"
-if [[ "$head_commit" != "$remote_commit" ]]; then
+if [[ "${2:-}" == "--before-push" ]]; then
+  # The release script pushes the validated commit and tag atomically.
+  git -C "$repo_dir" merge-base --is-ancestor "$remote_commit" "$head_commit"
+elif [[ "$head_commit" != "$remote_commit" ]]; then
   echo "HEAD must match $release_ref before release tagging." >&2
   exit 1
 fi
 
-cargo test --manifest-path "$repo_dir/formats/Cargo.toml" --locked
-python3 -m unittest discover -s "$repo_dir/scripts" -p test_web_installer.py
+if [[ "$release_ref" == "origin/beta" ]]; then
+  "$repo_dir/scripts/test-simulator.sh"
+else
+  cargo test --manifest-path "$repo_dir/formats/Cargo.toml" --locked
+fi
+python3 -B -m unittest discover -s "$repo_dir/scripts" -p test_web_installer.py
 "$repo_dir/scripts/build-firmware.sh"
+
+if command -v sha256sum >/dev/null 2>&1; then
+  (cd "$repo_dir/build" && sha256sum -c SHA256SUMS)
+else
+  (cd "$repo_dir/build" && shasum -a 256 -c SHA256SUMS)
+fi
+grep -Fxq "git_commit=$head_commit" "$repo_dir/build/build-info.txt"
+grep -Fxq "firmware_version=$version" "$repo_dir/build/build-info.txt"
 
 echo "Release preflight passed for $tag"

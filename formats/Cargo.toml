@@ -12,3 +12,4 @@ std = ["minicbor/std"]
 [dependencies]
 minicbor = { version = "2.3.0", default-features = false, features = ["alloc", "half"] }
 sha1 = { version = "0.10.7", default-features = false }
+serde_json = { version = "1.0", default-features = false, features = ["alloc"] }

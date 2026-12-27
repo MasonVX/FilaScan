@@ -1,11 +1,11 @@
 # FilaScan repository instructions
 
 FilaScan is ESP32-S3 firmware for a standalone filament RFID/NFC reader. It
-reads supported Bambu Lab and OpenPrintTag spools and immediately displays the
-identified product, material, color, and physical spool parameters.
+reads supported Bambu Lab and OpenPrintTag spools, displays their metadata, and
+can write FilaMan spool references to supported NTAG stickers.
 
 FilaScan is not an authoritative filament inventory, printer controller, AMS
-controller, MQTT client, spool scale, tag writer, or print monitor. It can cache
+controller, MQTT client, spool scale, or print monitor. It can cache
 a read-only FilaMan inventory snapshot and queue location choices on SD while
 offline. The web interface provides Wi-Fi, catalog, FilaMan, and OTA
 configuration plus read-only live diagnostics.
@@ -33,7 +33,8 @@ Use the repository scripts:
 ./scripts/build-firmware.sh
 ./scripts/flash-device.sh [/dev/cu.usbmodem...]
 ./scripts/monitor-device.sh [/dev/cu.usbmodem...]
-./scripts/release-preflight.sh <version>
+./scripts/release.sh beta --dry-run
+./scripts/release.sh stable --dry-run
 ```
 
 The ELF is written to
@@ -41,7 +42,28 @@ The ELF is written to
 written to `build/`. Flashing rebuilds the firmware and refuses uncommitted
 firmware sources. Monitoring attaches without resetting the board.
 
+## Commits and firmware releases
+
+- Make one Conventional Commit per coherent change, including its tests. Keep
+  unrelated work separate. Use the same format for squash titles.
+- Write the subject in English as `type(scope): imperative description`. Scope
+  is optional. The description becomes a public release note, so name the
+  user-visible behavior and include any required plugin version. Keep internal
+  details in the commit body.
+- Use `feat`, `fix`, `perf` or `revert` for user-visible changes. Use `docs`,
+  `test`, `ci`, `build`, `chore`, `style` or `refactor` for internal work.
+  Use `!` or a `BREAKING CHANGE:` footer for breaking changes and put the
+  upgrade impact in the subject. A typical fix is `fix(nfc): retry interrupted sticker writes`.
+- For release requests follow [filascan-release](.agents/skills/filascan-release/SKILL.md).
+  Preview with `./scripts/release.sh beta --dry-run` or the stable equivalent.
+  Only omit `--dry-run` when publication of that channel is authorized. The
+  script generates the changelog and notes from commits with git-cliff and
+  publishes the branch and annotated tag together. Do not edit release files
+  by hand, bypass checks, force push or replace a tag.
+
 ## Relevant code
+
+For UI changes and checks, use [filascan-ui](.agents/skills/filascan-ui/SKILL.md).
 
 | Path | Purpose |
 |---|---|
@@ -67,7 +89,10 @@ firmware sources. Monitoring attaches without resetting the board.
 
 - Preserve the WT32-SC01 Plus reader pin assignment and automatic
   PN5180-to-PN532 selection unless a new board target is introduced explicitly.
-- Keep RFID/NFC operation read-only.
+- Keep Bambu and OpenPrintTag original tags read-only. Write FilaMan NDEF only
+  to supported Type 2 stickers after explicit confirmation and verify by rereading.
+- Use the FilaMan spool ID for inventory actions once it is resolved. Preserve
+  existing `external_id` values and verify an NFC sticker against its assigned UID.
 - Preserve partial Bambu payload blocks across retries; marginal RF coupling
   must not force already-read sectors to be fetched again.
 - After a PN532 MIFARE read failure, return to `InListPassiveTarget`; do not add

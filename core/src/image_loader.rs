@@ -104,9 +104,22 @@ pub struct LoadedProductImage {
     pub source: ProductImageSource,
 }
 
-pub async fn load_product_image(framework: Rc<RefCell<Framework>>, product_code: &str) -> Result<LoadedProductImage, String> {
-    validate_product_code(product_code)?;
-    let cache_path = cache_path(product_code);
+pub async fn load_product_image(
+    framework: Rc<RefCell<Framework>>,
+    product_code: Option<&str>,
+    image_url: Option<&str>,
+) -> Result<LoadedProductImage, String> {
+    if let Some(url) = image_url.filter(|url| url.starts_with("https://files.openprinttag.org/")) {
+        return load_openprinttag_image(framework, &crate::openprinttag_catalog::cache_key(url), url).await;
+    }
+    let cache_path = if let Some(code) = product_code {
+        validate_product_code(code)?;
+        cache_path(code)
+    } else {
+        let url = image_url.ok_or("Missing product image")?;
+        parse_bambu_cdn_url(url)?;
+        cache_path(&crate::openprinttag_catalog::cache_key(url))
+    };
     let file_store = framework.borrow().file_store();
     let sdcard_available = file_store.lock().await.card_installed;
     if sdcard_available {
@@ -130,8 +143,19 @@ pub async fn load_product_image(framework: Rc<RefCell<Framework>>, product_code:
         let framework = framework.borrow();
         (framework.stack, framework.tls)
     };
-    let image_url = resolve_store_image(stack, tls, product_code).await?;
-    let encoded = download_product_image(stack, tls, &image_url).await?;
+    let direct = match image_url {
+        Some(url) => Some(download_product_image(stack, tls, &optimized_jpeg_url(url)?).await),
+        None => None,
+    };
+    let encoded = match (direct, product_code) {
+        (Some(Ok(bytes)), _) => bytes,
+        (_, Some(code)) => {
+            let url = resolve_store_image(stack, tls, code).await?;
+            download_product_image(stack, tls, &url).await?
+        }
+        (Some(Err(error)), None) => return Err(error),
+        (None, None) => return Err("Missing product image".into()),
+    };
     let image = decode_jpeg(&encoded)?;
     if sdcard_available {
         let _ = file_store.lock().await.create_write_file_bytes(&cache_path, &encoded).await;

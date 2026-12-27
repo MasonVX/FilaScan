@@ -1,0 +1,91 @@
+import { ReaderState as S, LinkState } from "app.slint";
+import { ViewHeader, Theme, ConnectionText } from "components.slint";
+import { Features } from "features.slint";
+
+component InfoRow inherits Rectangle {
+    in property <string> label;
+    in property <string> value;
+    in property <color> tone: Theme.ink;
+    in property <bool> selectable;
+    callback clicked();
+    height: 33px;
+    background: touch.pressed ? Theme.panel : Theme.canvas;
+    HorizontalLayout {
+        padding-left: Theme.margin; padding-right: Theme.margin; spacing: 9px;
+        if root.selectable: Rectangle {
+            width: 20px;
+            if root.tone == Theme.accent: Image { source: @image-url("check.svg"); width: 20px; height: 20px; }
+            if root.tone != Theme.accent: Text {
+                text: root.tone == Theme.muted ? "–" : "●"; color: root.tone;
+                horizontal-alignment: center; vertical-alignment: center; font-size: 17px;
+            }
+        }
+        Text { text: root.label; font-size: Theme.body; color: Theme.ink; vertical-alignment: center; }
+        Text {
+            text: root.value; overflow: elide; horizontal-stretch: 1;
+            horizontal-alignment: right; vertical-alignment: center;
+            font-size: Theme.caption; color: root.tone;
+        }
+        if root.selectable: Text { text: "›"; font-size: 20px; vertical-alignment: center; color: Theme.muted; }
+    }
+    Rectangle { x: Theme.margin; width: parent.width - 2 * Theme.margin; y: parent.height - 1px; height: 1px; background: Theme.line; }
+    touch := TouchArea { enabled: root.selectable; clicked => { root.clicked(); } }
+}
+
+export component DeviceStatusView inherits Rectangle {
+    background: Theme.canvas;
+    private property <bool> de: S.german;
+    private property <string> version: S.device.plugin-version;
+    ViewHeader {
+        x: Theme.margin; y: 0px; width: parent.width - 2 * Theme.margin;
+        title: root.de ? "Funktionen & Verbindung" : "Features & connection";
+        show-back: true; show-close: false;
+        back => { S.features-page = false; }
+    }
+    Text {
+        x: parent.width - self.preferred-width - Theme.margin; y: 0px; height: 48px;
+        width: self.preferred-width; text: ConnectionText.label;
+        font-size: Theme.caption; color: ConnectionText.tone; vertical-alignment: center;
+    }
+    for title[i] in [root.de ? "Funktionen" : "Features", root.de ? "Verbindung" : "Connection"]: Rectangle {
+        private property <bool> active: S.connection-tab == (i == 1);
+        x: i * 240px; y: 48px; height: 40px; width: 240px;
+        background: self.active ? #203643 : Theme.panel;
+        Text {
+            text: title; font-size: Theme.body; font-weight: 600; color: parent.active ? Theme.accent : Theme.muted;
+            horizontal-alignment: center; vertical-alignment: center;
+        }
+        if self.active: Rectangle { y: parent.height - 3px; height: 3px; background: Theme.accent; }
+        TouchArea { clicked => { S.connection-tab = i == 1; } }
+    }
+    if !S.connection-tab: Rectangle {
+        y: 88px;
+        for row[i] in Features.rows: InfoRow {
+            y: i * 33px; label: row.title; value: row.status; tone: row.tone; selectable: true;
+            clicked => { S.feature-index = i; S.feature-detail = true; }
+        }
+    }
+    if S.connection-tab: VerticalLayout {
+        y: 88px; height: 231px;
+        InfoRow {
+            label: root.de ? "WLAN" : "Wi-Fi";
+            value: S.device.wifi-connected ? (root.de ? "Verbunden" : "Connected") : (root.de ? "Nicht verbunden" : "Disconnected");
+            tone: S.device.wifi-connected ? Theme.accent : Theme.caution;
+        }
+        InfoRow { label: root.de ? "IP-Adresse" : "IP address"; value: S.device.wifi-ip == "" ? "–" : S.device.wifi-ip; }
+        InfoRow { label: "Server"; value: ConnectionText.label; tone: ConnectionText.tone; }
+        InfoRow {
+            label: "FilaScan Import";
+            value: S.device.link == LinkState.basic ? (root.de ? "Installation & Freigabe prüfen" : "Check installation and access")
+                : S.plugin-online ? (root.version == "" ? (root.de ? "Verbunden" : "Connected") : root.version)
+                : S.filaman-offline && root.version != "" ? (root.de ? "Zuletzt " : "Last seen ") + root.version : "–";
+            tone: S.plugin-online && S.device.import-enabled ? Theme.accent : Theme.muted;
+        }
+        InfoRow { label: root.de ? "Lokaler Bestand" : "Local inventory"; value: Features.counts; }
+        InfoRow { label: root.de ? "Letzter Abgleich" : "Last sync"; value: Features.sync; }
+        InfoRow {
+            label: root.de ? "Ausstehende Änderungen" : "Pending changes"; value: S.device.pending;
+            tone: S.device.pending > 0 ? Theme.caution : Theme.accent;
+        }
+    }
+}

@@ -61,6 +61,13 @@ impl AppWithStateBuilder for WifiAppBuilder {
         })
         .route("/", get(|| ready(Redirect::to("/config"))))
         .route(
+            "/filascan-icon.png",
+            get_service(picoserve::response::File::with_content_type(
+                "image/png",
+                include_bytes!("../static/favicon-48x48.png"),
+            )),
+        )
+        .route(
             "/styles.css",
             get_service(picoserve::response::File::with_content_type_and_headers(
                 "text/css; charset=utf-8",
@@ -181,6 +188,23 @@ impl AppWithStateBuilder for WifiAppBuilder {
             ),
         )
         .route(
+            "/api/v1/rfid/write",
+            post(|State(state): State<FilaScanWebState>, body: String| {
+                ready({
+                    use picoserve::response::StatusCode;
+
+                    let spool_id = crate::filaman::web_protocol::spool_id(&body);
+                    match spool_id {
+                        None => (StatusCode::BAD_REQUEST, ("Content-Type", "application/json"), "{\"error\":\"Invalid spool write request\"}"),
+                        Some(id) => match state.filaman.receive_web_write(id) {
+                            Ok(()) => (StatusCode::OK, ("Content-Type", "application/json"), "{\"status\":\"pending_confirmation\"}"),
+                            Err(_) => (StatusCode::CONFLICT, ("Content-Type", "application/json"), "{\"error\":\"Spool write unavailable\"}"),
+                        },
+                    }
+                })
+            }),
+        )
+        .route(
             "/api/filaman-config",
             get(|State(Encryption(key)): State<Encryption>, State(state): State<FilaScanWebState>| {
                 let settings = state.filaman.settings();
@@ -192,6 +216,8 @@ impl AppWithStateBuilder for WifiAppBuilder {
                         ca_certificate_pem: settings.ca_certificate_pem,
                         spool_page_size: settings.spool_page_size,
                         state: status.state,
+                        mode: status.mode,
+                        plugin_version: state.filaman.plugin_version(),
                         busy: status.busy,
                         registered: status.registered,
                         device_id: status.device_id,
@@ -319,6 +345,8 @@ struct FilaManConfigResponse {
     ca_certificate_pem: String,
     spool_page_size: u16,
     state: String,
+    mode: &'static str,
+    plugin_version: Option<String>,
     busy: bool,
     registered: bool,
     device_id: Option<u64>,
