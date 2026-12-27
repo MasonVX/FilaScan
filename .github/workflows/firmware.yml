@@ -206,7 +206,10 @@ jobs:
 
   pages:
     name: Publish installer and OTA channel
-    if: startsWith(github.ref, 'refs/tags/filascan-v')
+    # Stable builds skip the beta simulator upstream of the release job.
+    if: >-
+      !cancelled() && needs.release.result == 'success' &&
+      startsWith(github.ref, 'refs/tags/filascan-v')
     needs: release
     permissions:
       actions: read
