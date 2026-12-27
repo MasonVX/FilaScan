@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.0-beta.18 - 2026-12-27
+
+### Bug fixes
+
+- Check printer status on connection and when opening device status
+
 ## 0.3.0-beta.17 - 2026-12-27
 
 ### New features
