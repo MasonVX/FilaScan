@@ -102,7 +102,7 @@ impl ReaderController {
                 let Some(c) = weak.upgrade() else { return };
                 let w = c.borrow().ui.unwrap();
                 let s = w.global::<ReaderState>();
-                let check = live && caps.as_ref().is_some_and(|c| c.configured && !c.templates.is_empty());
+                let check = live && caps.as_ref().is_some_and(|c| c.configured && c.has_templates());
                 {
                     let mut c = c.borrow_mut();
                     if c.printer.scope.as_ref() != Some(&scope) || service.scope().as_ref() != Some(&scope) {
@@ -116,7 +116,7 @@ impl ReaderController {
                         }
                         if !cap.configured {
                             s.set_printer_status(c.t("Not configured", "Nicht eingerichtet").into());
-                        } else if cap.templates.is_empty() {
+                        } else if !cap.has_templates() {
                             s.set_printer_no_template(true);
                             s.set_printer_status(c.t("No shared template", "Keine Vorlage freigegeben").into());
                         } else if !check {

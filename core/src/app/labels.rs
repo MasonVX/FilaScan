@@ -40,9 +40,13 @@ impl Capabilities {
         Some(c)
     }
 
+    pub fn has_templates(&self) -> bool {
+        !self.templates.is_empty()
+    }
+
     pub fn apply(&self, s: &ReaderState, prefs: &Preferences) {
         s.set_printer_name(self.printer_name.as_deref().unwrap_or("Label Printer").into());
-        s.set_printer_configured(self.configured && !self.templates.is_empty());
+        s.set_printer_configured(self.configured && self.has_templates());
         let id = if prefs.template.is_empty() {
             self.default_template_id.as_deref()
         } else {

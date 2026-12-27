@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.3.0-beta.17 - 2026-12-27
+
+### New features
+
+- Simplify device status with an animated control center and feature details
+- Explain feature availability and label printer setup in device status
+
+### Bug fixes
+
+- Refresh cached UI assets when rebuilding the same firmware version
+
 ## 0.3.0-beta.16 - 2026-12-25
 
 ### New features
