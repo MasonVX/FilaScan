@@ -14,9 +14,30 @@ def updates(add):
     def tap(x, y):
         return {"action": "tap", "x": x, "y": y}
 
-    add("status", "Gerätestatus", "home", "Vom unteren Rand hochwischen",
-        [dict(action="swipe", x=240, y=315, end_x=240, end_y=145)], "status")
-    add("update", "Stabiler Kanal", "status", "Firmware-Update", [tap(424, 292)], "update")
+    swipe = dict(action="swipe", x=240, y=315, end_x=240, end_y=145)
+    add("status", "Kontrollzentrum · Online", "home", "Vom unteren Rand hochwischen",
+        [swipe], "status")
+    add("features", "Funktionen · Online", "status", "Funktionen öffnen",
+        [tap(200, 140)], "features")
+    for mode, title in [
+        ("offline", "Offline · Änderung ausstehend"),
+        ("basic", "Basismodus"),
+        ("legacy", "Älteres Plugin"),
+        ("denied", "Zugriff verweigert"),
+        ("nowifi", "Kein WLAN"),
+        ("checking", "Verbindung wird geprüft"),
+    ]:
+        commands = [dict(action="mode", value=mode)]
+        if mode == "offline":
+            commands = [dict(action="tag", value="bambu"), dict(action="tag", value="none"),
+                        *commands, dict(action="tag", value="location")]
+        key = f"status-{mode}"
+        add(key, f"Kontrollzentrum · {title}", "home", f"{title} · hochwischen",
+            [*commands, swipe], "status")
+        if mode in {"offline", "basic"}:
+            add(f"features-{mode}", f"Funktionen · {title}", key, "Funktionen öffnen",
+                [tap(200, 140)], "features")
+    add("update", "Stabiler Kanal", "status", "Firmware-Update", [tap(424, 265)], "update")
     add("beta", "Beta verfügbar", "update", "Beta auswählen", [tap(389, 119)], "beta")
     add("update-confirm", "Installation bestätigen", "beta", "Installieren",
         [tap(100, 280)], "update-confirm")
@@ -72,7 +93,7 @@ def capture(binary):
     group = "Etikettendrucker"
     def tap(x, y):
         return dict(action="tap", x=x, y=y)
-    add("printer", "Etikettendrucker", "status", "Etikettendrucker öffnen", [tap(110,292)], "printer")
+    add("printer", "Etikettendrucker", "status", "Etikettendrucker öffnen", [tap(100,202)], "printer")
     add("printer-auto", "Automatik aktiv", "printer", "Bei Neuanlage einschalten", [tap(330,280)], "printer")
     add("print-label", "Etikett bestätigen", "menu", "Etikett drucken", [tap(350,69)], "print-label")
     add("print-template", "Einmalige Vorlage", "print-label", "Compact wählen", [tap(160,194)], "print-label")

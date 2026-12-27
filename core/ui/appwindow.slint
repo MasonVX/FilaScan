@@ -1,3 +1,4 @@
+import { ControlCenter } from "control.slint";
 import { ReaderState, DeviceStatus, LinkState } from "app.slint";
 import { PrinterView } from "printer.slint";
 import { IdleView } from "home.slint";
@@ -23,6 +24,13 @@ export component AppWindow inherits Window {
         easing: ease-out;
     }
 
+    out property <length> features-offset: ReaderState.features-page ? 0px : root.width;
+    animate features-offset { duration: 180ms; easing: ease-out; }
+    out property <length> printer-offset: ReaderState.printer-page && ReaderState.label-target == "" ? 0px : root.width;
+    animate printer-offset { duration: 180ms; easing: ease-out; }
+    out property <length> update-offset: ReaderState.update-page-visible ? 0px : root.width;
+    animate update-offset { duration: 180ms; easing: ease-out; }
+
     SwipeGestureHandler {
         width: parent.width;
         height: parent.height;
@@ -33,7 +41,9 @@ export component AppWindow inherits Window {
 
         swiped => {
             if self.handle-swipe-down && self.current-position.y > self.pressed-position.y + 40px {
-                if ReaderState.printer-page {
+                if ReaderState.features-page {
+                    ReaderState.features-page = false;
+                } else if ReaderState.printer-page {
                     ReaderState.printer-page = false;
                 } else if ReaderState.update-page-visible {
                     ReaderState.update-confirming = false;
@@ -78,14 +88,26 @@ export component AppWindow inherits Window {
                 }
             }
         }
-        if (root.menu-open || root.status-offset < root.height) && !ReaderState.update-page-visible: DeviceStatusView {
+        if root.menu-open || root.status-offset < root.height: ControlCenter {
+            visible: root.features-offset > 0px && root.printer-offset > 0px && root.update-offset > 0px;
             y: root.status-offset;
             height: root.height;
         }
-        // Do not pass touches through to actions under the moving sheet.
-        if root.status-offset != (root.menu-open ? 0px : root.height): TouchArea { }
-        if ReaderState.update-page-visible: UpdateView { }
-        if ReaderState.printer-page: PrinterView { }
+        if root.features-offset < root.width || (ReaderState.features-page): DeviceStatusView {
+            x: root.features-offset; width: root.width; height: root.height;
+        }
+        if root.printer-offset < root.width || (ReaderState.printer-page && ReaderState.label-target == ""): PrinterView {
+            x: root.printer-offset; width: root.width; height: root.height;
+        }
+        if root.update-offset < root.width || (ReaderState.update-page-visible): UpdateView {
+            x: root.update-offset; width: root.width; height: root.height;
+        }
+        if ReaderState.printer-page && ReaderState.label-target != "": PrinterView { }
+        // Block taps until the incoming or outgoing view has settled.
+        if root.status-offset != (root.menu-open ? 0px : root.height)
+            || root.features-offset != ((ReaderState.features-page) ? 0px : root.width)
+            || root.printer-offset != ((ReaderState.printer-page && ReaderState.label-target == "") ? 0px : root.width)
+            || root.update-offset != ((ReaderState.update-page-visible) ? 0px : root.width): TouchArea { }
         if ReaderState.label-notice && !ReaderState.printer-page && !ReaderState.update-page-visible: Rectangle {
             x: 8px; y: 6px; height: 46px; width: parent.width - 16px;
             background: #254451; border-radius: 8px;

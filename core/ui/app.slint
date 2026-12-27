@@ -41,6 +41,7 @@ export global ReaderState {
     in-out property <string> simulated-printer;
     in-out property <bool> printer-page;
     in-out property <bool> printer-configured;
+    in-out property <bool> printer-ready;
     in-out property <string> printer-name: "Label Printer";
     in-out property <string> printer-status;
     in-out property <[string]> label-templates;
@@ -67,6 +68,7 @@ export global ReaderState {
     callback decide-import(int);
     in-out property <DeviceStatus> device;
     in-out property <bool> status-visible: false;
+    in-out property <bool> features-page;
     out property <bool> filaman-offline: root.device.link == LinkState.offline
         || root.device.link == LinkState.no-wifi || root.device.link == LinkState.denied;
     out property <bool> plugin-online: root.device.link == LinkState.plugin;

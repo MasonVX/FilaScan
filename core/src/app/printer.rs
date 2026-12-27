@@ -71,6 +71,7 @@ impl ReaderController {
             return;
         }
         s.set_label_loading(true);
+        s.set_printer_ready(false);
         s.set_printer_status(self.t("Checking…", "Prüfe…").into());
         let service = self.filaman.clone();
         let weak = self.self_ref.clone();
@@ -135,6 +136,7 @@ impl ReaderController {
                 if check {
                     let value = service.label_api(&scope, "status", None).await.unwrap_or(Value::Null);
                     if c.borrow().printer.scope.as_ref() == Some(&scope) {
+                        s.set_printer_ready(value["api_version"] == 1 && value["status"] == "ready");
                         s.set_printer_status(labels::status(&value, s.get_german()).into());
                     }
                 }

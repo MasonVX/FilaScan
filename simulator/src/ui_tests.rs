@@ -13,7 +13,15 @@ fn displays_spool_details_and_completes_an_interrupted_nfc_write() {
     state.set_reader_available(true);
     display.set_size(PhysicalSize::new(WIDTH, HEIGHT));
     view.show().unwrap();
-    let act = |action| apply_action(action, &view, &state, &model);
+    let act = |action| {
+        let before = panels(&state);
+        apply_action(action, &view, &state, &model);
+        if before != panels(&state) {
+            start_panel_animation(&view);
+            DRAG_TIME.set(DRAG_TIME.get() + Duration::from_millis(190));
+            platform::update_timers_and_animations();
+        }
+    };
 
     let tap = |x, y| act(Action::Tap { x, y });
     let swipe = |y, end_y| {
@@ -63,7 +71,17 @@ fn displays_spool_details_and_completes_an_interrupted_nfc_write() {
     act(Action::Reset);
     assert!(!state.get_label_auto());
     open_menu();
-    tap(100.,292.);
+    apply_action(Action::Tap { x: 200., y: 140. }, &view, &state, &model);
+    assert!(state.get_features_page());
+    start_panel_animation(&view);
+    advance(80);
+    assert!((1.0..479.0).contains(&view.get_features_offset()));
+    advance(110);
+    assert_eq!(view.get_features_offset(), 0.);
+    tap(24., 24.);
+    assert!(!state.get_features_page());
+    assert_eq!(view.get_features_offset(), WIDTH as f32);
+    tap(100., 202.);
     assert!(state.get_printer_page());
     tap(315.,282.);
     assert!(state.get_label_auto());
@@ -133,7 +151,7 @@ fn displays_spool_details_and_completes_an_interrupted_nfc_write() {
         !state.get_update_error(),
         "status alone started an OTA check"
     );
-    act(Action::Tap { x: 424., y: 292. });
+    act(Action::Tap { x: 424., y: 265. });
     assert!(state.get_update_page_visible());
     assert!(!state.get_update_beta());
     assert!(!state.get_update_available());
@@ -145,7 +163,7 @@ fn displays_spool_details_and_completes_an_interrupted_nfc_write() {
     assert!(!state.get_update_confirming());
     assert!(!state.get_update_installing());
     tap(50., 28.);
-    tap(424., 292.);
+    tap(424., 265.);
     assert!(state.get_update_beta());
     state.set_update_checking(true);
     tap(235., 119.);
@@ -191,13 +209,13 @@ fn displays_spool_details_and_completes_an_interrupted_nfc_write() {
     assert!(!state.get_update_page_visible());
     assert_eq!(state.get_current_version(), "0.3.0-beta.3 (Demo)");
     open_menu();
-    tap(424., 292.);
+    tap(424., 265.);
     assert!(!state.get_update_available());
     act(Action::Reset);
     assert_eq!(state.get_current_version(), "Simulator");
     act(Action::UpdateFailure { value: true });
     open_menu();
-    tap(424., 292.);
+    tap(424., 265.);
     tap(389., 119.);
     tap(100., 280.);
     tap(345., 280.);
@@ -246,6 +264,13 @@ fn displays_spool_details_and_completes_an_interrupted_nfc_write() {
     assert_eq!(state.get_device().plugin_version.as_str(), "0.2.1");
     assert!(!state.get_device().import_enabled);
     assert!(!state.get_can_choose_tag_spool());
+    tap(100., 202.);
+    assert!(!state.get_printer_page());
+    tap(200., 140.);
+    assert!(state.get_features_page());
+    swipe(15., 160.);
+    assert!(!state.get_features_page());
+    assert!(state.get_status_visible());
     close_menu();
     open_menu();
     act(Action::Tap { x: 60., y: 18. });

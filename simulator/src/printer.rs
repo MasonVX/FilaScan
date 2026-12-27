@@ -30,6 +30,7 @@ pub fn refresh(s: &ReaderState) {
     } else if s.get_label_index() < 0 {
         capabilities().apply(s, &labels::Preferences::default());
     }
+    s.set_printer_ready(matches!(mode.as_str(), "ready" | "confirmed"));
     s.set_printer_configured(!unavailable && mode != "unconfigured" && mode != "removed");
     s.set_printer_status(
         match mode.as_str() {

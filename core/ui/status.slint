@@ -1,5 +1,5 @@
 import { ReaderState, LinkState } from "app.slint";
-import { ActionButton, Theme, DeviceBar, ConnectionText } from "components.slint";
+import { ViewHeader, Theme, ConnectionText } from "components.slint";
 
 component FeatureRow inherits Rectangle {
     in property <string> label;
@@ -10,9 +10,17 @@ component FeatureRow inherits Rectangle {
         padding-left: Theme.margin;
         padding-right: Theme.margin;
         spacing: 8px;
+        Rectangle {
+            width: 20px;
+            if root.tone == Theme.accent: Image { source: @image-url("check.svg"); width: 20px; height: 20px; }
+            if root.tone != Theme.accent: Text {
+                text: root.tone == Theme.caution ? "●" : "–"; color: root.tone;
+                horizontal-alignment: center; vertical-alignment: center; font-size: 18px;
+            }
+        }
         Text { text: root.label; font-size: Theme.body; color: Theme.ink; vertical-alignment: center; }
         Text {
-            text: root.value;
+            text: root.value; overflow: elide; horizontal-stretch: 1;
             horizontal-alignment: right;
             vertical-alignment: center;
             font-size: Theme.caption;
@@ -31,12 +39,25 @@ export component DeviceStatusView inherits Rectangle {
     private property <bool> online: ReaderState.plugin-online || ReaderState.device.link == LinkState.basic;
     private property <bool> cached: ReaderState.filaman-offline && ReaderState.device.has-inventory;
     private property <bool> queue: cached && ReaderState.device.can-queue;
-    private property <string> available: de ? "Verfügbar" : "Available";
+    private property <string> available: "";
     private property <string> later: de ? "Auf SD vormerken" : "Queue on SD";
     private property <string> unavailable: ReaderState.device.link == LinkState.checking
-        ? (de ? "Wird geprüft" : "Checking") : (de ? "Nicht verfügbar" : "Unavailable");
+        ? (de ? "Wird geprüft" : "Checking") : "";
     VerticalLayout {
-        DeviceBar { detail: true; }
+        Rectangle {
+            height: 48px;
+            ViewHeader {
+                x: Theme.margin; width: parent.width - 2 * Theme.margin;
+                title: root.de ? "Funktionen & Verbindung" : "Features & connection";
+                show-back: true; show-close: false;
+                back => { ReaderState.features-page = false; }
+            }
+            Text {
+                x: parent.width - self.preferred-width - Theme.margin;
+                width: self.preferred-width; text: ConnectionText.label;
+                font-size: Theme.caption; color: ConnectionText.tone; vertical-alignment: center;
+            }
+        }
         if ReaderState.device.link != LinkState.disabled: Rectangle {
             height: 32px;
             background: Theme.panel;
@@ -103,6 +124,13 @@ export component DeviceStatusView inherits Rectangle {
                 : ReaderState.plugin-online ? ConnectionText.write-reason : root.unavailable;
             tone: ReaderState.can-choose-tag-spool ? Theme.accent : Theme.muted;
         }
+        FeatureRow {
+            label: root.de ? "Etiketten drucken" : "Print labels";
+            value: !root.online ? "Offline" : ReaderState.printer-ready && ReaderState.printer-configured ? ReaderState.printer-name
+                : ReaderState.printer-status != "" ? ReaderState.printer-status
+                : (root.de ? "Drucker prüfen" : "Check printer");
+            tone: root.online && ReaderState.printer-ready && ReaderState.printer-configured ? Theme.accent : Theme.muted;
+        }
         if ReaderState.device.pending > 0: Text {
             height: 24px;
             text: (root.de ? "Synchronisierung ausstehend · " : "Pending sync · ") + ReaderState.device.pending;
@@ -110,58 +138,6 @@ export component DeviceStatusView inherits Rectangle {
             horizontal-alignment: center;
             vertical-alignment: center;
             font-size: Theme.caption;
-        }
-        HorizontalLayout {
-            height: 52px; spacing: 6px;
-            if root.online: ActionButton {
-                width: 211px; height: 52px;
-                label: root.de ? "Etikettendrucker ›" : "Label printer ›";
-                clicked => {
-                    ReaderState.label-target = "";
-                    ReaderState.printer-page = true;
-                    ReaderState.label-refresh();
-                }
-            }
-            Rectangle {
-                horizontal-stretch: 1;
-                height: 52px;
-                background: update-touch.pressed ? Theme.panel : #203643;
-                border-radius: 8px;
-                HorizontalLayout {
-                    padding-left: Theme.margin;
-                    padding-right: Theme.margin;
-                    spacing: 8px;
-                    Text {
-                        visible: !root.online;
-                        text: root.online ? "" : "Firmware";
-                        color: Theme.ink;
-                        font-size: Theme.body;
-                        font-weight: 600;
-                        vertical-alignment: center;
-                    }
-                    Text {
-                        text: ReaderState.current-version;
-                        color: Theme.muted;
-                        font-size: Theme.caption;
-                        horizontal-stretch: 1;
-                        vertical-alignment: center;
-                        overflow: elide;
-                    }
-                    Text {
-                        text: "Updates ›";
-                        color: Theme.accent;
-                        font-size: Theme.body;
-                        vertical-alignment: center;
-                    }
-                }
-                update-touch := TouchArea {
-                    enabled: !ReaderState.update-installing && !ReaderState.tag-busy;
-                    clicked => {
-                        ReaderState.update-page-visible = true;
-                        if !ReaderState.update-checking { ReaderState.update-page-opened(); }
-                    }
-                }
-            }
         }
     }
 }

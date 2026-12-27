@@ -211,6 +211,7 @@ fn screen_name(s: &ReaderState) -> &'static str {
             _ => "update",
         };
     }
+    if s.get_features_page() { return "features"; }
     if s.get_status_visible() {
         return "status";
     }
@@ -283,11 +284,12 @@ impl Simulator {
     fn execute(&mut self, action: Action) -> Result<Snapshot, Box<dyn std::error::Error>> {
         let state = self.view.global::<ReaderState>();
         #[cfg(not(target_arch = "wasm32"))]
-        let was_open = state.get_status_visible() || state.get_update_page_visible();
+        let before = (state.get_status_visible(), panels(&state));
         apply_action(action, &self.view, &state, &self.model);
         // The native snapshot protocol returns one settled frame per command.
         #[cfg(not(target_arch = "wasm32"))]
-        if was_open != (state.get_status_visible() || state.get_update_page_visible()) {
+        if before != (state.get_status_visible(), panels(&state)) {
+            start_panel_animation(&self.view);
             self.view.get_status_offset();
             DRAG_TIME.set(DRAG_TIME.get() + Duration::from_millis(230));
         }
@@ -374,6 +376,18 @@ fn encode_frame(pixels: &SharedPixelBuffer<Rgb8Pixel>) -> Result<String, png::En
         .write_header()?
         .write_image_data(pixels.as_bytes())?;
     Ok(STANDARD.encode(png))
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn panels(state: &ReaderState<'_>) -> (bool, bool, bool) {
+    (state.get_features_page(), state.get_printer_page(), state.get_update_page_visible())
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn start_panel_animation(view: &AppWindow) {
+    view.get_features_offset();
+    view.get_printer_offset();
+    view.get_update_offset();
 }
 
 fn apply_action(action: Action, view: &AppWindow, state: &ReaderState, model: &RefCell<Model>) {
@@ -522,6 +536,7 @@ fn apply_action(action: Action, view: &AppWindow, state: &ReaderState, model: &R
             state.set_current_version("Simulator".into());
             state.set_german(true);
             state.set_status_visible(false);
+            state.set_features_page(false);
             state.set_choosing_location(false);
             state.set_update_page_visible(false);
             state.set_update_beta(false);
